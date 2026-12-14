@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { resolveUserSystemRole } from '@/lib/auth-rbac'
+import { getManagerUnassignmentScope } from '@/lib/admin-dashboard'
 
 import { createAdminClient } from '@/lib/supabase/admin'
 
@@ -226,6 +227,37 @@ export async function assignManagerToTeamAction(teamId: string, managerUsername:
   } catch (err: unknown) {
     return {
       error: err instanceof Error ? err.message : 'Failed to assign manager.',
+    }
+  }
+}
+
+export async function unassignManagerFromTeamAction(organizationId: string, userId: string) {
+  if (!organizationId || !userId) {
+    return { error: 'Team and Manager selection are required.' }
+  }
+
+  try {
+    const { supabase } = await assertSuperAdmin()
+    const adminClient = createAdminClient()
+    const db = adminClient || supabase
+    const scope = getManagerUnassignmentScope(organizationId, userId)
+
+    const { data, error } = await db
+      .from('organization_members')
+      .delete()
+      .match(scope)
+      .select('id')
+      .maybeSingle()
+
+    if (error) return { error: error.message }
+    if (!data) return { error: 'Manager assignment not found.' }
+
+    revalidatePath('/admin/dashboard', 'page')
+    revalidatePath('/admin/dashboard', 'layout')
+    return { success: true }
+  } catch (err: unknown) {
+    return {
+      error: err instanceof Error ? err.message : 'Failed to unassign manager.',
     }
   }
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { getRoleHome, isSuperAdmin, isManager, isEmployee } from '@/lib/auth-rbac'
+import { buildAdminTeamOverview, getManagerUnassignmentScope } from '@/lib/admin-dashboard'
 
 describe('Auth, RBAC, Team Join & Multi-Role Architecture', () => {
   describe('Secret Team Code Generation and Format', () => {
@@ -348,6 +349,75 @@ describe('Auth, RBAC, Team Join & Multi-Role Architecture', () => {
         { id: '1', role: 'manager', approval_status: 'pending', username: 'mgr', email: 'm@co.com' },
       ]
       expect(filterCandidateManagers(list)).toHaveLength(0)
+    })
+  })
+
+  describe('Super Admin Co-Manager Scope', () => {
+    const organization = {
+      id: 'team-1',
+      name: 'Engineering',
+      slug: 'engineering',
+      team_code: 'TRACK-1234',
+      color: null,
+      created_at: '2026-12-14T09:00:00.000Z',
+    }
+
+    it('shows every approved assigned co-manager and reports from any of them', () => {
+      const overview = buildAdminTeamOverview(
+        organization,
+        [
+          { id: 'assignment-1', organization_id: 'team-1', user_id: 'manager-1', role: 'manager', approval_status: 'approved' },
+          { id: 'assignment-2', organization_id: 'team-1', user_id: 'manager-2', role: 'manager', approval_status: 'approved' },
+          { id: 'assignment-3', organization_id: 'team-1', user_id: 'manager-pending', role: 'manager', approval_status: 'pending' },
+          { id: 'assignment-4', organization_id: 'team-1', user_id: 'employee-1', role: 'employee', approval_status: 'approved' },
+        ],
+        [
+          { id: 'manager-1', full_name: 'Morgan One', username: 'morgan1', email: 'morgan1@example.com', role: 'manager', approval_status: 'approved' },
+          { id: 'manager-2', full_name: 'Morgan Two', username: 'morgan2', email: 'morgan2@example.com', role: 'manager', approval_status: 'approved' },
+          { id: 'manager-pending', full_name: 'Pending Manager', username: 'pending', email: 'pending@example.com', role: 'manager', approval_status: 'pending' },
+          { id: 'employee-1', full_name: 'Employee One', username: 'employee', email: 'employee@example.com', role: 'employee', approval_status: 'approved' },
+        ],
+        [
+          { id: 'report-1', organization_id: 'team-1', manager_id: 'manager-2', file_url: '/report.pdf', file_name: 'report.pdf', report_date: '2026-12-14', created_at: '2026-12-14T12:00:00.000Z' },
+          { id: 'report-unassigned', organization_id: 'team-1', manager_id: 'manager-pending', file_url: '/other.pdf', file_name: 'other.pdf', report_date: '2026-12-14', created_at: '2026-12-14T13:00:00.000Z' },
+        ],
+        []
+      )
+
+      expect(overview.managers.map((manager) => manager.userId)).toEqual(['manager-1', 'manager-2'])
+      expect(overview.todayReports).toHaveLength(1)
+      expect(overview.todayReports[0].managerName).toBe('Morgan Two')
+      expect(overview.managers[1].hasUploadedToday).toBe(true)
+    })
+
+    it('scopes unassignment to one manager membership without touching the account or co-manager', () => {
+      const scope = getManagerUnassignmentScope('team-1', 'manager-1')
+      const memberships = [
+        { organization_id: 'team-1', user_id: 'manager-1', role: 'manager' },
+        { organization_id: 'team-1', user_id: 'manager-2', role: 'manager' },
+        { organization_id: 'team-1', user_id: 'employee-1', role: 'employee' },
+      ]
+      const remainingMemberships = memberships.filter((membership) =>
+        membership.organization_id !== scope.organization_id ||
+        membership.user_id !== scope.user_id ||
+        membership.role !== scope.role
+      )
+
+      expect(remainingMemberships).toEqual([
+        { organization_id: 'team-1', user_id: 'manager-2', role: 'manager' },
+        { organization_id: 'team-1', user_id: 'employee-1', role: 'employee' },
+      ])
+      expect(scope).toEqual({ organization_id: 'team-1', user_id: 'manager-1', role: 'manager' })
+    })
+
+    it('exposes no individual employee records in the Super Admin team overview', () => {
+      const overview = buildAdminTeamOverview(organization, [], [], [], [])
+
+      expect(overview).not.toHaveProperty('members')
+      expect(overview).not.toHaveProperty('employees')
+      expect(Object.keys(overview)).toEqual([
+        'id', 'name', 'slug', 'teamCode', 'color', 'createdAt', 'managers', 'todayReports',
+      ])
     })
   })
 })

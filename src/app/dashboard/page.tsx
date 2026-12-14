@@ -43,79 +43,11 @@ export default async function DashboardPage() {
     .order('created_at', { ascending: false })
     .limit(1)
 
-  let membership = (userMemberships?.[0] as unknown as {
+  const membership = (userMemberships?.[0] as unknown as {
     role: string
     organization_id: string
     organization: { id: string; name: string } | null
   }) || null
-
-  if (!membership || !membership.organization_id) {
-    const adminClient = adminSupabase
-    if (adminClient) {
-      const userEmail = user.email || ''
-      const userMetadata = user.user_metadata || {}
-      const usernameVal = userMetadata.username || (userEmail ? userEmail.split('@')[0] : '')
-
-      let legacyProfileQuery = adminClient
-        .from('profiles')
-        .select('id, email, username, role')
-        .neq('id', user.id)
-
-      if (usernameVal) {
-        legacyProfileQuery = legacyProfileQuery.or(`email.ilike.${userEmail},username.ilike.${usernameVal}`)
-      } else if (userEmail) {
-        legacyProfileQuery = legacyProfileQuery.ilike('email', userEmail)
-      }
-
-      const { data: legacyProfiles } = await legacyProfileQuery
-
-      if (legacyProfiles && legacyProfiles.length > 0) {
-        const legacyProfileIds = legacyProfiles.map((p) => p.id)
-
-        const { data: legacyMemberships } = await adminClient
-          .from('organization_members')
-          .select('organization_id, role, approval_status, organization:organizations(id, name)')
-          .in('user_id', legacyProfileIds)
-          .order('created_at', { ascending: false })
-          .limit(1)
-
-        const legacyMembership = legacyMemberships?.[0] || null
-
-        if (legacyMembership?.organization_id) {
-          const orgIdToBind = legacyMembership.organization_id
-
-          await adminClient.from('organization_members').upsert(
-            {
-              organization_id: orgIdToBind,
-              user_id: user.id,
-              role: legacyMembership.role || 'manager',
-              approval_status: legacyMembership.approval_status || 'approved',
-            },
-            { onConflict: 'organization_id,user_id' }
-          )
-
-          await adminClient
-            .from('profiles')
-            .update({
-              role: 'manager',
-              approval_status: 'approved',
-            })
-            .eq('id', user.id)
-
-          await adminClient
-            .from('profiles')
-            .delete()
-            .in('id', legacyProfileIds)
-
-          membership = {
-            role: legacyMembership.role || 'manager',
-            organization_id: orgIdToBind,
-            organization: legacyMembership.organization as unknown as { id: string; name: string } | null,
-          }
-        }
-      }
-    }
-  }
 
   if (!membership || !membership.organization_id) {
     return (
