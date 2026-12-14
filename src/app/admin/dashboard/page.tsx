@@ -12,7 +12,6 @@ interface ProfileData {
   email: string
   role?: string
   approval_status?: string | null
-  is_pending_signup?: boolean | null
   created_at?: string
   updated_at?: string
 }
@@ -67,7 +66,7 @@ export default async function AdminDashboardPage() {
   // eslint-disable-next-line react-hooks/purity
   const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
 
-  const [orgsResult, membersResult, reportsResult, noticesResult, candidateManagers, profilesResult] = await Promise.all([
+  const [orgsResult, membersResult, reportsResult, noticesResult, candidateManagers, profilesResult, pendingManagersResult] = await Promise.all([
     db
       .from('organizations')
       .select('id, name, slug, team_code, color, created_at')
@@ -87,7 +86,14 @@ export default async function AdminDashboardPage() {
     getCandidateManagers(),
     db
       .from('profiles')
-      .select('id, full_name, username, email, role, approval_status, is_pending_signup, created_at, updated_at'),
+      .select('id, full_name, username, email, role, approval_status, created_at, updated_at'),
+    // Pending self-registered managers awaiting approval
+    db
+      .from('profiles')
+      .select('id, full_name, username, email, created_at')
+      .eq('role', 'manager')
+      .eq('approval_status', 'pending')
+      .order('created_at', { ascending: false }),
   ])
 
   const rawOrgs = orgsResult.data || []
@@ -101,19 +107,13 @@ export default async function AdminDashboardPage() {
     profilesMap.set(p.id, p)
   })
 
-  candidateManagers.forEach((c) => {
-    if (!profilesMap.has(c.id)) {
-      profilesMap.set(c.id, {
-        id: c.id,
-        full_name: c.fullName,
-        username: c.username,
-        email: c.email,
-        role: 'manager',
-        approval_status: 'approved',
-        is_pending_signup: c.isPendingSignup,
-      })
-    }
-  })
+  const pendingManagers = (pendingManagersResult.data || []).map((p) => ({
+    id: p.id,
+    fullName: (p.full_name as string | null) || (p.username as string | null) || (p.email as string).split('@')[0],
+    username: (p.username as string | null) || (p.email as string).split('@')[0],
+    email: p.email as string,
+    createdAt: p.created_at as string,
+  }))
 
   const teams = rawOrgs.map((org) => {
     const orgMembers = rawMembers.filter((m) => m.organization_id === org.id)
@@ -123,27 +123,7 @@ export default async function AdminDashboardPage() {
       (m) => !isExcludedRole(m.role) && (m.role === 'manager' || m.role === 'admin')
     )
 
-    const isPlaceholderEmail = (email?: string) =>
-      email?.toLowerCase() === 'manager@acme.com' || email?.toLowerCase().startsWith('placeholder')
-
-    const sortedManagers = [...managerMembers].sort((a, b) => {
-      const profA = profilesMap.get(a.user_id) || a.profile
-      const profB = profilesMap.get(b.user_id) || b.profile
-
-      const aIsPlaceholder = isPlaceholderEmail(profA?.email)
-      const bIsPlaceholder = isPlaceholderEmail(profB?.email)
-      if (aIsPlaceholder !== bIsPlaceholder) return aIsPlaceholder ? 1 : -1
-
-      const aPending = profA?.is_pending_signup ?? true
-      const bPending = profB?.is_pending_signup ?? true
-      if (aPending !== bPending) return aPending ? 1 : -1
-
-      const timeA = profA?.updated_at || profA?.created_at || a.created_at || ''
-      const timeB = profB?.updated_at || profB?.created_at || b.created_at || ''
-      return timeB.localeCompare(timeA)
-    })
-
-    const managerMember = sortedManagers[0] || null
+    const managerMember = managerMembers[0] || null
 
     let managerInfo = null
     if (managerMember) {
@@ -168,7 +148,6 @@ export default async function AdminDashboardPage() {
           fullName: matchedProfile.full_name || matchedProfile.username || (matchedProfile.email ? matchedProfile.email.split('@')[0] : 'Manager'),
           username: matchedProfile.username || (matchedProfile.email ? matchedProfile.email.split('@')[0] : 'manager'),
           email: matchedProfile.email || '',
-          isPendingSignup: Boolean(matchedProfile.is_pending_signup),
           hasUploadedToday: Boolean(todayReport),
           todayReport: todayReport
             ? {
@@ -219,6 +198,7 @@ export default async function AdminDashboardPage() {
     <AdminDashboardClient
       teams={teams}
       candidateManagers={candidateManagers}
+      pendingManagers={pendingManagers}
     />
   )
 }

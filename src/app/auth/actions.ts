@@ -54,48 +54,6 @@ export async function login(formData: FormData) {
       return { error: authError?.message || 'Invalid username or password' }
     }
 
-    const adminClient = createAdminClient()
-    if (adminClient) {
-      const { data: currentMember } = await adminClient
-        .from('organization_members')
-        .select('id, organization_id')
-        .eq('user_id', authData.user.id)
-        .maybeSingle()
-
-      if (!currentMember) {
-        const userEmail = authData.user.email
-        const userMetadata = authData.user.user_metadata || {}
-        const usernameVal = userMetadata.username || (userEmail ? userEmail.split('@')[0] : '')
-
-        const { data: legacyProfile } = await adminClient
-          .from('profiles')
-          .select('id')
-          .or(`email.ilike.${userEmail},username.ilike.${usernameVal}`)
-          .neq('id', authData.user.id)
-          .maybeSingle()
-
-        if (legacyProfile) {
-          const { data: legacyMember } = await adminClient
-            .from('organization_members')
-            .select('organization_id, role, approval_status')
-            .eq('user_id', legacyProfile.id)
-            .maybeSingle()
-
-          if (legacyMember) {
-            await adminClient.from('organization_members').upsert(
-              {
-                organization_id: legacyMember.organization_id,
-                user_id: authData.user.id,
-                role: legacyMember.role || 'manager',
-                approval_status: legacyMember.approval_status || 'approved',
-              },
-              { onConflict: 'organization_id,user_id' }
-            )
-          }
-        }
-      }
-    }
-
     const { role } = await resolveUserSystemRole(supabase, authData.user)
 
     if (role === 'super_admin') {
@@ -144,26 +102,10 @@ export async function register(formData: FormData) {
   const supabase = await createClient()
 
   try {
-    const adminSupabase = createAdminClient() || supabase
-    let managerQuery = adminSupabase
-      .from('profiles')
-      .select('*')
-      .eq('role', 'manager')
+    // No team code → self-register as a manager (pending Super Admin approval)
+    if (!teamCode) {
+      const adminSupabase = createAdminClient()
 
-    if (cleanUsername) {
-      managerQuery = managerQuery.or(`email.ilike.${email},username.ilike.${cleanUsername}`)
-    } else {
-      managerQuery = managerQuery.ilike('email', email)
-    }
-
-    const { data: preapprovedSlots, error: preapprovedError } = await managerQuery
-    if (preapprovedError) {
-      console.error('[REGISTER CHECK ERROR]', preapprovedError)
-    }
-
-    const preApprovedManager = preapprovedSlots && preapprovedSlots.length > 0 ? preapprovedSlots[0] : null
-
-    if (preApprovedManager) {
       let newUserId: string
 
       if (adminSupabase?.auth?.admin) {
@@ -173,21 +115,16 @@ export async function register(formData: FormData) {
             password,
             email_confirm: true,
             user_metadata: {
-              full_name: fullName || preApprovedManager.full_name,
-              username: cleanUsername || preApprovedManager.username,
+              full_name: fullName,
+              username: cleanUsername,
               role: 'manager',
-              approval_status: 'approved',
+              approval_status: 'pending',
             },
           })
 
         if (adminUserError || !adminUserData.user) {
-          return {
-            error:
-              adminUserError?.message ||
-              'Failed to create manager authentication account.',
-          }
+          return { error: adminUserError?.message || 'Failed to create manager account.' }
         }
-
         newUserId = adminUserData.user.id
       } else {
         const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
@@ -195,126 +132,39 @@ export async function register(formData: FormData) {
           password,
           options: {
             data: {
-              full_name: fullName || preApprovedManager.full_name,
-              username: cleanUsername || preApprovedManager.username,
+              full_name: fullName,
+              username: cleanUsername,
               role: 'manager',
-              approval_status: 'approved',
+              approval_status: 'pending',
             },
           },
         })
 
         if (signUpError || !signUpData.user) {
-          return { error: signUpError?.message || 'Failed to create manager authentication account.' }
+          return { error: signUpError?.message || 'Failed to create manager account.' }
         }
-
         newUserId = signUpData.user.id
       }
 
-      const { data: slotMemberships } = await adminSupabase
-        .from('organization_members')
-        .select('organization_id')
-        .eq('user_id', preApprovedManager.id)
-        .order('created_at', { ascending: false })
-        .limit(1)
+      const db = adminSupabase || supabase
+      await db.from('profiles').upsert(
+        {
+          id: newUserId,
+          email,
+          full_name: fullName,
+          username: cleanUsername,
+          role: 'manager',
+          approval_status: 'pending',
+        },
+        { onConflict: 'id' }
+      )
 
-      const slotOrgId =
-        slotMemberships?.[0]?.organization_id ||
-        (preApprovedManager as { organization_id?: string })?.organization_id ||
-        null
-
-      const { error: claimErr } = await adminSupabase.rpc('claim_preapproved_manager', {
-        p_preapproved_id: preApprovedManager.id,
-        p_new_user_id: newUserId,
-        p_email: email,
-        p_full_name: fullName || preApprovedManager.full_name,
-        p_username: cleanUsername || preApprovedManager.username,
-      })
-
-      if (claimErr) {
-        await adminSupabase.from('profiles').upsert(
-          {
-            id: newUserId,
-            email,
-            full_name: fullName || preApprovedManager.full_name,
-            username: cleanUsername || preApprovedManager.username,
-            role: 'manager',
-            approval_status: 'approved',
-            is_pending_signup: false,
-          },
-          { onConflict: 'id' }
-        )
-
-        if (preApprovedManager.id !== newUserId) {
-          await adminSupabase
-            .from('organization_members')
-            .update({ user_id: newUserId })
-            .eq('user_id', preApprovedManager.id)
-
-          await adminSupabase
-            .from('manager_notifications')
-            .update({ manager_id: newUserId })
-            .eq('manager_id', preApprovedManager.id)
-
-          await adminSupabase
-            .from('daily_reports')
-            .update({ manager_id: newUserId })
-            .eq('manager_id', preApprovedManager.id)
-
-          await adminSupabase
-            .from('profiles')
-            .delete()
-            .eq('id', preApprovedManager.id)
-        }
-      }
-
-      if (slotOrgId) {
-        await adminSupabase
-          .from('organization_members')
-          .delete()
-          .eq('user_id', newUserId)
-          .neq('organization_id', slotOrgId)
-
-        await adminSupabase.from('organization_members').upsert(
-          {
-            organization_id: slotOrgId,
-            user_id: newUserId,
-            role: 'manager',
-            approval_status: 'approved',
-          },
-          { onConflict: 'organization_id,user_id' }
-        )
-
-        try {
-          await adminSupabase
-            .from('organizations')
-            .update({ manager_id: newUserId } as unknown as Record<string, unknown>)
-            .eq('id', slotOrgId)
-        } catch {
-          // Table or column optional
-        }
-
-        try {
-          await adminSupabase
-            .from('teams')
-            .update({ manager_id: newUserId } as unknown as Record<string, unknown>)
-            .eq('id', slotOrgId)
-        } catch {
-          // Table or column optional
-        }
-      }
-
-      await supabase.auth.signInWithPassword({
-        email,
-        password,
-      })
-
+      // Sign in so the session is established, then redirect to the pending gate
+      await supabase.auth.signInWithPassword({ email, password })
       redirect('/dashboard')
     }
 
-    if (!teamCode) {
-      return { error: 'Please enter a Secret Team Code to join your team.' }
-    }
-
+    // Team code provided → register as an employee
     let orgId: string | null = null
     let requireApproval = true
 

@@ -221,251 +221,133 @@ describe('Auth, RBAC, Team Join & Multi-Role Architecture', () => {
     })
   })
 
-  describe('Manager Provisioning & Strict Team Selection', () => {
-    function validateManagerSlotProvisioning(input: {
-      fullName?: string
-      usernameOrEmail?: string
-    }): { valid: boolean; error?: string; normalizedIdentifier?: string } {
-      const fullName = (input.fullName || '').trim()
-      const identifier = (input.usernameOrEmail || '').trim().toLowerCase()
+  describe('Manager Self-Registration & Pending Gate', () => {
+    type ApprovalStatus = 'pending' | 'approved' | 'rejected'
 
-      if (!fullName || !identifier) {
-        return { valid: false, error: 'Full Name and Username/Email are required.' }
-      }
-
-      return {
-        valid: true,
-        normalizedIdentifier: identifier,
-      }
+    interface ManagerProfile {
+      role: 'manager'
+      approval_status: ApprovalStatus
     }
 
-    it('requires full name and username/email for manager slot provisioning without password', () => {
-      const resInvalid = validateManagerSlotProvisioning({ fullName: '', usernameOrEmail: '' })
-      expect(resInvalid.valid).toBe(false)
-      expect(resInvalid.error).toContain('required')
-
-      const resValid = validateManagerSlotProvisioning({
-        fullName: 'Jane Manager',
-        usernameOrEmail: 'Jane.Manager@company.com',
-      })
-      expect(resValid.valid).toBe(true)
-      expect(resValid.normalizedIdentifier).toBe('jane.manager@company.com')
-    })
-
-    function resolveSelectedManager(selection: string): { managerAssigned: boolean; managerId: string | null } {
-      if (!selection || selection === 'none') {
-        return { managerAssigned: false, managerId: null }
-      }
-      return { managerAssigned: true, managerId: selection }
+    /** Mirrors the pending gate logic in dashboard/layout.tsx */
+    function isManagerBlocked(profile: ManagerProfile | null): boolean {
+      return profile?.role === 'manager' && profile?.approval_status !== 'approved'
     }
 
-    it('allows creating team with "Assign Later (No Manager)"', () => {
-      const res = resolveSelectedManager('none')
-      expect(res.managerAssigned).toBe(false)
-      expect(res.managerId).toBeNull()
+    it('blocks a newly self-registered manager with pending status', () => {
+      expect(isManagerBlocked({ role: 'manager', approval_status: 'pending' })).toBe(true)
     })
 
-    it('correctly associates selected manager ID or username', () => {
-      const res = resolveSelectedManager('bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb')
-      expect(res.managerAssigned).toBe(true)
-      expect(res.managerId).toBe('bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb')
+    it('blocks a rejected manager', () => {
+      expect(isManagerBlocked({ role: 'manager', approval_status: 'rejected' })).toBe(true)
     })
 
-    describe('Candidate Managers Filter Query', () => {
-      interface ProfileCandidate {
-        id: string
-        role?: string | null
-        approval_status?: string | null
-        full_name?: string | null
-        username?: string | null
-        email: string
-      }
-
-      function filterCandidateManagers(profiles: ProfileCandidate[]) {
-        return profiles
-          .filter((p) => p.role === 'manager' || p.approval_status === 'approved')
-          .map((p) => ({
-            id: p.id,
-            username: p.username || (p.email ? p.email.split('@')[0] : 'manager'),
-            fullName: p.full_name || p.username || (p.email ? p.email.split('@')[0] : 'Manager'),
-            email: p.email || '',
-          }))
-      }
-
-      it('includes both active managers and unassigned pre-approved manager slots', () => {
-        const list: ProfileCandidate[] = [
-          { id: '1', role: 'manager', approval_status: 'approved', username: 'active_mgr', email: 'm1@co.com' },
-          { id: '2', role: 'manager', approval_status: null, username: 'unassigned_slot', email: 'm2@co.com' },
-          { id: '3', role: 'employee', approval_status: 'pending', username: 'pending_emp', email: 'e1@co.com' },
-          { id: '4', role: 'employee', approval_status: 'rejected', username: 'rejected_emp', email: 'e2@co.com' },
-        ]
-
-        const candidates = filterCandidateManagers(list)
-        expect(candidates).toHaveLength(2)
-        expect(candidates.map((c) => c.id)).toEqual(['1', '2'])
-      })
+    it('allows an approved manager through the gate', () => {
+      expect(isManagerBlocked({ role: 'manager', approval_status: 'approved' })).toBe(false)
     })
 
-    describe('Manager Profile Verification & Organization Member Upsert', () => {
-      interface MockProfile {
-        id: string
-        role: string
-        approval_status: string | null
-      }
-
-      function verifyAndPrepareManagerAssignment(
-        profile: MockProfile | null,
-        organizationId: string
-      ): { valid: boolean; memberRow?: { organization_id: string; user_id: string; role: string; approval_status: string }; error?: string } {
-        if (!profile) {
-          return { valid: false, error: 'Profile not found.' }
-        }
-
-        const isEligible = profile.role === 'manager' || profile.approval_status === 'approved'
-        if (!isEligible) {
-          return { valid: false, error: 'Profile is not eligible as a manager.' }
-        }
-
-        return {
-          valid: true,
-          memberRow: {
-            organization_id: organizationId,
-            user_id: profile.id,
-            role: 'manager',
-            approval_status: 'approved',
-          },
-        }
-      }
-
-      it('permits assignment of unassigned pre-approved profile slot to team without requiring auth.users', () => {
-        const slotProfile: MockProfile = {
-          id: 'preapproved-uuid-9999',
-          role: 'manager',
-          approval_status: 'approved',
-        }
-
-        const res = verifyAndPrepareManagerAssignment(slotProfile, 'org-uuid-1111')
-        expect(res.valid).toBe(true)
-        expect(res.memberRow).toEqual({
-          organization_id: 'org-uuid-1111',
-          user_id: 'preapproved-uuid-9999',
-          role: 'manager',
-          approval_status: 'approved',
-        })
-      })
-
-      it('rejects assignment if profile is not found or not eligible', () => {
-        expect(verifyAndPrepareManagerAssignment(null, 'org-uuid-1111').valid).toBe(false)
-        expect(
-          verifyAndPrepareManagerAssignment(
-            { id: 'emp-1', role: 'employee', approval_status: 'pending' },
-            'org-uuid-1111'
-          ).valid
-        ).toBe(false)
-      })
-
-      it('resolves in-memory manager profile and marks pre-approved slot pending signup with 1 member count', () => {
-        interface ProfileRecord {
-          id: string
-          full_name: string | null
-          username: string | null
-          email: string
-          is_pending_signup?: boolean
-        }
-
-        const profilesMap = new Map<string, ProfileRecord>()
-        profilesMap.set('preapproved-uuid-9999', {
-          id: 'preapproved-uuid-9999',
-          full_name: 'Sarah Connor',
-          username: 'sarah.connor',
-          email: 'sarah@company.com',
-          is_pending_signup: true,
-        })
-
-        const managerMember = {
-          user_id: 'preapproved-uuid-9999',
-          role: 'manager',
-        }
-
-        const matched = profilesMap.get(managerMember.user_id)
-        expect(matched).toBeDefined()
-        expect(matched?.full_name).toBe('Sarah Connor')
-        expect(matched?.is_pending_signup).toBe(true)
-
-        const totalCount = (matched ? 1 : 0) + 0 // 0 employees
-        expect(totalCount).toBe(1)
-        expect(`${totalCount} ${totalCount === 1 ? 'member' : 'members'}`).toBe('1 member')
-      })
+    it('does not block a null profile (unauthenticated users are redirected earlier)', () => {
+      expect(isManagerBlocked(null)).toBe(false)
     })
 
-    describe('Pre-Approved Manager Self-Registration Resolution', () => {
-      interface MockProfile {
-        id: string
-        role: string
-        approval_status: string
-        username: string | null
-        email: string | null
+    it('self-registration without a team code produces role=manager, approval_status=pending, no org assignment', () => {
+      // Simulate the register() logic for the no-teamCode branch
+      const teamCode = ''
+      const registrationRole = !teamCode ? 'manager' : 'employee'
+      const registrationStatus = !teamCode ? 'pending' : 'approved'
+      const orgAssigned = false // managers are never assigned at registration time
+
+      expect(registrationRole).toBe('manager')
+      expect(registrationStatus).toBe('pending')
+      expect(orgAssigned).toBe(false)
+    })
+
+    it('registration with a team code produces role=employee, not manager', () => {
+      const teamCode = 'TRACK-1234'
+      const registrationRole = !teamCode ? 'manager' : 'employee'
+      expect(registrationRole).toBe('employee')
+    })
+  })
+
+  describe('Manager Team Assignment - Only Approved Managers Allowed', () => {
+    interface MockProfile {
+      id: string
+      role: string
+      approval_status: string | null
+    }
+
+    function canAssignToTeam(profile: MockProfile | null): { allowed: boolean; error?: string } {
+      if (!profile) return { allowed: false, error: 'Profile not found.' }
+      if (profile.role !== 'manager' || profile.approval_status !== 'approved') {
+        return { allowed: false, error: 'Only approved managers can be assigned to a team.' }
       }
+      return { allowed: true }
+    }
 
-      function resolveRegistrationTarget(
-        inputIdentifier: string,
-        preapprovedProfiles: MockProfile[]
-      ): { isPreapprovedManager: boolean; targetRoute: string; claimedProfileId?: string } {
-        const normalized = inputIdentifier.trim().toLowerCase()
-        const match = preapprovedProfiles.find(
-          (p) =>
-            p.role === 'manager' &&
-            p.approval_status === 'approved' &&
-            ((p.email && p.email.toLowerCase() === normalized) ||
-              (p.username && p.username.toLowerCase() === normalized))
-        )
+    it('allows assigning an approved manager', () => {
+      const res = canAssignToTeam({ id: '1', role: 'manager', approval_status: 'approved' })
+      expect(res.allowed).toBe(true)
+    })
 
-        if (match) {
-          return {
-            isPreapprovedManager: true,
-            targetRoute: '/dashboard',
-            claimedProfileId: match.id,
-          }
-        }
+    it('blocks assigning a pending manager', () => {
+      const res = canAssignToTeam({ id: '2', role: 'manager', approval_status: 'pending' })
+      expect(res.allowed).toBe(false)
+      expect(res.error).toContain('Only approved managers')
+    })
 
-        return {
-          isPreapprovedManager: false,
-          targetRoute: '/install',
-        }
-      }
+    it('blocks assigning an employee', () => {
+      const res = canAssignToTeam({ id: '3', role: 'employee', approval_status: 'approved' })
+      expect(res.allowed).toBe(false)
+    })
 
-      it('detects matching pre-approved manager and routes directly to /dashboard', () => {
-        const preapproved: MockProfile[] = [
-          {
-            id: 'slot-uuid-1234',
-            role: 'manager',
-            approval_status: 'approved',
-            username: 'alice_manager',
-            email: 'alice@company.com',
-          },
-        ]
+    it('blocks null profile', () => {
+      const res = canAssignToTeam(null)
+      expect(res.allowed).toBe(false)
+    })
+  })
 
-        const byEmail = resolveRegistrationTarget('alice@company.com', preapproved)
-        expect(byEmail.isPreapprovedManager).toBe(true)
-        expect(byEmail.targetRoute).toBe('/dashboard')
-        expect(byEmail.claimedProfileId).toBe('slot-uuid-1234')
+  describe('Candidate Managers Filter - Approved Only', () => {
+    interface ProfileCandidate {
+      id: string
+      role?: string | null
+      approval_status?: string | null
+      full_name?: string | null
+      username?: string | null
+      email: string
+    }
 
-        const byUsername = resolveRegistrationTarget('alice_manager', preapproved)
-        expect(byUsername.isPreapprovedManager).toBe(true)
-        expect(byUsername.targetRoute).toBe('/dashboard')
-        expect(byUsername.claimedProfileId).toBe('slot-uuid-1234')
-      })
+    // New getCandidateManagers logic: only role=manager AND approval_status=approved
+    function filterCandidateManagers(profiles: ProfileCandidate[]) {
+      return profiles
+        .filter((p) => p.role === 'manager' && p.approval_status === 'approved')
+        .map((p) => ({
+          id: p.id,
+          username: p.username || (p.email ? p.email.split('@')[0] : 'manager'),
+          fullName: p.full_name || p.username || (p.email ? p.email.split('@')[0] : 'Manager'),
+          email: p.email || '',
+          isPendingSignup: false,
+        }))
+    }
 
-      it('routes non-matching user as standard employee requiring teamCode to /install', () => {
-        const preapproved: MockProfile[] = []
-        const result = resolveRegistrationTarget('bob@company.com', preapproved)
-        expect(result.isPreapprovedManager).toBe(false)
-        expect(result.targetRoute).toBe('/install')
-        expect(result.claimedProfileId).toBeUndefined()
-      })
+    it('returns only real approved managers, excluding pending/rejected/slots', () => {
+      const list: ProfileCandidate[] = [
+        { id: '1', role: 'manager', approval_status: 'approved', username: 'active_mgr', email: 'm1@co.com' },
+        { id: '2', role: 'manager', approval_status: 'pending', username: 'pending_mgr', email: 'm2@co.com' },
+        { id: '3', role: 'manager', approval_status: 'rejected', username: 'rejected_mgr', email: 'm3@co.com' },
+        { id: '4', role: 'employee', approval_status: 'approved', username: 'emp', email: 'e1@co.com' },
+      ]
+
+      const candidates = filterCandidateManagers(list)
+      expect(candidates).toHaveLength(1)
+      expect(candidates[0].id).toBe('1')
+      expect(candidates[0].isPendingSignup).toBe(false)
+    })
+
+    it('returns empty list when no approved managers exist', () => {
+      const list: ProfileCandidate[] = [
+        { id: '1', role: 'manager', approval_status: 'pending', username: 'mgr', email: 'm@co.com' },
+      ]
+      expect(filterCandidateManagers(list)).toHaveLength(0)
     })
   })
 })
-
-
-

@@ -30,7 +30,8 @@ import {
   createTeamAction,
   notifyManagerAction,
   assignManagerToTeamAction,
-  provisionManagerSlotAction,
+  approveManagerAction,
+  rejectManagerAction,
 } from "./actions";
 
 interface TodayReportInfo {
@@ -49,7 +50,6 @@ interface TeamManagerInfo {
   todayReport: TodayReportInfo | null;
   isNotifiedToday: boolean;
   lastNotifiedAt: string | null;
-  isPendingSignup?: boolean;
 }
 
 interface TeamMemberInfo {
@@ -81,9 +81,19 @@ interface CandidateManager {
   email: string;
 }
 
+/** Pending self-registered managers awaiting Super Admin approval. */
+interface PendingManagerInfo {
+  id: string;
+  fullName: string;
+  username: string;
+  email: string;
+  createdAt: string;
+}
+
 interface AdminDashboardClientProps {
   teams: TeamItem[];
   candidateManagers: CandidateManager[];
+  pendingManagers?: PendingManagerInfo[];
 }
 
 const PRESET_COLORS = [
@@ -100,6 +110,7 @@ const PRESET_COLORS = [
 export function AdminDashboardClient({
   teams,
   candidateManagers,
+  pendingManagers = [],
 }: AdminDashboardClientProps) {
   const [openTeamIds, setOpenTeamIds] = useState<Record<string, boolean>>({});
   const [localNotified, setLocalNotified] = useState<Record<string, boolean>>(
@@ -107,9 +118,6 @@ export function AdminDashboardClient({
   );
 
   const [showNewTeamModal, setShowNewTeamModal] = useState(false);
-  const [showAddManagerModal, setShowAddManagerModal] = useState(false);
-  const [mgrFullName, setMgrFullName] = useState("");
-  const [mgrEmail, setMgrEmail] = useState("");
   const [assigningTeam, setAssigningTeam] = useState<TeamItem | null>(null);
   const [assignManagerInput, setAssignManagerInput] = useState("");
   const [selectedColor, setSelectedColor] = useState<string>(
@@ -160,44 +168,6 @@ export function AdminDashboardClient({
     });
   };
 
-  const closeAddManagerModal = () => {
-    setShowAddManagerModal(false);
-    setMgrFullName("");
-    setMgrEmail("");
-  };
-
-  const handleCreateManagerSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setMessage(null);
-
-    const formData = new FormData();
-    formData.append("fullName", mgrFullName);
-    formData.append("usernameOrEmail", mgrEmail);
-
-    startTransition(async () => {
-      try {
-        const res = await provisionManagerSlotAction(formData);
-        if (res.error) {
-          setMessage({ type: "error", text: res.error });
-        } else {
-          setMessage({
-            type: "success",
-            text: `Manager slot for "${res.manager?.fullName}" successfully pre-approved.`,
-          });
-          closeAddManagerModal();
-        }
-      } catch (err: unknown) {
-        setMessage({
-          type: "error",
-          text:
-            err instanceof Error
-              ? err.message
-              : "Failed to pre-approve manager slot.",
-        });
-      }
-    });
-  };
-
   const handleNotifyManager = (
     managerId: string,
     orgId: string,
@@ -237,6 +207,30 @@ export function AdminDashboardClient({
         });
         setAssigningTeam(null);
         setAssignManagerInput("");
+      }
+    });
+  };
+
+  const handleApproveManager = (managerId: string, managerName: string) => {
+    setMessage(null);
+    startTransition(async () => {
+      const res = await approveManagerAction(managerId);
+      if (res.error) {
+        setMessage({ type: "error", text: res.error });
+      } else {
+        setMessage({ type: "success", text: `${managerName} approved. They can now be assigned to a team.` });
+      }
+    });
+  };
+
+  const handleRejectManager = (managerId: string, managerName: string) => {
+    setMessage(null);
+    startTransition(async () => {
+      const res = await rejectManagerAction(managerId);
+      if (res.error) {
+        setMessage({ type: "error", text: res.error });
+      } else {
+        setMessage({ type: "success", text: `${managerName}'s application rejected.` });
       }
     });
   };
@@ -281,18 +275,6 @@ export function AdminDashboardClient({
 
         <div className="flex items-center gap-2 shrink-0">
           <Button
-            onClick={() => {
-              setMgrFullName("");
-              setMgrEmail("");
-              setShowAddManagerModal(true);
-            }}
-            variant="outline"
-            className="h-10 text-xs font-semibold gap-2 shadow-xs border-border/80"
-          >
-            <UserPlus className="w-4 h-4" />
-            Add Manager
-          </Button>
-          <Button
             onClick={() => setShowNewTeamModal(true)}
             className="h-10 text-xs font-semibold gap-2 shadow-xs"
           >
@@ -301,6 +283,59 @@ export function AdminDashboardClient({
           </Button>
         </div>
       </div>
+
+      {/* Pending Manager Approval Queue */}
+      {pendingManagers.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <UserPlus className="w-4 h-4 text-amber-600" />
+            <h2 className="text-sm font-bold tracking-tight">
+              Pending Manager Approvals ({pendingManagers.length})
+            </h2>
+          </div>
+          <div className="space-y-2">
+            {pendingManagers.map((mgr) => (
+              <div
+                key={mgr.id}
+                className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="space-y-0.5">
+                  <div className="font-semibold text-sm text-foreground">
+                    {mgr.fullName}{" "}
+                    <span className="font-mono text-xs text-muted-foreground font-normal">
+                      (@{mgr.username})
+                    </span>
+                  </div>
+                  <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                    <Mail className="w-3 h-3" />
+                    <span>{mgr.email}</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    size="sm"
+                    className="text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                    disabled={isPending}
+                    onClick={() => handleApproveManager(mgr.id, mgr.fullName)}
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Approve
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-xs gap-1.5 text-destructive border-destructive/40 hover:bg-destructive/10"
+                    disabled={isPending}
+                    onClick={() => handleRejectManager(mgr.id, mgr.fullName)}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="space-y-3">
         {teams.map((team) => {
@@ -334,17 +369,10 @@ export function AdminDashboardClient({
                     </div>
                     <div className="text-xs text-muted-foreground mt-0.5">
                       {team.manager ? (
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span>
-                            Manager: <strong>{team.manager.fullName}</strong> (@
-                            {team.manager.username})
-                          </span>
-                          {team.manager.isPendingSignup && (
-                            <span className="text-xs font-semibold uppercase px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-800 dark:text-blue-300 border border-blue-500/30">
-                              Pre-Approved Slot
-                            </span>
-                          )}
-                        </div>
+                        <span>
+                          Manager: <strong>{team.manager.fullName}</strong> (@
+                          {team.manager.username})
+                        </span>
                       ) : (
                         <span className="text-amber-600 dark:text-amber-400 font-medium">
                           No Manager Assigned
@@ -402,11 +430,7 @@ export function AdminDashboardClient({
                           <span className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 border border-emerald-500/30">
                             Team Manager
                           </span>
-                          {team.manager.isPendingSignup ? (
-                            <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-800 dark:text-blue-300 border border-blue-500/30">
-                              Pre-Approved Slot (Pending Sign-up)
-                            </span>
-                          ) : team.manager.hasUploadedToday ? (
+                          {team.manager.hasUploadedToday ? (
                             <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-600 text-white shadow-xs">
                               Report Uploaded Today
                             </span>
@@ -582,7 +606,7 @@ export function AdminDashboardClient({
             </div>
             <p className="text-xs max-w-sm mx-auto">
               Click the + New Team button above to create a team, select a color
-              accent, and assign a manager.
+              accent, and assign an approved manager.
             </p>
           </div>
         )}
@@ -600,7 +624,7 @@ export function AdminDashboardClient({
               </CardTitle>
               <CardDescription className="text-xs">
                 Configure department identity, select a color accent, and assign
-                the supervising manager.
+                an approved manager.
               </CardDescription>
             </CardHeader>
             <form onSubmit={handleCreateTeamSubmit}>
@@ -664,7 +688,7 @@ export function AdminDashboardClient({
                   >
                     <span>Supervising Manager</span>
                     <span className="text-[10px] text-muted-foreground">
-                      Strict Selection
+                      Approved Only
                     </span>
                   </label>
                   <div className="relative">
@@ -685,8 +709,7 @@ export function AdminDashboardClient({
                     <ChevronDown className="w-4 h-4 text-muted-foreground absolute right-2.5 top-3 pointer-events-none opacity-60" />
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Select a provisioned manager or choose &quot;Assign
-                    Later&quot; to leave unassigned.
+                    Only approved managers appear here. Approve pending registrations above first.
                   </p>
                 </div>
               </CardContent>
@@ -709,93 +732,6 @@ export function AdminDashboardClient({
         </div>
       )}
 
-      {showAddManagerModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              closeAddManagerModal();
-            }
-          }}
-        >
-          <Card className="w-full max-w-md shadow-2xl border-border/80">
-            <CardHeader>
-              <CardTitle className="text-lg font-bold">
-                Pre-Approve Manager Slot
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Pre-approve a manager slot. The manager will set their own
-                password when registering on the portal.
-              </CardDescription>
-            </CardHeader>
-            <form onSubmit={handleCreateManagerSubmit}>
-              <CardContent className="space-y-4 text-xs">
-                <div className="space-y-1">
-                  <label
-                    htmlFor="mgrFullName"
-                    className="font-semibold text-muted-foreground"
-                  >
-                    Full Name
-                  </label>
-                  <Input
-                    id="mgrFullName"
-                    name="fullName"
-                    value={mgrFullName}
-                    onChange={(e) => setMgrFullName(e.target.value)}
-                    placeholder="e.g. Sarah Connor"
-                    required
-                    className="h-10 text-xs"
-                    autoFocus
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label
-                    htmlFor="mgrIdentifier"
-                    className="font-semibold text-muted-foreground flex items-center justify-between"
-                  >
-                    <span>Username / Email</span>
-                    <span className="text-[10px] text-muted-foreground">
-                      Pre-approved identifier
-                    </span>
-                  </label>
-                  <div className="relative">
-                    <Input
-                      id="mgrIdentifier"
-                      name="usernameOrEmail"
-                      value={mgrEmail}
-                      onChange={(e) => setMgrEmail(e.target.value)}
-                      placeholder="e.g. sarah.connor or sarah@company.com"
-                      required
-                      className="h-10 text-xs pl-8 font-mono"
-                    />
-                    <User className="w-4 h-4 text-muted-foreground absolute left-2.5 top-3 pointer-events-none" />
-                  </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    Matches during registration to claim manager supervisory
-                    rights without requiring team codes.
-                  </p>
-                </div>
-              </CardContent>
-
-              <div className="p-4 border-t flex justify-end gap-2 bg-muted/20">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={closeAddManagerModal}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" size="sm" disabled={isPending}>
-                  {isPending ? "Pre-Approving..." : "Pre-Approve Manager"}
-                </Button>
-              </div>
-            </form>
-          </Card>
-        </div>
-      )}
-
       {assigningTeam && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in"
@@ -807,7 +743,7 @@ export function AdminDashboardClient({
                 Assign Manager
               </CardTitle>
               <CardDescription className="text-xs">
-                Assign a supervising manager to{" "}
+                Assign an approved manager to{" "}
                 <strong>{assigningTeam.name}</strong>.
               </CardDescription>
             </CardHeader>
@@ -832,7 +768,7 @@ export function AdminDashboardClient({
                       required
                     >
                       <option value="" disabled>
-                        -- Select a Provisioned Manager --
+                        -- Select an Approved Manager --
                       </option>
                       {candidateManagers.map((m) => (
                         <option key={m.id} value={m.id}>

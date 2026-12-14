@@ -5,14 +5,6 @@ import { logout } from '@/app/auth/actions'
 import { Button } from '@/components/ui/button'
 import { DashboardNav } from '@/components/dashboard/dashboard-nav'
 
-interface MembershipWithOrg {
-  role: 'owner' | 'admin' | 'manager' | 'employee'
-  organization: {
-    id: string
-    name: string
-  } | null
-}
-
 export default async function DashboardLayout({
   children,
 }: {
@@ -29,85 +21,77 @@ export default async function DashboardLayout({
     redirect('/login')
   }
 
-  const [profileResult, membershipsResult] = await Promise.all([
-    supabase
-      .from('profiles')
-      .select('full_name, email')
-      .eq('id', user.id)
-      .maybeSingle(),
-    adminSupabase
-      .from('organization_members')
-      .select('*, organization:organizations(*)')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-      .limit(1),
-  ])
+  // Check profile for pending manager gate (bypass RLS with admin client)
+  const { data: profile } = await adminSupabase
+    .from('profiles')
+    .select('full_name, email, role, approval_status')
+    .eq('id', user.id)
+    .maybeSingle()
 
-  const profile = profileResult.data
-  let typedMemberships = (membershipsResult.data as unknown as MembershipWithOrg[]) || []
-
-  if (typedMemberships.length === 0) {
-    const adminClient = adminSupabase
-    if (adminClient) {
-      const userEmail = user.email || ''
-      const userMetadata = user.user_metadata || {}
-      const usernameVal = userMetadata.username || (userEmail ? userEmail.split('@')[0] : '')
-
-      let legacyQuery = adminClient
-        .from('profiles')
-        .select('id')
-        .neq('id', user.id)
-
-      if (usernameVal) {
-        legacyQuery = legacyQuery.or(`email.ilike.${userEmail},username.ilike.${usernameVal}`)
-      } else if (userEmail) {
-        legacyQuery = legacyQuery.ilike('email', userEmail)
-      }
-
-      const { data: legacyProfiles } = await legacyQuery
-      if (legacyProfiles && legacyProfiles.length > 0) {
-        const legacyProfileIds = legacyProfiles.map((p) => p.id)
-        const { data: legacyMemberships } = await adminClient
-          .from('organization_members')
-          .select('organization_id, role, approval_status, organization:organizations(id, name)')
-          .in('user_id', legacyProfileIds)
-          .order('created_at', { ascending: false })
-          .limit(1)
-
-        const legacyMembership = legacyMemberships?.[0] || null
-
-        if (legacyMembership?.organization_id) {
-          await adminClient.from('organization_members').upsert(
-            {
-              organization_id: legacyMembership.organization_id,
-              user_id: user.id,
-              role: legacyMembership.role || 'manager',
-              approval_status: legacyMembership.approval_status || 'approved',
-            },
-            { onConflict: 'organization_id,user_id' }
-          )
-
-          await adminClient
-            .from('profiles')
-            .update({ role: 'manager', approval_status: 'approved' })
-            .eq('id', user.id)
-
-          await adminClient
-            .from('profiles')
-            .delete()
-            .in('id', legacyProfileIds)
-
-          typedMemberships = [
-            {
-              role: (legacyMembership.role as MembershipWithOrg['role']) || 'manager',
-              organization: legacyMembership.organization as unknown as MembershipWithOrg['organization'],
-            },
-          ]
-        }
-      }
-    }
+  // Pending manager gate: block all dashboard access until Super Admin approves
+  if (profile?.role === 'manager' && profile?.approval_status !== 'approved') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/20 p-4">
+        <div className="w-full max-w-md space-y-4">
+          <div className="rounded-xl border bg-card p-8 shadow-lg space-y-4 text-center">
+            <div className="mx-auto h-14 w-14 rounded-full bg-amber-100 flex items-center justify-center">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-7 w-7 text-amber-600"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"
+                />
+              </svg>
+            </div>
+            <div className="space-y-2">
+              <h1 className="text-xl font-bold tracking-tight">
+                {profile.approval_status === 'rejected'
+                  ? 'Account Not Approved'
+                  : 'Account Pending Approval'}
+              </h1>
+              <p className="text-sm text-muted-foreground">
+                {profile.approval_status === 'rejected'
+                  ? 'Your manager account application was not approved. Please contact your administrator.'
+                  : 'Your manager account is awaiting Super Admin verification and team assignment. You will be notified once approved.'}
+              </p>
+              <p className="text-xs text-muted-foreground pt-1">
+                Signed in as <span className="font-medium">{user.email}</span>
+              </p>
+            </div>
+            <form action={logout}>
+              <Button variant="outline" size="sm" type="submit" className="w-full">
+                Sign out
+              </Button>
+            </form>
+          </div>
+        </div>
+      </div>
+    )
   }
 
+  const { data: membershipsData } = await adminSupabase
+    .from('organization_members')
+    .select('*, organization:organizations(*)')
+    .eq('user_id', user.id)
+    .order('created_at', { ascending: false })
+    .limit(1)
+
+  interface MembershipWithOrg {
+    role: 'owner' | 'admin' | 'manager' | 'employee'
+    organization: {
+      id: string
+      name: string
+    } | null
+  }
+
+  const typedMemberships = (membershipsData as unknown as MembershipWithOrg[]) || []
   const currentMembership = typedMemberships[0] || null
   const currentOrg = currentMembership?.organization
 

@@ -41,10 +41,10 @@ function RegisterContent() {
           </span>
         </div>
         <CardTitle className="text-2xl font-bold tracking-tight pt-2">
-          Join Your Team
+          Create Account
         </CardTitle>
         <CardDescription className="text-sm text-muted-foreground">
-          Enter your credentials to join your team or claim a pre-approved manager account.
+          Enter a <strong>Team Code</strong> to join as an employee, or leave it blank to register as a manager (requires Super Admin approval).
         </CardDescription>
       </CardHeader>
 
@@ -59,7 +59,7 @@ function RegisterContent() {
           <div className="space-y-1.5">
             <label htmlFor="teamCode" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
               <span>Secret Team Code</span>
-              <span className="text-[10px] text-muted-foreground font-normal">Optional for pre-approved managers</span>
+              <span className="text-[10px] text-muted-foreground font-normal">Optional — leave blank to register as a manager</span>
             </label>
             <div className="relative">
               <Input
@@ -72,7 +72,7 @@ function RegisterContent() {
               <KeyRound className="w-4 h-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Provided by your manager (leave blank if pre-approved by Super Admin)
+              Provided by your manager. Leave blank to self-register as a manager awaiting approval.
             </p>
           </div>
 
@@ -152,7 +152,7 @@ function RegisterContent() {
             className="w-full h-11 font-medium text-sm transition-all duration-300"
             disabled={isPending}
           >
-            {isPending ? 'Creating Account...' : 'Register and Join Team'}
+            {isPending ? 'Creating Account...' : 'Create Account'}
             {!isPending && <ArrowRight className="w-4 h-4 ml-2" />}
           </Button>
 

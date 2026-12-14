@@ -22,135 +22,7 @@ async function assertSuperAdmin() {
   return { supabase, user }
 }
 
-export async function provisionManagerSlotAction(formData: FormData) {
-  const fullName = ((formData.get('fullName') as string) || '').trim()
-  const identifier = (
-    (formData.get('usernameOrEmail') as string) ||
-    (formData.get('identifier') as string) ||
-    (formData.get('username') as string) ||
-    (formData.get('email') as string) ||
-    ''
-  ).trim()
-
-  if (!fullName || !identifier) {
-    return { error: 'Full Name and Username / Email are required.' }
-  }
-
-  try {
-    const { supabase } = await assertSuperAdmin()
-    const adminClient = createAdminClient()
-    const db = adminClient || supabase
-
-    let email: string
-    let username: string
-
-    if (identifier.includes('@')) {
-      email = identifier.toLowerCase()
-      username = identifier.split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '')
-    } else {
-      username = identifier.toLowerCase().replace(/[^a-z0-9._-]/g, '')
-      email = `${username}@company.internal`
-    }
-
-    if (!username) {
-      return { error: 'Invalid username format.' }
-    }
-
-    try {
-      const { data: rpcData, error: rpcError } = await db.rpc('provision_manager_slot', {
-        p_full_name: fullName,
-        p_username: username,
-        p_email: email,
-      })
-
-      if (!rpcError && rpcData) {
-        const slot = rpcData as { id: string; fullName: string; email: string; username: string }
-        revalidatePath('/admin/dashboard', 'page')
-        revalidatePath('/admin/dashboard', 'layout')
-        return {
-          success: true,
-          manager: {
-            id: slot.id,
-            fullName: slot.fullName || fullName,
-            email: slot.email || email,
-            username: slot.username || username,
-          },
-        }
-      }
-    } catch {
-      // Fall through to table write
-    }
-
-    const { data: existing } = await db
-      .from('profiles')
-      .select('id, email, username, role, full_name')
-      .or(`username.ilike.${username},email.ilike.${email}`)
-      .maybeSingle()
-
-    if (existing) {
-      const { error: updateError } = await db
-        .from('profiles')
-        .update({
-          full_name: fullName,
-          role: 'manager',
-          approval_status: 'approved',
-        })
-        .eq('id', existing.id)
-
-      if (updateError) {
-        return { error: updateError.message }
-      }
-
-      revalidatePath('/admin/dashboard', 'page')
-      revalidatePath('/admin/dashboard', 'layout')
-      return {
-        success: true,
-        manager: {
-          id: existing.id,
-          fullName,
-          email: existing.email,
-          username: existing.username || username,
-        },
-      }
-    }
-
-    const { data: newProfile, error: insertError } = await db
-      .from('profiles')
-      .insert({
-        full_name: fullName,
-        username,
-        email,
-        role: 'manager',
-        approval_status: 'approved',
-        is_pending_signup: true,
-      })
-      .select('id, full_name, username, email, is_pending_signup')
-      .single()
-
-    if (insertError) {
-      return { error: insertError.message }
-    }
-
-    revalidatePath('/admin/dashboard', 'page')
-    revalidatePath('/admin/dashboard', 'layout')
-    return {
-      success: true,
-      manager: {
-        id: newProfile.id,
-        fullName: newProfile.full_name || fullName,
-        email: newProfile.email,
-        username: newProfile.username || username,
-      },
-    }
-  } catch (err: unknown) {
-    return {
-      error: err instanceof Error ? err.message : 'Failed to provision manager slot.',
-    }
-  }
-}
-
-export const createManagerAction = provisionManagerSlotAction
-
+/** Returns only real registered approved managers (tied to actual auth.users). */
 export async function getCandidateManagers() {
   const { supabase } = await assertSuperAdmin()
   const adminClient = createAdminClient()
@@ -158,23 +30,21 @@ export async function getCandidateManagers() {
 
   const { data, error } = await db
     .from('profiles')
-    .select('id, full_name, username, email, role, approval_status, is_pending_signup')
-    .or('role.eq.manager,approval_status.eq.approved')
+    .select('id, full_name, username, email, role, approval_status')
+    .eq('role', 'manager')
+    .eq('approval_status', 'approved')
     .order('username')
 
   if (error || !data) {
     return []
   }
 
-  return data
-    .filter((p) => p.role === 'manager' || p.approval_status === 'approved')
-    .map((p) => ({
-      id: p.id,
-      username: p.username || (p.email ? p.email.split('@')[0] : 'manager'),
-      fullName: p.full_name || p.username || (p.email ? p.email.split('@')[0] : 'Manager'),
-      email: p.email || '',
-      isPendingSignup: Boolean(p.is_pending_signup),
-    }))
+  return data.map((p) => ({
+    id: p.id,
+    username: p.username || (p.email ? p.email.split('@')[0] : 'manager'),
+    fullName: p.full_name || p.username || (p.email ? p.email.split('@')[0] : 'Manager'),
+    email: p.email || '',
+  }))
 }
 
 export async function createTeamAction(formData: FormData) {
@@ -228,7 +98,8 @@ export async function createTeamAction(formData: FormData) {
 
       const { data: managerProfile } = await query.maybeSingle()
 
-      if (managerProfile) {
+      // Only assign if this is a real approved manager
+      if (managerProfile && managerProfile.role === 'manager' && managerProfile.approval_status === 'approved') {
         await db.from('organization_members').upsert(
           {
             organization_id: newOrg.id,
@@ -238,11 +109,6 @@ export async function createTeamAction(formData: FormData) {
           },
           { onConflict: 'organization_id,user_id' }
         )
-
-        await db
-          .from('profiles')
-          .update({ role: 'manager', approval_status: 'approved' })
-          .eq('id', managerProfile.id)
       }
     }
 
@@ -335,6 +201,11 @@ export async function assignManagerToTeamAction(teamId: string, managerUsername:
       return { error: `Profile "${managerUsername}" not found. Please verify the selection.` }
     }
 
+    // Only approved managers with real accounts may be assigned
+    if (managerProfile.role !== 'manager' || managerProfile.approval_status !== 'approved') {
+      return { error: 'Only approved managers can be assigned to a team.' }
+    }
+
     const { error: upsertError } = await db.from('organization_members').upsert(
       {
         organization_id: teamId,
@@ -349,11 +220,6 @@ export async function assignManagerToTeamAction(teamId: string, managerUsername:
       return { error: upsertError.message }
     }
 
-    await db
-      .from('profiles')
-      .update({ role: 'manager', approval_status: 'approved' })
-      .eq('id', managerProfile.id)
-
     revalidatePath('/admin/dashboard', 'page')
     revalidatePath('/admin/dashboard', 'layout')
     return { success: true, message: 'Manager assigned successfully.' }
@@ -364,3 +230,52 @@ export async function assignManagerToTeamAction(teamId: string, managerUsername:
   }
 }
 
+/** Approve a pending manager registration. */
+export async function approveManagerAction(managerId: string) {
+  if (!managerId) return { error: 'Manager ID is required.' }
+
+  try {
+    await assertSuperAdmin()
+    const adminClient = createAdminClient()
+    if (!adminClient) return { error: 'Admin client unavailable.' }
+
+    const { error } = await adminClient
+      .from('profiles')
+      .update({ approval_status: 'approved' })
+      .eq('id', managerId)
+      .eq('role', 'manager')
+
+    if (error) return { error: error.message }
+
+    revalidatePath('/admin/dashboard', 'page')
+    revalidatePath('/admin/dashboard', 'layout')
+    return { success: true }
+  } catch (err: unknown) {
+    return { error: err instanceof Error ? err.message : 'Failed to approve manager.' }
+  }
+}
+
+/** Reject a pending manager registration. */
+export async function rejectManagerAction(managerId: string) {
+  if (!managerId) return { error: 'Manager ID is required.' }
+
+  try {
+    await assertSuperAdmin()
+    const adminClient = createAdminClient()
+    if (!adminClient) return { error: 'Admin client unavailable.' }
+
+    const { error } = await adminClient
+      .from('profiles')
+      .update({ approval_status: 'rejected' })
+      .eq('id', managerId)
+      .eq('role', 'manager')
+
+    if (error) return { error: error.message }
+
+    revalidatePath('/admin/dashboard', 'page')
+    revalidatePath('/admin/dashboard', 'layout')
+    return { success: true }
+  } catch (err: unknown) {
+    return { error: err instanceof Error ? err.message : 'Failed to reject manager.' }
+  }
+}
