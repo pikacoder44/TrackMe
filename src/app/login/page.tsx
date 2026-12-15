@@ -107,6 +107,11 @@ export default function LoginPage() {
                 </Link>
               </p>
               <p>
+                <Link href="/register" className="text-primary font-medium hover:underline underline-offset-4">
+                  New manager? Register for an account
+                </Link>
+              </p>
+              <p>
                 <Link href="/" className="text-muted-foreground hover:text-foreground transition-colors">
                   Back to Home
                 </Link>

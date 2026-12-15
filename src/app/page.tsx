@@ -40,8 +40,13 @@ export default function HomePage() {
 
           <div className="flex items-center gap-3">
             <Link href="/login">
+              <span className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
+                Sign In
+              </span>
+            </Link>
+            <Link href="/register">
               <Button size="sm" className="text-sm shadow-sm">
-                Sign In / Register
+                Register
               </Button>
             </Link>
           </div>
