@@ -15,7 +15,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "TrackMe | Enterprise Telemetry & Time Tracking",
-  description: "Lightweight browser telemetry and supervisory productivity hub for engineering teams.",
+  description:
+    "Lightweight browser telemetry and supervisory productivity hub for engineering teams.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

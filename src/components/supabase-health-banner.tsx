@@ -1,41 +1,45 @@
-'use client'
+"use client";
 
-import { useEffect, useState } from 'react'
-import { formatSupabaseError } from '@/lib/supabase/error-utils'
+import { useEffect, useState } from "react";
+import { formatSupabaseError } from "@/lib/supabase/error-utils";
 
 interface HealthResponse {
-  status?: string
-  reason?: string
+  status?: string;
+  reason?: string;
 }
 
 export function SupabaseHealthBanner() {
-  const [reason, setReason] = useState<string | null>(null)
+  const [reason, setReason] = useState<string | null>(null);
 
   useEffect(() => {
-    let disposed = false
+    let disposed = false;
 
     async function checkHealth() {
       try {
-        const response = await fetch('/api/health', { cache: 'no-store' })
-        const result = (await response.json()) as HealthResponse
+        const response = await fetch("/api/health", { cache: "no-store" });
+        const result = (await response.json()) as HealthResponse;
         if (!disposed) {
-          setReason(response.ok ? null : result.reason || 'Supabase health check failed.')
+          setReason(
+            response.ok
+              ? null
+              : result.reason || "Supabase health check failed.",
+          );
         }
       } catch (error: unknown) {
-        if (!disposed) setReason(formatSupabaseError(error))
+        if (!disposed) setReason(formatSupabaseError(error));
       }
     }
 
-    void checkHealth()
-    const intervalId = window.setInterval(() => void checkHealth(), 30_000)
+    void checkHealth();
+    const intervalId = window.setInterval(() => void checkHealth(), 30_000);
 
     return () => {
-      disposed = true
-      window.clearInterval(intervalId)
-    }
-  }, [])
+      disposed = true;
+      window.clearInterval(intervalId);
+    };
+  }, []);
 
-  if (!reason) return null
+  if (!reason) return null;
 
   return (
     <div
@@ -44,5 +48,5 @@ export function SupabaseHealthBanner() {
     >
       <span className="font-semibold">Database unavailable:</span> {reason}
     </div>
-  )
+  );
 }
