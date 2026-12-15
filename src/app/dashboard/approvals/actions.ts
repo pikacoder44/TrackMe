@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { formatSupabaseError } from '@/lib/supabase/error-utils'
 
 async function checkManagerPermission(organizationId: string) {
   const supabase = await createClient()
@@ -34,7 +35,7 @@ export async function approveTimeEntry(entryId: string, organizationId: string) 
     .eq('id', entryId)
     .eq('organization_id', organizationId)
 
-  if (error) return { error: error.message }
+  if (error) return { error: formatSupabaseError(error) }
   revalidatePath('/dashboard/approvals', 'page')
   revalidatePath('/dashboard/timesheets', 'page')
   return { success: true }
@@ -49,7 +50,7 @@ export async function rejectTimeEntry(entryId: string, organizationId: string) {
     .eq('id', entryId)
     .eq('organization_id', organizationId)
 
-  if (error) return { error: error.message }
+  if (error) return { error: formatSupabaseError(error) }
   revalidatePath('/dashboard/approvals', 'page')
   revalidatePath('/dashboard/timesheets', 'page')
   return { success: true }

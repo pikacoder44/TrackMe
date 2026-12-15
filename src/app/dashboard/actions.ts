@@ -2,14 +2,18 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { formatSupabaseError } from '@/lib/supabase/error-utils'
 
 async function getAuthenticatedUser() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) throw new Error('Unauthorized')
-  return { supabase, user }
+  try {
+    const supabase = await createClient()
+    const { data: { user }, error } = await supabase.auth.getUser()
+    if (error) throw error
+    if (!user) throw new Error('Unauthorized')
+    return { supabase, user }
+  } catch (error: unknown) {
+    throw new Error(formatSupabaseError(error), { cause: error })
+  }
 }
 
 export async function clockIn(formData: FormData) {
@@ -31,7 +35,7 @@ export async function clockIn(formData: FormData) {
     notes,
   })
 
-  if (error) return { error: error.message }
+  if (error) return { error: formatSupabaseError(error) }
   revalidatePath('/dashboard', 'page')
   return { success: true }
 }
@@ -45,7 +49,7 @@ export async function pauseSession(sessionId: string) {
     .eq('id', sessionId)
     .eq('user_id', user.id)
 
-  if (error) return { error: error.message }
+  if (error) return { error: formatSupabaseError(error) }
   revalidatePath('/dashboard', 'page')
   return { success: true }
 }
@@ -59,7 +63,7 @@ export async function resumeSession(sessionId: string) {
     .eq('id', sessionId)
     .eq('user_id', user.id)
 
-  if (error) return { error: error.message }
+  if (error) return { error: formatSupabaseError(error) }
   revalidatePath('/dashboard', 'page')
   return { success: true }
 }
@@ -76,7 +80,9 @@ export async function clockOut(sessionId: string) {
     .eq('user_id', user.id)
     .single()
 
-  if (fetchError || !session) return { error: fetchError?.message || 'Session not found' }
+  if (fetchError || !session) {
+    return { error: fetchError ? formatSupabaseError(fetchError) : 'Session not found' }
+  }
 
   const { data: breakEvents } = await supabase
     .from('activity_events')
@@ -125,8 +131,8 @@ export async function clockOut(sessionId: string) {
     }),
   ])
 
-  if (sessionUpdateResult.error) return { error: sessionUpdateResult.error.message }
-  if (timeEntryInsertResult.error) return { error: timeEntryInsertResult.error.message }
+  if (sessionUpdateResult.error) return { error: formatSupabaseError(sessionUpdateResult.error) }
+  if (timeEntryInsertResult.error) return { error: formatSupabaseError(timeEntryInsertResult.error) }
 
   revalidatePath('/dashboard', 'page')
   revalidatePath('/dashboard/timesheets', 'page')
@@ -161,7 +167,7 @@ export async function logManualTimeEntry(formData: FormData) {
     description,
   })
 
-  if (error) return { error: error.message }
+  if (error) return { error: formatSupabaseError(error) }
   revalidatePath('/dashboard/timesheets', 'page')
   return { success: true }
 }
@@ -176,7 +182,7 @@ export async function approveEmployee(memberId: string) {
     .single()
 
   if (fetchError || !targetMember) {
-    return { error: 'Employee member record not found' }
+    return { error: fetchError ? formatSupabaseError(fetchError) : 'Employee member record not found' }
   }
 
   const { data: callerMember } = await supabase
@@ -201,8 +207,8 @@ export async function approveEmployee(memberId: string) {
       .eq('id', targetMember.user_id),
   ])
 
-  if (updateMemberRes.error) return { error: updateMemberRes.error.message }
-  if (updateProfileRes.error) return { error: updateProfileRes.error.message }
+  if (updateMemberRes.error) return { error: formatSupabaseError(updateMemberRes.error) }
+  if (updateProfileRes.error) return { error: formatSupabaseError(updateProfileRes.error) }
 
   revalidatePath('/dashboard', 'page')
   return { success: true }
@@ -218,7 +224,7 @@ export async function rejectEmployee(memberId: string) {
     .single()
 
   if (fetchError || !targetMember) {
-    return { error: 'Employee member record not found' }
+    return { error: fetchError ? formatSupabaseError(fetchError) : 'Employee member record not found' }
   }
 
   const { data: callerMember } = await supabase
@@ -243,8 +249,8 @@ export async function rejectEmployee(memberId: string) {
       .eq('id', targetMember.user_id),
   ])
 
-  if (updateMemberRes.error) return { error: updateMemberRes.error.message }
-  if (updateProfileRes.error) return { error: updateProfileRes.error.message }
+  if (updateMemberRes.error) return { error: formatSupabaseError(updateMemberRes.error) }
+  if (updateProfileRes.error) return { error: formatSupabaseError(updateProfileRes.error) }
 
   revalidatePath('/dashboard', 'page')
   return { success: true }
@@ -311,7 +317,7 @@ export async function uploadDailyReportAction(formData: FormData) {
       })
 
     if (insertErr) {
-      return { error: insertErr.message }
+      return { error: formatSupabaseError(insertErr) }
     }
 
     revalidatePath('/dashboard', 'page')
@@ -319,7 +325,7 @@ export async function uploadDailyReportAction(formData: FormData) {
     return { success: true, fileName: file.name }
   } catch (err: unknown) {
     return {
-      error: err instanceof Error ? err.message : 'Failed to upload report.',
+      error: formatSupabaseError(err),
     }
   }
 }

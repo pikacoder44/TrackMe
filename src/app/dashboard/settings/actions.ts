@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { formatSupabaseError } from '@/lib/supabase/error-utils'
 
 async function getManagerContext(organizationId: string) {
   const supabase = await createClient()
@@ -49,14 +50,14 @@ export async function updateTeamCode(formData: FormData) {
       if (error.code === '23505') {
         return { error: 'This Secret Team Code is already taken by another organization.' }
       }
-      return { error: error.message }
+      return { error: formatSupabaseError(error) }
     }
 
     revalidatePath('/dashboard/settings', 'page')
     return { success: true, teamCode: newCode }
   } catch (err: unknown) {
     return {
-      error: err instanceof Error ? err.message : 'Failed to update team code.',
+      error: formatSupabaseError(err),
     }
   }
 }
@@ -78,14 +79,14 @@ export async function regenerateTeamCode(organizationId: string) {
       .eq('id', organizationId)
 
     if (error) {
-      return { error: error.message }
+      return { error: formatSupabaseError(error) }
     }
 
     revalidatePath('/dashboard/settings', 'page')
     return { success: true, teamCode: newCode }
   } catch (err: unknown) {
     return {
-      error: err instanceof Error ? err.message : 'Failed to regenerate team code.',
+      error: formatSupabaseError(err),
     }
   }
 }
@@ -105,14 +106,14 @@ export async function toggleManagerApprovalAction(organizationId: string, requir
       .eq('id', organizationId)
 
     if (error) {
-      return { error: error.message }
+      return { error: formatSupabaseError(error) }
     }
 
     revalidatePath('/dashboard/settings', 'page')
     return { success: true, requireApproval }
   } catch (err: unknown) {
     return {
-      error: err instanceof Error ? err.message : 'Failed to update manager approval policy.',
+      error: formatSupabaseError(err),
     }
   }
 }
@@ -159,7 +160,7 @@ export async function sendEmployeeInviteAction(organizationId: string, email: st
     }
   } catch (err: unknown) {
     return {
-      error: err instanceof Error ? err.message : 'Failed to send invite.',
+      error: formatSupabaseError(err),
     }
   }
 }

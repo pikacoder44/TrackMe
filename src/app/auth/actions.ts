@@ -4,6 +4,15 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { resolveUserSystemRole } from '@/lib/auth-rbac'
+import { formatSupabaseError } from '@/lib/supabase/error-utils'
+
+function logSupabaseError(context: string, error: unknown) {
+  const cause = error && typeof error === 'object' && 'cause' in error
+    ? error.cause
+    : undefined
+  console.error(context, error)
+  if (cause !== undefined) console.error(`${context} cause:`, cause)
+}
 
 export async function login(formData: FormData) {
   const usernameOrEmail = (
@@ -18,9 +27,10 @@ export async function login(formData: FormData) {
   }
 
   let targetEmail = usernameOrEmail
-  const supabase = await createClient()
 
   try {
+    const supabase = await createClient()
+
     if (!usernameOrEmail.includes('@')) {
       const { data: resolvedEmail, error: rpcErr } = await supabase.rpc(
         'get_email_by_username',
@@ -30,11 +40,16 @@ export async function login(formData: FormData) {
       if (!rpcErr && resolvedEmail) {
         targetEmail = resolvedEmail
       } else {
-        const { data: profile } = await supabase
+        const { data: profile, error: profileError } = await supabase
           .from('profiles')
           .select('email')
           .ilike('username', usernameOrEmail)
           .maybeSingle()
+
+        if (profileError) {
+          logSupabaseError('SUPABASE USERNAME LOOKUP ERROR:', profileError)
+          return { error: formatSupabaseError(profileError) }
+        }
 
         if (profile?.email) {
           targetEmail = profile.email
@@ -50,8 +65,11 @@ export async function login(formData: FormData) {
     })
 
     if (authError || !authData.user) {
-      console.error('SUPABASE AUTH ERROR:', authError)
-      return { error: authError?.message || 'Invalid username or password' }
+      if (authError) {
+        logSupabaseError('SUPABASE AUTH ERROR:', authError)
+        return { error: formatSupabaseError(authError) }
+      }
+      return { error: 'Invalid username or password' }
     }
 
     const { role } = await resolveUserSystemRole(supabase, authData.user)
@@ -73,10 +91,8 @@ export async function login(formData: FormData) {
     ) {
       throw err
     }
-    console.error('SUPABASE AUTH ERROR:', err)
-    return {
-      error: err instanceof Error ? err.message : 'Unexpected authentication error',
-    }
+    logSupabaseError('SUPABASE AUTH ERROR:', err)
+    return { error: formatSupabaseError(err) }
   }
 }
 
@@ -99,9 +115,9 @@ export async function register(formData: FormData) {
   const fullName = `${firstName} ${lastName}`.trim() || email.split('@')[0]
   const cleanUsername = username || email.split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '')
 
-  const supabase = await createClient()
-
   try {
+    const supabase = await createClient()
+
     // No team code → self-register as a manager (pending Super Admin approval)
     if (!teamCode) {
       const adminSupabase = createAdminClient()
@@ -123,7 +139,11 @@ export async function register(formData: FormData) {
           })
 
         if (adminUserError || !adminUserData.user) {
-          return { error: adminUserError?.message || 'Failed to create manager account.' }
+          if (adminUserError) {
+            logSupabaseError('SUPABASE MANAGER REGISTRATION ERROR:', adminUserError)
+            return { error: formatSupabaseError(adminUserError) }
+          }
+          return { error: 'Failed to create manager account.' }
         }
         newUserId = adminUserData.user.id
       } else {
@@ -141,13 +161,17 @@ export async function register(formData: FormData) {
         })
 
         if (signUpError || !signUpData.user) {
-          return { error: signUpError?.message || 'Failed to create manager account.' }
+          if (signUpError) {
+            logSupabaseError('SUPABASE MANAGER REGISTRATION ERROR:', signUpError)
+            return { error: formatSupabaseError(signUpError) }
+          }
+          return { error: 'Failed to create manager account.' }
         }
         newUserId = signUpData.user.id
       }
 
       const db = adminSupabase || supabase
-      await db.from('profiles').upsert(
+      const { error: profileError } = await db.from('profiles').upsert(
         {
           id: newUserId,
           email,
@@ -158,9 +182,17 @@ export async function register(formData: FormData) {
         },
         { onConflict: 'id' }
       )
+      if (profileError) {
+        logSupabaseError('SUPABASE MANAGER PROFILE ERROR:', profileError)
+        return { error: formatSupabaseError(profileError) }
+      }
 
       // Sign in so the session is established, then redirect to the pending gate
-      await supabase.auth.signInWithPassword({ email, password })
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password })
+      if (signInError) {
+        logSupabaseError('SUPABASE MANAGER SIGN-IN ERROR:', signInError)
+        return { error: formatSupabaseError(signInError) }
+      }
       redirect('/dashboard')
     }
 
@@ -168,11 +200,16 @@ export async function register(formData: FormData) {
     let orgId: string | null = null
     let requireApproval = true
 
-    const { data: orgData } = await supabase
+    const { data: orgData, error: orgLookupError } = await supabase
       .from('organizations')
       .select('id, name, require_approval')
       .ilike('team_code', teamCode)
       .maybeSingle()
+
+    if (orgLookupError) {
+      logSupabaseError('SUPABASE TEAM CODE LOOKUP ERROR:', orgLookupError)
+      return { error: formatSupabaseError(orgLookupError) }
+    }
 
     if (orgData?.id) {
       orgId = orgData.id
@@ -182,7 +219,11 @@ export async function register(formData: FormData) {
         'verify_team_code',
         { p_team_code: teamCode }
       )
-      if (!verifyErr && Array.isArray(verifiedOrg) && verifiedOrg.length > 0) {
+      if (verifyErr) {
+        logSupabaseError('SUPABASE TEAM CODE VERIFICATION ERROR:', verifyErr)
+        return { error: formatSupabaseError(verifyErr) }
+      }
+      if (Array.isArray(verifiedOrg) && verifiedOrg.length > 0) {
         orgId = verifiedOrg[0].organization_id
       }
     }
@@ -207,7 +248,11 @@ export async function register(formData: FormData) {
     })
 
     if (signUpError || !signUpData.user) {
-      return { error: signUpError?.message || 'Failed to register account' }
+      if (signUpError) {
+        logSupabaseError('SUPABASE EMPLOYEE REGISTRATION ERROR:', signUpError)
+        return { error: formatSupabaseError(signUpError) }
+      }
+      return { error: 'Failed to register account' }
     }
 
     const userId = signUpData.user.id
@@ -218,7 +263,8 @@ export async function register(formData: FormData) {
     })
 
     if (joinRpcError) {
-      await supabase.from('organization_members').upsert(
+      logSupabaseError('SUPABASE TEAM JOIN RPC ERROR:', joinRpcError)
+      const { error: memberError } = await supabase.from('organization_members').upsert(
         {
           organization_id: orgId,
           user_id: userId,
@@ -227,10 +273,19 @@ export async function register(formData: FormData) {
         },
         { onConflict: 'organization_id,user_id' }
       )
-      await supabase
+      if (memberError) {
+        logSupabaseError('SUPABASE TEAM JOIN ERROR:', memberError)
+        return { error: formatSupabaseError(memberError) }
+      }
+
+      const { error: profileUpdateError } = await supabase
         .from('profiles')
         .update({ username: cleanUsername, approval_status: initialStatus })
         .eq('id', userId)
+      if (profileUpdateError) {
+        logSupabaseError('SUPABASE TEAM JOIN PROFILE ERROR:', profileUpdateError)
+        return { error: formatSupabaseError(profileUpdateError) }
+      }
     }
 
     redirect(initialStatus === 'approved' ? '/install?status=approved' : '/install?registered=true')
@@ -244,10 +299,8 @@ export async function register(formData: FormData) {
     ) {
       throw err
     }
-    console.error('REGISTRATION ERROR:', err)
-    return {
-      error: err instanceof Error ? err.message : 'Unexpected registration error',
-    }
+    logSupabaseError('REGISTRATION ERROR:', err)
+    return { error: formatSupabaseError(err) }
   }
 }
 
