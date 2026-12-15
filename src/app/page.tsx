@@ -72,7 +72,7 @@ export default function HomePage() {
 
           <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.15]">
             Real-Time Productivity Telemetry{" "}
-            <span className="bg-gradient-to-r from-primary via-indigo-500 to-sky-500 bg-clip-text text-transparent">
+            <span className="bg-linear-to-r from-primary via-indigo-500 to-sky-500 bg-clip-text text-transparent">
               Without the Micromanagement
             </span>
           </h1>
