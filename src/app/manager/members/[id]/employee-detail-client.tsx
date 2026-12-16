@@ -371,7 +371,10 @@ export function EmployeeDetailClient({
             <p className="text-sm font-semibold">No activity yet.</p>
           </div>
         ) : (
-          <div data-lenis-prevent className="divide-y divide-border/60 max-h-96 overflow-y-auto">
+          <div
+            data-lenis-prevent
+            className="divide-y divide-border/60 max-h-96 overflow-y-auto"
+          >
             {employeeEvents.slice(0, 30).map((event) => {
               const eventDate = new Date(event.recordedAt);
               const formattedTime = eventDate.toLocaleTimeString([], {

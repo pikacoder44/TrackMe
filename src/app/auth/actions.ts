@@ -82,7 +82,9 @@ export async function login(formData: FormData) {
       role === "super_admin"
         ? "/admin"
         : role === "manager"
-          ? approvalStatus === "approved" ? "/manager" : "/pending"
+          ? approvalStatus === "approved"
+            ? "/manager"
+            : "/pending"
           : "/member",
     );
   } catch (err: unknown) {
@@ -127,7 +129,9 @@ export async function register(formData: FormData) {
   }
 
   if (role === "manager" && teamCode) {
-    return { error: "Managers do not use a team code. Choose Employee to join a team." };
+    return {
+      error: "Managers do not use a team code. Choose Employee to join a team.",
+    };
   }
   if (role === "member" && !teamCode) {
     return { error: "Enter a Team Code to join as an employee." };
