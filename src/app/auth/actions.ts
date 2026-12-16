@@ -111,6 +111,12 @@ export async function register(formData: FormData) {
   const teamCode = ((formData.get("teamCode") as string) || "")
     .trim()
     .toUpperCase();
+  const submittedRole = formData.get("role");
+
+  if (submittedRole !== "member" && submittedRole !== "manager") {
+    return { error: "Choose Employee or Manager to continue." };
+  }
+  const role = submittedRole;
 
   if (!email || !password) {
     return { error: "Email and password are required" };
@@ -118,6 +124,13 @@ export async function register(formData: FormData) {
 
   if (password.length < 6) {
     return { error: "Password must be at least 6 characters" };
+  }
+
+  if (role === "manager" && teamCode) {
+    return { error: "Managers do not use a team code. Choose Employee to join a team." };
+  }
+  if (role === "member" && !teamCode) {
+    return { error: "Enter a Team Code to join as an employee." };
   }
 
   const fullName = `${firstName} ${lastName}`.trim() || email.split("@")[0];
@@ -131,8 +144,8 @@ export async function register(formData: FormData) {
   try {
     const supabase = await createClient();
 
-    // No team code → self-register as a manager (pending Super Admin approval)
-    if (!teamCode) {
+    // Managers self-register for Super Admin approval, without a team code.
+    if (role === "manager") {
       const adminSupabase = createAdminClient();
 
       let newUserId: string;
@@ -146,7 +159,7 @@ export async function register(formData: FormData) {
             user_metadata: {
               full_name: fullName,
               username: cleanUsername,
-              role: "manager",
+              role,
               approval_status: "pending",
             },
           });
@@ -171,7 +184,7 @@ export async function register(formData: FormData) {
               data: {
                 full_name: fullName,
                 username: cleanUsername,
-                role: "manager",
+                role,
                 approval_status: "pending",
               },
             },
@@ -197,7 +210,7 @@ export async function register(formData: FormData) {
           email,
           full_name: fullName,
           username: cleanUsername,
-          role: "manager",
+          role,
           approval_status: "pending",
         },
         { onConflict: "id" },
@@ -219,7 +232,7 @@ export async function register(formData: FormData) {
       redirect("/pending");
     }
 
-    // Team code provided → register as an employee
+    // Employees join a team using a manager-issued code.
     let orgId: string | null = null;
     let requireApproval = true;
 
@@ -268,7 +281,7 @@ export async function register(formData: FormData) {
             full_name: fullName,
             username: cleanUsername,
             approval_status: initialStatus,
-            role: "member",
+            role,
           },
         },
       },

@@ -35,7 +35,7 @@ export default function LoginPage() {
           <div className="flex items-center justify-between">
             <Link
               href="/"
-              className="text-sm font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+              className="text-sm font-semibold text-slate-500 transition-colors duration-150 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-300"
             >
               TrackMe
             </Link>
@@ -68,7 +68,7 @@ export default function LoginPage() {
                   autoCorrect="off"
                   placeholder="Username or email"
                   required
-                  className="h-11 rounded-xl border-slate-200 px-3"
+                  className="h-11 rounded-xl border-slate-200 px-3 transition-colors duration-150 hover:border-indigo-400 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
                 />
               </div>
             </div>
@@ -86,7 +86,7 @@ export default function LoginPage() {
                   type="password"
                   placeholder="••••••••"
                   required
-                  className="h-11 rounded-xl border-slate-200 px-3"
+                  className="h-11 rounded-xl border-slate-200 px-3 transition-colors duration-150 hover:border-indigo-400 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
                 />
               </div>
             </div>
@@ -94,7 +94,7 @@ export default function LoginPage() {
           <CardFooter className="flex flex-col gap-5 rounded-b-2xl border-t-0 bg-white px-6 pb-8 pt-4 sm:px-8 dark:bg-slate-900">
             <Button
               type="submit"
-              className="h-12 w-full rounded-xl text-base font-semibold"
+              className="h-12 w-full rounded-xl border-2 border-slate-950 bg-indigo-600 text-base font-extrabold text-white shadow-[3px_3px_0px_#0f172a] transition-[background-color,transform] duration-200 delay-300 ease-out hover:scale-[1.02] hover:bg-indigo-500 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none motion-reduce:hover:scale-100 dark:border-slate-500 dark:bg-indigo-500 dark:shadow-[3px_3px_0px_#334155] dark:hover:bg-indigo-400"
               disabled={isPending}
             >
               {isPending ? "Signing in..." : "Sign in"}
@@ -105,7 +105,7 @@ export default function LoginPage() {
                 Invited to a team?{" "}
                 <Link
                   href="/register"
-                  className="font-medium text-slate-800 underline-offset-4 hover:underline dark:text-slate-200"
+                  className="font-medium text-slate-800 underline-offset-4 transition-colors duration-150 hover:text-sky-600 hover:underline dark:text-slate-200 dark:hover:text-sky-300"
                 >
                   Join with Team Code or Link
                 </Link>
@@ -113,7 +113,7 @@ export default function LoginPage() {
               <p>
                 <Link
                   href="/register"
-                  className="font-medium text-slate-800 underline-offset-4 hover:underline dark:text-slate-200"
+                  className="font-medium text-slate-800 underline-offset-4 transition-colors duration-150 hover:text-emerald-600 hover:underline dark:text-slate-200 dark:hover:text-emerald-300"
                 >
                   New manager? Register for an account
                 </Link>
@@ -121,7 +121,7 @@ export default function LoginPage() {
               <p>
                 <Link
                   href="/"
-                  className="text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-400 dark:hover:text-slate-100"
+                  className="text-slate-500 underline-offset-4 transition-colors duration-150 hover:text-rose-600 hover:underline dark:text-slate-400 dark:hover:text-rose-300"
                 >
                   Back to Home
                 </Link>
