@@ -6,7 +6,7 @@
  * to the Next.js Supervisory Hub.
  */
 
-const DEFAULT_SERVER_URL = 'http://localhost:3000';
+const DEFAULT_SERVER_URL = 'https://track-me-wine.vercel.app';
 const IDLE_DETECTION_SECONDS = 300; // 5-minute threshold
 const SYNC_ALARM_NAME = 'sync_events';
 const SYNC_INTERVAL_MINUTES = 0.25; // 15 seconds

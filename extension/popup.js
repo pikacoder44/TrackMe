@@ -6,7 +6,7 @@
  * and synchronizes telemetry with the Next.js Supervisory Hub.
  */
 
-const DEFAULT_SERVER_URL = 'http://localhost:3000';
+const DEFAULT_SERVER_URL = 'https://track-me-wine.vercel.app';
 
 // State
 let isAuthenticated = false;
