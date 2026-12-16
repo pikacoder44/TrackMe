@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { ManualTimeDialog } from '@/components/dashboard/manual-time-dialog'
 import { ExportCsvButton, CSVEntry } from '@/components/dashboard/export-csv-button'
 
@@ -62,10 +62,7 @@ export default async function TimesheetsPage() {
     <div className="space-y-6 max-w-5xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Timesheets</h2>
-          <p className="text-sm text-muted-foreground">
-            Review logged hours, entry types, and approval statuses.
-          </p>
+          <h2 className="text-2xl font-bold tracking-tight">Work history</h2>
         </div>
         <div className="flex items-center gap-2">
           <ExportCsvButton entries={csvExportEntries} filename="my-timesheets.csv" />
@@ -76,14 +73,10 @@ export default async function TimesheetsPage() {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Time Log History</CardTitle>
-          <CardDescription>All tracked and manual time entries</CardDescription>
-        </CardHeader>
         <CardContent>
           {!timeEntries || timeEntries.length === 0 ? (
             <p className="text-sm text-muted-foreground py-4 text-center">
-              No time entries recorded yet. Start tracking or log time manually above.
+              No work history yet.
             </p>
           ) : (
             <div className="divide-y">
@@ -103,9 +96,7 @@ export default async function TimesheetsPage() {
                           {project?.name || 'General Project'}
                         </span>
                         <span>•</span>
-                        <span>{new Date(entry.started_at).toLocaleString()}</span>
-                        <span>•</span>
-                        <span className="capitalize">{entry.entry_type}</span>
+                        <span>{new Date(entry.started_at).toLocaleDateString()}</span>
                       </div>
                     </div>
 
@@ -122,7 +113,7 @@ export default async function TimesheetsPage() {
                             : 'bg-amber-500/10 text-amber-600'
                         }`}
                       >
-                        {entry.approval_status}
+                        {entry.approval_status === 'approved' ? 'Approved' : entry.approval_status === 'rejected' ? 'Not approved' : 'Needs review'}
                       </span>
                     </div>
                   </div>

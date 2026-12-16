@@ -33,10 +33,10 @@ export function PendingApprovals({ pendingMembers: initialMembers }: PendingAppr
     startTransition(async () => {
       const res = await approveEmployee(memberId)
       if (res?.error) {
-        setFeedback({ id: memberId, message: res.error, type: 'error' })
+        setFeedback({ id: memberId, message: 'Could not approve this request. Please try again.', type: 'error' })
       } else {
         setMembers((prev) => prev.filter((m) => m.id !== memberId))
-        setFeedback({ id: memberId, message: 'Employee approved successfully! Extension access unlocked.', type: 'success' })
+        setFeedback({ id: memberId, message: 'Member approved.', type: 'success' })
       }
     })
   }
@@ -46,10 +46,10 @@ export function PendingApprovals({ pendingMembers: initialMembers }: PendingAppr
     startTransition(async () => {
       const res = await rejectEmployee(memberId)
       if (res?.error) {
-        setFeedback({ id: memberId, message: res.error, type: 'error' })
+        setFeedback({ id: memberId, message: 'Could not decline this request. Please try again.', type: 'error' })
       } else {
         setMembers((prev) => prev.filter((m) => m.id !== memberId))
-        setFeedback({ id: memberId, message: 'Employee request rejected.', type: 'success' })
+        setFeedback({ id: memberId, message: 'Request declined.', type: 'success' })
       }
     })
   }
@@ -64,13 +64,13 @@ export function PendingApprovals({ pendingMembers: initialMembers }: PendingAppr
             </div>
             <div>
               <CardTitle className="text-base text-amber-950 dark:text-amber-100 flex items-center gap-2">
-                Pending Employee Approvals
+                Members to review
                 <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-200">
                   {members.length} awaiting review
                 </span>
               </CardTitle>
               <CardDescription className="text-xs text-amber-900/80 dark:text-amber-300">
-                These employees registered using your Secret Team Code. Approving unlocks their browser extension access.
+                Review requests to join your team.
               </CardDescription>
             </div>
           </div>
@@ -104,7 +104,6 @@ export function PendingApprovals({ pendingMembers: initialMembers }: PendingAppr
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   <span>{m.email}</span>
                   <span>•</span>
-                  <span>Joined {new Date(m.createdAt).toLocaleDateString()}</span>
                 </div>
               </div>
 
@@ -117,7 +116,7 @@ export function PendingApprovals({ pendingMembers: initialMembers }: PendingAppr
                   onClick={() => handleApprove(m.id)}
                 >
                   <Check className="h-3.5 w-3.5" />
-                  Approve Access
+                  Approve
                 </Button>
                 <Button
                   size="sm"

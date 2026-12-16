@@ -118,7 +118,7 @@ export function EmployeeDetailClient({
           <nav className="text-xs text-muted-foreground flex items-center gap-1.5">
             <span>{organizationName}</span>
             <span>/</span>
-            <span>Employees</span>
+            <span>Members</span>
             <span>/</span>
             <span className="font-semibold text-foreground">{employee.name}</span>
           </nav>
@@ -127,7 +127,7 @@ export function EmployeeDetailClient({
         <div className="flex items-center gap-2 text-xs text-muted-foreground self-start sm:self-auto">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           <span className="font-medium text-[11px] uppercase tracking-wider">
-            Live Realtime Telemetry
+            Live Activity
           </span>
         </div>
       </div>
@@ -144,7 +144,7 @@ export function EmployeeDetailClient({
                   {employee.name}
                 </h1>
                 <span className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-muted text-muted-foreground">
-                  {employee.role}
+                  {employee.role === 'member' ? 'Member' : employee.role}
                 </span>
                 <span
                   className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full shadow-2xs"
@@ -169,7 +169,7 @@ export function EmployeeDetailClient({
                 </div>
                 <div>
                   <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">
-                    Session Duration
+                    Shift time
                   </p>
                   <p className="text-lg font-bold font-mono text-foreground">
                     <SessionTimer startedAt={employee.startedAt} />
@@ -180,8 +180,8 @@ export function EmployeeDetailClient({
               <div className="bg-muted/20 border border-dashed rounded-xl p-3.5 flex items-center gap-3 text-muted-foreground min-w-[200px]">
                 <Monitor className="w-5 h-5 opacity-40 shrink-0" />
                 <div>
-                  <p className="text-[10px] uppercase font-bold tracking-wider">Session Status</p>
-                  <p className="text-xs font-medium">Currently Offline</p>
+                  <p className="text-[10px] uppercase font-bold tracking-wider">Shift</p>
+                  <p className="text-xs font-medium">Not working</p>
                 </div>
               </div>
             )}
@@ -191,7 +191,7 @@ export function EmployeeDetailClient({
         <div className="border-t pt-4">
           <p className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5 mb-2">
             <Activity className="w-3.5 h-3.5 text-primary" />
-            Current Active Context
+            Current Activity
           </p>
           {employee.status === 'active' && employee.lastWindow ? (
             <div className="bg-muted/30 border rounded-xl p-3.5 flex items-center gap-3.5">
@@ -216,8 +216,8 @@ export function EmployeeDetailClient({
             <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3.5 flex items-center gap-3 text-amber-800">
               <Coffee className="w-5 h-5 text-amber-600 shrink-0" />
               <div className="text-xs">
-                <p className="font-bold">Session Paused</p>
-                <p className="text-muted-foreground mt-0.5">Employee is currently taking a break. Telemetry ticks are paused.</p>
+                <p className="font-bold">On break</p>
+                <p className="text-muted-foreground mt-0.5">Activity pauses during breaks.</p>
               </div>
             </div>
           ) : (
@@ -225,7 +225,7 @@ export function EmployeeDetailClient({
               <Monitor className="w-5 h-5 opacity-40 shrink-0" />
               <div className="text-xs">
                 <p className="font-bold text-foreground">No Active Window</p>
-                <p className="text-muted-foreground mt-0.5">Employee has not clocked in or active telemetry is currently offline.</p>
+                <p className="text-muted-foreground mt-0.5">No activity yet.</p>
               </div>
             </div>
           )}
@@ -247,7 +247,7 @@ export function EmployeeDetailClient({
               {formatDurationHHMMSS(appUsage.activeSeconds)}
             </p>
             <p className="text-[11px] text-muted-foreground mt-1">
-              Active telemetry ticks streamed in last 12 hours
+              Activity in the last 12 hours
             </p>
           </div>
         </div>
@@ -305,7 +305,7 @@ export function EmployeeDetailClient({
               App &amp; Website Usage Breakdown
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Cumulative application activity, productive vs. non-productive categorization, and engagement ratios.
+              App and website time
             </p>
           </div>
           <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-muted text-muted-foreground self-start sm:self-auto">
@@ -318,7 +318,7 @@ export function EmployeeDetailClient({
             <Monitor className="w-8 h-8 opacity-30 mx-auto mb-2" />
             <p className="text-sm font-semibold">No application activity recorded yet.</p>
             <p className="text-xs text-muted-foreground mt-1">
-              Active telemetry will stream into this table as the employee works with the TrackMe browser extension.
+              Activity will appear here as the team member works.
             </p>
           </div>
         ) : (
@@ -415,25 +415,22 @@ export function EmployeeDetailClient({
           <div>
             <h3 className="text-base font-bold tracking-tight text-foreground flex items-center gap-2">
               <Clock className="w-4 h-4 text-primary" />
-              Live Chronological Activity Stream
+              Recent Activity
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Real-time feed of active tab and window changes synchronized directly from browser telemetry.
+              App and window activity
             </p>
           </div>
           <div className="flex items-center gap-1.5 text-xs text-emerald-600 bg-emerald-500/10 px-2.5 py-1 rounded-full font-medium">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            Connected
+            Live
           </div>
         </div>
 
         {employeeEvents.length === 0 ? (
           <div className="py-12 text-center text-muted-foreground">
             <Sparkles className="w-8 h-8 opacity-30 mx-auto mb-2" />
-            <p className="text-sm font-semibold">No activity ticks received yet.</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Events will show up here chronologically as the employee navigates or interacts with their browser.
-            </p>
+            <p className="text-sm font-semibold">No activity yet.</p>
           </div>
         ) : (
           <div className="divide-y divide-border/60 max-h-96 overflow-y-auto">
@@ -442,7 +439,6 @@ export function EmployeeDetailClient({
               const formattedTime = eventDate.toLocaleTimeString([], {
                 hour: '2-digit',
                 minute: '2-digit',
-                second: '2-digit',
               })
 
               const isActive = event.eventType === 'active_tick'

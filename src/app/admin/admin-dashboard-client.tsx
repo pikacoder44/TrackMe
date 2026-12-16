@@ -151,11 +151,11 @@ export function AdminDashboardClient({
     startTransition(async () => {
       const res = await createTeamAction(formData);
       if (res.error) {
-        setMessage({ type: "error", text: res.error });
+        setMessage({ type: "error", text: "Could not create the team. Please try again." });
       } else {
         setMessage({
           type: "success",
-          text: `Team "${res.team?.name}" successfully created with Code ${res.team?.team_code}.`,
+          text: "Team created.",
         });
         setShowNewTeamModal(false);
         form.reset();
@@ -172,12 +172,12 @@ export function AdminDashboardClient({
     startTransition(async () => {
       const res = await notifyManagerAction(managerId, orgId);
       if (res.error) {
-        setMessage({ type: "error", text: res.error });
+        setMessage({ type: "error", text: "Could not send the reminder. Please try again." });
       } else {
         setLocalNotified((prev) => ({ ...prev, [managerId]: true }));
         setMessage({
           type: "success",
-          text: `Notification dispatched to ${managerName}. 24-hour cool-down active.`,
+          text: `Reminder sent to ${managerName}.`,
         });
       }
     });
@@ -194,11 +194,11 @@ export function AdminDashboardClient({
         assignManagerInput,
       );
       if (res.error) {
-        setMessage({ type: "error", text: res.error });
+        setMessage({ type: "error", text: "Could not assign the manager. Please try again." });
       } else {
         setMessage({
           type: "success",
-          text: `Manager successfully assigned to ${assigningTeam.name}.`,
+          text: `Manager added to ${assigningTeam.name}.`,
         });
         setAssigningTeam(null);
         setAssignManagerInput("");
@@ -211,11 +211,11 @@ export function AdminDashboardClient({
     startTransition(async () => {
       const res = await unassignManagerFromTeamAction(team.id, manager.userId);
       if (res.error) {
-        setMessage({ type: "error", text: res.error });
+        setMessage({ type: "error", text: "Could not update the team. Please try again." });
       } else {
         setMessage({
           type: "success",
-          text: `${manager.fullName} unassigned from ${team.name}.`,
+          text: `${manager.fullName} removed from ${team.name}.`,
         });
       }
     });
@@ -226,9 +226,9 @@ export function AdminDashboardClient({
     startTransition(async () => {
       const res = await approveManagerAction(managerId);
       if (res.error) {
-        setMessage({ type: "error", text: res.error });
+        setMessage({ type: "error", text: "Could not approve this request. Please try again." });
       } else {
-        setMessage({ type: "success", text: `${managerName} approved. They can now be assigned to a team.` });
+        setMessage({ type: "success", text: `${managerName} approved.` });
       }
     });
   };
@@ -238,9 +238,9 @@ export function AdminDashboardClient({
     startTransition(async () => {
       const res = await rejectManagerAction(managerId);
       if (res.error) {
-        setMessage({ type: "error", text: res.error });
+        setMessage({ type: "error", text: "Could not decline this request. Please try again." });
       } else {
-        setMessage({ type: "success", text: `${managerName}'s application rejected.` });
+        setMessage({ type: "success", text: `${managerName}'s request declined.` });
       }
     });
   };
@@ -275,11 +275,8 @@ export function AdminDashboardClient({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b">
         <div className="space-y-1">
           <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
-            Super Admin Portal
+            Manager approvals
           </h1>
-          <p className="text-xs md:text-sm text-muted-foreground">
-            Organization and team assignments, co-manager oversight, and daily executive reports.
-          </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -288,18 +285,18 @@ export function AdminDashboardClient({
             className="h-10 text-xs font-semibold gap-2 shadow-xs"
           >
             <Plus className="w-4 h-4" />
-            New Team
+            Create team
           </Button>
         </div>
       </div>
 
       {/* Pending Manager Approval Queue */}
-      {pendingManagers.length > 0 && (
+      {pendingManagers.length > 0 ? (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <UserPlus className="w-4 h-4 text-amber-600" />
             <h2 className="text-sm font-bold tracking-tight">
-              Pending Manager Approvals ({pendingManagers.length})
+              Pending requests ({pendingManagers.length})
             </h2>
           </div>
           <div className="space-y-2">
@@ -337,13 +334,15 @@ export function AdminDashboardClient({
                     disabled={isPending}
                     onClick={() => handleRejectManager(mgr.id, mgr.fullName)}
                   >
-                    Reject
+                    Decline
                   </Button>
                 </div>
               </div>
             ))}
           </div>
         </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">No manager requests to review.</p>
       )}
 
       <div className="space-y-3">
@@ -370,17 +369,17 @@ export function AdminDashboardClient({
                     <div className="font-bold text-sm md:text-base text-foreground truncate flex items-center gap-2">
                       <span>{team.name}</span>
                       <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-muted text-muted-foreground border">
-                        {team.teamCode || "NO-CODE"}
+                        {team.teamCode || "Code not set"}
                       </span>
                     </div>
                     <div className="text-xs text-muted-foreground mt-0.5">
                       {team.managers.length > 0 ? (
                         <span>
-                          Co-Managers: {team.managers.map((manager) => manager.fullName).join(", ")}
+                          Managers: {team.managers.map((manager) => manager.fullName).join(", ")}
                         </span>
                       ) : (
                         <span className="text-amber-600 dark:text-amber-400 font-medium">
-                          No Manager Assigned
+                          No manager assigned
                         </span>
                       )}
                     </div>
@@ -428,7 +427,7 @@ export function AdminDashboardClient({
                   <div className="flex items-center justify-between gap-3">
                     <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                       <Users className="w-3.5 h-3.5" />
-                      <span>Assigned Co-Managers ({team.managers.length})</span>
+                      <span>Assigned managers ({team.managers.length})</span>
                     </div>
                     <Button
                       size="sm"
@@ -439,7 +438,7 @@ export function AdminDashboardClient({
                         setAssignManagerInput("");
                       }}
                     >
-                      <UserPlus className="w-3.5 h-3.5" /> Assign Co-Manager
+                      <UserPlus className="w-3.5 h-3.5" /> Assign manager
                     </Button>
                   </div>
 
@@ -505,7 +504,7 @@ export function AdminDashboardClient({
                     <div className="flex items-center justify-between gap-3">
                       <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5" />
-                        <span>Today&apos;s Executive Reports</span>
+                        <span>Today&apos;s reports</span>
                       </div>
                       <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${team.todayReports.length ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/20" : "bg-amber-500/10 text-amber-800 border-amber-500/30"}`}>
                         {team.todayReports.length ? `${team.todayReports.length} submitted` : "Missing"}
@@ -517,7 +516,7 @@ export function AdminDashboardClient({
                           <div key={report.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                             <div className="min-w-0">
                               <div className="font-semibold text-foreground">{report.managerName}</div>
-                              <div className="text-muted-foreground truncate">{report.fileName} · {new Date(report.createdAt).toLocaleTimeString()}</div>
+                              <div className="text-muted-foreground truncate">{report.fileName}</div>
                             </div>
                             <a href={report.fileUrl} download={report.fileName} target="_blank" rel="noopener noreferrer">
                               <Button size="sm" variant="outline" className="text-xs gap-1.5">
@@ -529,7 +528,7 @@ export function AdminDashboardClient({
                       </div>
                     ) : (
                       <p className="text-xs text-muted-foreground">
-                        No assigned co-manager has submitted a report today.
+                        No report submitted today.
                       </p>
                     )}
                   </section>
@@ -543,11 +542,10 @@ export function AdminDashboardClient({
           <div className="p-12 text-center rounded-xl border border-dashed bg-muted/20 text-muted-foreground space-y-3">
             <Building2 className="w-8 h-8 mx-auto text-muted-foreground" />
             <div className="font-bold text-sm text-foreground">
-              No Departments Created Yet
+              No teams yet
             </div>
             <p className="text-xs max-w-sm mx-auto">
-              Click the + New Team button above to create a team, select a color
-              accent, and assign an approved manager.
+              Create a team to get started.
             </p>
           </div>
         )}
@@ -561,11 +559,9 @@ export function AdminDashboardClient({
           <Card className="w-full max-w-md shadow-2xl border-border/80">
             <CardHeader>
               <CardTitle className="text-lg font-bold">
-                Create New Department Team
+                Create a team
               </CardTitle>
               <CardDescription className="text-xs">
-                Configure department identity, select a color accent, and assign
-                an approved manager.
               </CardDescription>
             </CardHeader>
             <form onSubmit={handleCreateTeamSubmit}>
@@ -627,9 +623,9 @@ export function AdminDashboardClient({
                     htmlFor="managerSelect"
                     className="font-semibold text-muted-foreground flex items-center justify-between"
                   >
-                    <span>Supervising Manager</span>
+                    <span>Manager</span>
                     <span className="text-[10px] text-muted-foreground">
-                      Approved Only
+                      Approved
                     </span>
                   </label>
                   <div className="relative">
@@ -650,7 +646,7 @@ export function AdminDashboardClient({
                     <ChevronDown className="w-4 h-4 text-muted-foreground absolute right-2.5 top-3 pointer-events-none opacity-60" />
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Only approved managers appear here. Approve pending registrations above first.
+                    Only approved managers are listed here.
                   </p>
                 </div>
               </CardContent>
@@ -681,10 +677,10 @@ export function AdminDashboardClient({
           <Card className="w-full max-w-md shadow-2xl border-border/80">
             <CardHeader>
               <CardTitle className="text-lg font-bold">
-                Assign Co-Manager
+                Assign a manager
               </CardTitle>
               <CardDescription className="text-xs">
-                Add an approved manager to{" "}
+                Add a manager to{" "}
                 <strong>{assigningTeam.name}</strong>.
               </CardDescription>
             </CardHeader>
@@ -695,9 +691,9 @@ export function AdminDashboardClient({
                     htmlFor="assignManagerSelect"
                     className="font-semibold text-muted-foreground flex items-center justify-between"
                   >
-                    <span>Select Co-Manager</span>
+                    <span>Select a manager</span>
                     <span className="text-[10px] text-muted-foreground">
-                      Approved Managers
+                      Approved only
                     </span>
                   </label>
                   <div className="relative">
@@ -709,7 +705,7 @@ export function AdminDashboardClient({
                       required
                     >
                       <option value="" disabled>
-                        -- Select an Approved Co-Manager --
+                        -- Select a manager --
                       </option>
                       {candidateManagers
                         .filter((manager) => !assigningTeam.managers.some((assigned) => assigned.userId === manager.id))
@@ -723,7 +719,7 @@ export function AdminDashboardClient({
                     <ChevronDown className="w-4 h-4 text-muted-foreground absolute right-2.5 top-3 pointer-events-none opacity-60" />
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Only approved managers not already assigned to this team are listed.
+                    Only managers not already assigned are listed.
                   </p>
                 </div>
               </CardContent>
@@ -745,7 +741,7 @@ export function AdminDashboardClient({
                   size="sm"
                   disabled={isPending || !assignManagerInput.trim()}
                 >
-                  {isPending ? "Assigning..." : "Assign Co-Manager"}
+                  {isPending ? "Assigning..." : "Assign manager"}
                 </Button>
               </div>
             </form>

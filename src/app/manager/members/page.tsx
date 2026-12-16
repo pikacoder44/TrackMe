@@ -40,10 +40,9 @@ export default async function ApprovalsPage() {
       <div className="max-w-4xl mx-auto space-y-6">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">
-            Timesheet Approvals
+            Work approvals
           </h2>
           <p className="text-sm text-muted-foreground">
-            Manage organization time approvals.
           </p>
         </div>
         <Card className="border-destructive/20 bg-destructive/5">
@@ -52,7 +51,7 @@ export default async function ApprovalsPage() {
               Access Restricted
             </CardTitle>
             <CardDescription>
-              You do not have approved-manager permissions for this team.
+              You do not have access to this page.
             </CardDescription>
           </CardHeader>
         </Card>
@@ -82,10 +81,9 @@ export default async function ApprovalsPage() {
     <div className="space-y-6 max-w-5xl mx-auto">
       <div>
         <h2 className="text-2xl font-bold tracking-tight">
-          Timesheet Approvals
+          Work approvals
         </h2>
         <p className="text-sm text-muted-foreground">
-          Review, approve, or reject pending team member timesheets.
         </p>
       </div>
 
@@ -93,15 +91,13 @@ export default async function ApprovalsPage() {
         <CardHeader>
           <CardTitle className="text-base">Pending Submissions</CardTitle>
           <CardDescription>
-            {pendingEntries?.length || 0} timesheet{" "}
-            {pendingEntries?.length === 1 ? "entry" : "entries"} awaiting
-            manager review
+            {pendingEntries?.length || 0} waiting for review
           </CardDescription>
         </CardHeader>
         <CardContent>
           {!pendingEntries || pendingEntries.length === 0 ? (
             <p className="text-sm text-muted-foreground py-6 text-center">
-              All timesheet entries are up to date. No pending approvals.
+              Nothing to review.
             </p>
           ) : (
             <div className="divide-y">
@@ -120,18 +116,18 @@ export default async function ApprovalsPage() {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-foreground">
-                          {member?.full_name || member?.email || "Unknown User"}
+                          {member?.full_name || member?.email || "Team member"}
                         </span>
                         <span className="text-xs px-2 py-0.5 rounded bg-muted text-muted-foreground">
                           {project?.name || "General"}
                         </span>
                       </div>
                       <p className="text-sm text-muted-foreground">
-                        {entry.description || "No description provided"}
+                        {entry.description || "No description"}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(entry.started_at).toLocaleString()} •
-                        Duration: {formatSeconds(entry.duration_seconds)}
+                        {new Date(entry.started_at).toLocaleDateString()} ·
+                        {formatSeconds(entry.duration_seconds)}
                       </p>
                     </div>
 

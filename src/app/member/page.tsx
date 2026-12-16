@@ -37,9 +37,9 @@ export default async function MemberDashboardPage() {
       return (
         <Card>
           <CardHeader>
-            <CardTitle>No Active Organization</CardTitle>
+            <CardTitle>No team yet</CardTitle>
             <CardDescription>
-              Join a team with a valid Team Code to start tracking.
+              Ask your manager for a team code to get started.
             </CardDescription>
           </CardHeader>
         </Card>

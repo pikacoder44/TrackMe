@@ -49,9 +49,9 @@ export default async function AnalyticsPage() {
         <h2 className="text-2xl font-bold tracking-tight">Analytics</h2>
         <Card>
           <CardHeader>
-            <CardTitle>No Active Organization</CardTitle>
+            <CardTitle>No team assigned</CardTitle>
             <CardDescription>
-              Join or create an organization to view analytics.
+              Ask an admin to assign you to a team.
             </CardDescription>
           </CardHeader>
         </Card>
@@ -153,11 +153,8 @@ export default async function AnalyticsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">
-            Organization Analytics
+            Team Activity
           </h2>
-          <p className="text-sm text-muted-foreground">
-            Productivity breakdown, project time allocations, and team trends.
-          </p>
         </div>
         <ExportCsvButton
           entries={csvExportEntries}
@@ -176,7 +173,7 @@ export default async function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground">
-              {entries.length} total entries
+              {entries.length} work entries
             </p>
           </CardContent>
         </Card>
@@ -191,7 +188,6 @@ export default async function AnalyticsPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-xs text-muted-foreground">Across all projects</p>
           </CardContent>
         </Card>
 
@@ -206,7 +202,7 @@ export default async function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground">
-              Requires manager review
+              Waiting for review
             </p>
           </CardContent>
         </Card>
@@ -220,7 +216,7 @@ export default async function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground">
-              Estimated pause overhead
+              Estimated break time
             </p>
           </CardContent>
         </Card>
@@ -231,7 +227,7 @@ export default async function AnalyticsPage() {
           <CardHeader>
             <CardTitle className="text-base">Hours per Project</CardTitle>
             <CardDescription>
-              Cumulative logged work distributed by project
+              Work time by project
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -243,7 +239,7 @@ export default async function AnalyticsPage() {
           <CardHeader>
             <CardTitle className="text-base">Weekly Activity Trend</CardTitle>
             <CardDescription>
-              Daily total hours tracked during the last 7 days
+              Hours worked over the last 7 days
             </CardDescription>
           </CardHeader>
           <CardContent>

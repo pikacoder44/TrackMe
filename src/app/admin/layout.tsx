@@ -43,7 +43,7 @@ export default async function AdminLayout({
               <span className="font-bold text-lg tracking-tight">TrackMe</span>
             </Link>
             <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-              <ShieldCheck className="w-3.5 h-3.5" /> Super Admin Portal
+              <ShieldCheck className="w-3.5 h-3.5" /> Admin
             </span>
           </div>
 

@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -16,6 +17,7 @@ import {
   ExternalLink,
   Coffee,
   Sparkles,
+  UserPlus,
 } from 'lucide-react'
 
 export interface ManagerActivityEvent {
@@ -83,7 +85,7 @@ export function getAppIcon(app: string) {
 export const STATUS_CONFIG = {
   active: { label: 'Working', bg: '#EDF3EC', text: '#346538', dot: '#22c55e' },
   paused: { label: 'On Break', bg: '#FBF3DB', text: '#956400', dot: '#f59e0b' },
-  offline: { label: 'Offline', bg: '#F3F4F6', text: '#6B7280', dot: '#D1D5DB' },
+  offline: { label: 'Not working', bg: '#F3F4F6', text: '#6B7280', dot: '#D1D5DB' },
 }
 
 export const PRODUCTIVITY_STYLES: Record<
@@ -93,7 +95,7 @@ export const PRODUCTIVITY_STYLES: Record<
   Productive: { label: 'Productive', bg: 'bg-emerald-500/15', text: 'text-emerald-600', bar: '#10b981' },
   Neutral: { label: 'Neutral', bg: 'bg-violet-500/15', text: 'text-violet-600', bar: '#8b5cf6' },
   'Non-productive': { label: 'Non-productive', bg: 'bg-rose-500/15', text: 'text-rose-600', bar: '#f43f5e' },
-  Unset: { label: 'Unset', bg: 'bg-muted', text: 'text-muted-foreground', bar: '#94a3b8' },
+  Unset: { label: 'Not rated', bg: 'bg-muted', text: 'text-muted-foreground', bar: '#94a3b8' },
 }
 
 export function SessionTimer({ startedAt }: { startedAt: string }) {
@@ -211,21 +213,25 @@ export function TeamDashboardClient({
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-primary/10 text-primary flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
-              Supervisory Hub
+              Team Activity
             </span>
             <span className="text-xs text-muted-foreground font-medium">· {organizationName}</span>
           </div>
-          <h2 className="text-2xl font-bold tracking-tight mt-1.5">Team Monitor</h2>
-          <p className="text-sm text-muted-foreground">
-            Live telemetry stream, attendance status, and real-time app usage across all team members.
-          </p>
+          <h2 className="text-2xl font-bold tracking-tight mt-1.5">Team Overview</h2>
         </div>
 
         <div className="flex items-center gap-3">
+          <Link
+            href="/manager/settings#invites"
+            className="inline-flex h-10 items-center gap-2 rounded-md border bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted"
+          >
+            <UserPlus className="w-4 h-4" />
+            Invite a member
+          </Link>
           <div className="bg-card border rounded-lg px-3.5 py-2 flex items-center gap-2.5 shadow-sm">
             <Users className="w-4 h-4 text-emerald-600 shrink-0" />
             <div>
-              <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Active</p>
+              <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Working</p>
               <p className="text-sm font-bold font-mono">
                 {teamMetrics.activeCount} <span className="text-xs font-normal text-muted-foreground">/ {teamMetrics.totalEmployees}</span>
               </p>
@@ -260,7 +266,7 @@ export function TeamDashboardClient({
             { key: 'all', label: `All (${employeeStatuses.length})` },
             { key: 'active', label: `Working (${teamMetrics.activeCount})` },
             { key: 'paused', label: `On Break (${teamMetrics.breakCount})` },
-            { key: 'offline', label: `Offline (${teamMetrics.offlineCount})` },
+            { key: 'offline', label: `Not working (${teamMetrics.offlineCount})` },
           ].map((item) => (
             <button
               key={item.key}
@@ -280,7 +286,7 @@ export function TeamDashboardClient({
           <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5" />
           <input
             type="text"
-            placeholder="Search employee or app..."
+            placeholder="Search member or app..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full bg-card border rounded-lg pl-9 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary shadow-sm"
@@ -291,8 +297,7 @@ export function TeamDashboardClient({
       {filteredEmployees.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-muted-foreground border rounded-2xl bg-card">
           <Monitor className="w-10 h-10 opacity-30 mb-2" />
-          <p className="font-semibold text-sm">No team members match the filter.</p>
-          <p className="text-xs text-muted-foreground mt-1">Try clearing your search query or status filter.</p>
+          <p className="font-semibold text-sm">No matching members</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -313,7 +318,7 @@ export function TeamDashboardClient({
                         {emp.name}
                       </span>
                       <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                        {emp.role}
+                        {emp.role === 'member' ? 'Member' : emp.role}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground truncate mt-0.5">{emp.email}</p>
@@ -335,7 +340,7 @@ export function TeamDashboardClient({
                   <div className="flex items-center justify-between text-xs pt-1 border-t">
                     <span className="text-muted-foreground flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5" />
-                      Session Elapsed
+                      Shift time
                     </span>
                     <span className="font-mono font-bold text-foreground">
                       <SessionTimer startedAt={emp.startedAt} />
@@ -366,18 +371,18 @@ export function TeamDashboardClient({
                   ) : emp.status === 'paused' ? (
                     <div className="text-xs text-amber-700 bg-amber-500/10 border border-amber-500/20 rounded-lg p-2 flex items-center gap-2">
                       <Coffee className="w-4 h-4 shrink-0 text-amber-600" />
-                      <span className="truncate">On break · Telemetry streaming paused</span>
+                      <span className="truncate">On break</span>
                     </div>
                   ) : (
                     <div className="text-xs text-muted-foreground bg-muted/20 border border-dashed rounded-lg p-2 flex items-center gap-2">
                       <Monitor className="w-3.5 h-3.5 opacity-40 shrink-0" />
-                      <span className="truncate">Offline · No active session streaming</span>
+                      <span className="truncate">Not working</span>
                     </div>
                   )}
                 </div>
 
                 <div className="flex items-center justify-between pt-1 text-[11px] text-muted-foreground group-hover:text-primary font-medium transition-colors">
-                  <span>View detailed activity dashboard</span>
+                  <span>View activity</span>
                   <ExternalLink className="w-3.5 h-3.5 opacity-70 group-hover:opacity-100 transition-opacity" />
                 </div>
               </div>

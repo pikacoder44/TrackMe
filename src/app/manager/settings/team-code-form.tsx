@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card'
+import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,14 +24,12 @@ import {
 
 interface TeamCodeFormProps {
   organizationId: string
-  organizationName: string
   initialTeamCode: string | null
   initialRequireApproval?: boolean
 }
 
 export function TeamCodeForm({
   organizationId,
-  organizationName,
   initialTeamCode,
   initialRequireApproval = true,
 }: TeamCodeFormProps) {
@@ -77,10 +75,10 @@ export function TeamCodeForm({
     startTransition(async () => {
       const res = await updateTeamCode(formData)
       if (res?.error) {
-        setMessage({ text: res.error, type: 'error' })
+        setMessage({ text: 'Could not save the team code. Please try again.', type: 'error' })
       } else if (res?.teamCode) {
         setCurrentCode(res.teamCode)
-        setMessage({ text: 'Secret Team Code updated successfully.', type: 'success' })
+        setMessage({ text: 'Team code saved.', type: 'success' })
       }
     })
   }
@@ -90,11 +88,11 @@ export function TeamCodeForm({
     startTransition(async () => {
       const res = await regenerateTeamCode(organizationId)
       if (res?.error) {
-        setMessage({ text: res.error, type: 'error' })
+        setMessage({ text: 'Could not create a new team code. Please try again.', type: 'error' })
       } else if (res?.teamCode) {
         setCurrentCode(res.teamCode)
         setInputCode(res.teamCode)
-        setMessage({ text: 'Generated new Secret Team Code and Join Link.', type: 'success' })
+        setMessage({ text: 'New team code created.', type: 'success' })
       }
     })
   }
@@ -105,12 +103,12 @@ export function TeamCodeForm({
       const res = await toggleManagerApprovalAction(organizationId, newVal)
       if (res?.error) {
         setRequireApproval(!newVal)
-        setMessage({ text: res.error, type: 'error' })
+        setMessage({ text: 'Could not update approval settings. Please try again.', type: 'error' })
       } else {
         setMessage({
           text: newVal
-            ? 'Manager approval enabled: new joining employees must be approved in the Approvals queue.'
-            : 'Manager approval disabled: new employees will be automatically approved upon registration.',
+            ? 'New members will need approval before they can join.'
+            : 'New members can join without approval.',
           type: 'success',
         })
       }
@@ -125,9 +123,9 @@ export function TeamCodeForm({
     startTransition(async () => {
       const res = await sendEmployeeInviteAction(organizationId, inviteEmail)
       if (res?.error) {
-        setMessage({ text: res.error, type: 'error' })
+        setMessage({ text: 'Could not send the invite. Please try again.', type: 'error' })
       } else {
-        setMessage({ text: res.message || `Invitation sent to ${inviteEmail}`, type: 'success' })
+        setMessage({ text: 'Invite sent.', type: 'success' })
         setInviteEmail('')
       }
     })
@@ -160,28 +158,25 @@ export function TeamCodeForm({
         </div>
       )}
 
-      <Card className="border-border/60 shadow-sm">
+      <Card id="invites" className="border-border/60 shadow-sm">
         <CardHeader className="space-y-1">
           <div className="flex items-center gap-2">
             <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold">
               <LinkIcon className="h-4 w-4" />
             </div>
             <div>
-              <CardTitle className="text-lg">Team Join Link & Email Invites</CardTitle>
-              <CardDescription>
-                Share this direct onboarding link with new team members or send email invitations.
-              </CardDescription>
+              <CardTitle className="text-lg">Invite a Member</CardTitle>
             </div>
           </div>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="p-4 rounded-xl border bg-muted/40 space-y-2">
             <span className="text-xs uppercase font-semibold text-muted-foreground tracking-wider">
-              Permanent Team Join Route
+              Join link
             </span>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <div className="flex-1 bg-background px-3 py-2 rounded-lg border font-mono text-xs text-foreground truncate select-all">
-                {currentCode !== 'NOT-SET' ? `/join/${currentCode}` : 'Code Not Set'}
+                {currentCode !== 'NOT-SET' ? `/join/${currentCode}` : 'No code set'}
               </div>
               <Button
                 variant="default"
@@ -191,14 +186,14 @@ export function TeamCodeForm({
                 disabled={currentCode === 'NOT-SET'}
               >
                 {isCopiedLink ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{isCopiedLink ? 'Full Link Copied!' : 'Copy Join Link'}</span>
+                <span>{isCopiedLink ? 'Link copied' : 'Copy link'}</span>
               </Button>
             </div>
           </div>
 
           <form onSubmit={handleSendInvite} className="space-y-2">
             <label htmlFor="inviteEmail" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Direct Employee Invite
+              Email address
             </label>
             <div className="flex gap-2 max-w-lg">
               <div className="relative flex-1">
@@ -207,14 +202,14 @@ export function TeamCodeForm({
                   type="email"
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="employee@company.com"
+                  placeholder="name@company.com"
                   className="pl-9 h-10 text-xs"
                   required
                 />
                 <Mail className="w-4 h-4 text-muted-foreground absolute left-3 top-3 pointer-events-none" />
               </div>
               <Button type="submit" size="sm" className="h-10 text-xs px-4" disabled={isPending}>
-                {isPending ? 'Sending...' : 'Send Invite'}
+                {isPending ? 'Sending...' : 'Send invite'}
               </Button>
             </div>
           </form>
@@ -228,10 +223,7 @@ export function TeamCodeForm({
               <UserCheck className="h-4 w-4" />
             </div>
             <div>
-              <CardTitle className="text-lg">Employee Approval Policy</CardTitle>
-              <CardDescription>
-                Control whether employees can track time immediately or require manual manager authorization.
-              </CardDescription>
+              <CardTitle className="text-lg">Member approvals</CardTitle>
             </div>
           </div>
         </CardHeader>
@@ -239,7 +231,7 @@ export function TeamCodeForm({
           <div className="flex items-start justify-between gap-4 p-4 rounded-xl border bg-muted/40">
             <div className="space-y-1">
               <div className="font-semibold text-sm text-foreground flex items-center gap-2">
-                <span>Require Manager Approval for Joining Employees</span>
+                <span>Require approval to join</span>
                 <span
                   className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
                     requireApproval
@@ -247,11 +239,11 @@ export function TeamCodeForm({
                       : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
                   }`}
                 >
-                  {requireApproval ? 'Enabled' : 'Auto-Approve Active'}
+                  {requireApproval ? 'On' : 'Auto-approved'}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed max-w-xl">
-                When enabled, newly registered employees remain in a <strong>Pending</strong> state and are blocked from clocking in until approved in your <em>Approvals</em> tab. When disabled, employees are instantly approved.
+                New members need approval before they can clock in.
               </p>
             </div>
 
@@ -276,10 +268,7 @@ export function TeamCodeForm({
               <KeyRound className="h-4 w-4" />
             </div>
             <div>
-              <CardTitle className="text-lg">Secret Team Code</CardTitle>
-              <CardDescription>
-                Manual verification code for {organizationName} if joining without a direct link.
-              </CardDescription>
+              <CardTitle className="text-lg">Team code</CardTitle>
             </div>
           </div>
         </CardHeader>
@@ -287,10 +276,10 @@ export function TeamCodeForm({
           <div className="p-4 rounded-xl border bg-muted/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <span className="text-xs uppercase font-medium text-muted-foreground tracking-wider">
-                Current Active Code
+                Team code
               </span>
               <div className="text-2xl font-mono font-bold tracking-widest text-primary">
-                {currentCode}
+                {currentCode === 'NOT-SET' ? 'Not set' : currentCode}
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -322,7 +311,7 @@ export function TeamCodeForm({
                 Customize Team Code
               </label>
               <p className="text-xs text-muted-foreground">
-                Enter custom alphanumeric characters (e.g. TRACK-PROD or DEV-9021).
+                Use 4–20 letters or numbers.
               </p>
             </div>
             <div className="flex gap-2 max-w-md">
@@ -343,7 +332,7 @@ export function TeamCodeForm({
           </form>
         </CardContent>
         <CardFooter className="border-t bg-muted/20 text-xs text-muted-foreground py-3">
-          Regenerating or updating this code automatically updates the Team Join Link without affecting existing members.
+          Updating this code also updates the join link.
         </CardFooter>
       </Card>
     </div>

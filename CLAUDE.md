@@ -2,19 +2,27 @@
 
 ## What TrackMe Is
 
-TrackMe is a multi-organization work-session and team activity platform. It has three roles:
+TrackMe is a multi-team work tracking platform. It has three roles:
 
-1. **Super Admin (`/admin/dashboard`)**: The workspace owner. Creates organizations and teams, approves managers who registered themselves, assigns approved managers (including co-managers) to teams, and reviews daily reports. A Super Admin never manages individual employees directly.
-2. **Manager (`/dashboard/manager`)**: Registers independently at `/register` and starts in a `pending` locked state. After approval and team assignment, a manager creates employee Team Codes, monitors assigned-team activity and timesheets, handles team time audits, and uploads daily reports. Multiple managers may share a team.
-3. **Employee (`/dashboard` and `/extension`)**: Joins with a Team Code issued by a manager. Uses the web dashboard or browser extension to track work and break sessions and view personal activity.
+1. **Super Admin (`/admin`)**: The workspace owner. Creates teams, approves managers who registered themselves, assigns approved managers (including co-managers) to teams, and reviews daily reports. A Super Admin never manages individual employees directly.
+2. **Manager (`/manager/*`)**: Registers independently at `/register` and starts in a `pending` locked state at `/pending`. After approval and team assignment, a manager creates employee Team Codes, monitors assigned-team activity and timesheets, handles team time audits, and uploads daily reports. Multiple managers may share a team.
+3. **Member (`/member/*` and `/extension`)**: Joins with a Team Code issued by a manager. Uses the web dashboard or browser extension to track work and breaks and view personal work history.
 
 ## System Architecture and Routes
 
 - **`/extension`**: Manifest V3 browser extension for Chrome, Firefox, and Brave. Tracks session actions and activity context, buffers events offline, and syncs telemetry in batches. Events use unique idempotency keys; identity and access scope are verified by the server.
+- **Role dashboards**: `/admin` is for manager approvals and workspace oversight; `/manager/*` is for assigned-team activity and member management; `/member` is for clocking in/out and recent work; `/member/history` shows past work; `/pending` is for managers awaiting approval.
 - **Next.js App Router (`/src/app`)**: Serves the admin, manager, and employee dashboards, shared login and registration, and supporting pages. `src/proxy.ts` handles request routing and extension CORS; it is not an authorization boundary.
 - **`/api/v1/*`**: Server API for authenticated event ingestion, work-session actions, authentication support, and admin audit export. Key endpoints include `/api/v1/events/sync`, `/api/v1/sessions/clock-in`, `/api/v1/sessions/break`, `/api/v1/sessions/clock-out`, and `/api/v1/admin/export-audit`.
 - **`/api/health`**: Application health endpoint.
 - **Supabase**: PostgreSQL stores application data; Auth owns credentials; RLS and server-side authorization enforce role and organization boundaries. Realtime subscriptions must be scoped and cleaned up.
+
+## Visible UI Copy
+
+- Use plain language for beginners: say **Activity** or **Tracking**, **Shift** or **Work session**, and **Team** or **Workspace** in visible UI; avoid internal terms such as telemetry, heartbeat, tenant, and organization.
+- Use **Clock In** and **Clock Out** for shift actions. Keep headings, labels, buttons, and empty states short; remove helper text that repeats nearby controls or headings.
+- Never show raw server/database errors, UUIDs, internal status values, or unnecessary timestamps in normal views. Show a short next step when an action fails.
+- Keep member pages centered on clocking in/out, the live timer, and work history; manager pages on current team activity and quick member invites; admin pages on pending manager decisions.
 
 ## Core Tables and RBAC
 
@@ -29,7 +37,7 @@ TrackMe is a multi-organization work-session and team activity platform. It has 
 - `activity_events`: Idempotent activity telemetry.
 - `time_entries`: Aggregated time records and time-audit workflow data.
 
-| Capability | Super Admin | Approved Manager | Employee |
+| Capability | Super Admin | Approved Manager | Member |
 |---|---|---|---|
 | Organizations and teams | Manage | None | None |
 | Approve/reject self-registered managers | Manage | None | None |

@@ -34,12 +34,12 @@ export default async function MemberLayout({ children }: { children: React.React
             <span className="font-semibold text-lg tracking-tight">TrackMe</span>
           </div>
           <div className="p-3 bg-muted/50 rounded-lg space-y-1">
-            <p className="text-xs text-muted-foreground uppercase font-medium tracking-wider">Organization</p>
-            <p className="font-medium text-sm truncate">{organization?.name ?? "No Organization"}</p>
+            <p className="text-xs text-muted-foreground uppercase font-medium tracking-wider">Team</p>
+            <p className="font-medium text-sm truncate">{organization?.name ?? "No team yet"}</p>
           </div>
           <nav className="space-y-1 text-sm font-medium">
-            <Link href="/member" className="flex px-3 py-2 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">My Dashboard</Link>
-            <Link href="/member/history" className="flex px-3 py-2 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">History</Link>
+            <Link href="/member" className="flex px-3 py-2 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">My Shift</Link>
+            <Link href="/member/history" className="flex px-3 py-2 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">Work History</Link>
           </nav>
         </div>
         <div className="border-t pt-4 space-y-3">
@@ -52,7 +52,7 @@ export default async function MemberLayout({ children }: { children: React.React
       </aside>
       <div className="flex-1 flex flex-col min-w-0">
         <header className="h-14 border-b bg-background px-6 flex items-center justify-between">
-          <span className="text-[11px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">My Dashboard</span>
+          <span className="text-[11px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">My Shift</span>
           <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-muted text-foreground border border-border/60">{user.email}</span>
         </header>
         <main className="flex-1 p-6 overflow-y-auto">{children}</main>

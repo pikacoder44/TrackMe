@@ -71,7 +71,7 @@ export default async function EmployeeDetailPage({
   const orgId = membership.organization_id;
   const orgName =
     (membership.organization as unknown as { id: string; name: string } | null)
-      ?.name ?? "Organization";
+      ?.name ?? "Team";
 
   const { data: targetMemberData } = await supabase
     .from("organization_members")
@@ -87,9 +87,9 @@ export default async function EmployeeDetailPage({
       <div className="max-w-4xl mx-auto py-12 space-y-4">
         <Card>
           <CardHeader>
-            <CardTitle>Employee Not Found</CardTitle>
+            <CardTitle>Member not found</CardTitle>
             <CardDescription>
-              The requested employee could not be found in this organization.
+              This team member could not be found.
             </CardDescription>
           </CardHeader>
           <CardContent>

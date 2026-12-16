@@ -6,7 +6,6 @@ import {
   Card,
   CardHeader,
   CardTitle,
-  CardDescription,
   CardContent,
   CardFooter,
 } from "@/components/ui/card";
@@ -25,7 +24,7 @@ export default function LoginPage() {
     const formData = new FormData(event.currentTarget);
     startTransition(async () => {
       const res = await login(formData);
-      if (res?.error) setError(res.error);
+      if (res?.error) setError("Could not sign in. Check your details and try again.");
     });
   }
 
@@ -44,16 +43,10 @@ export default function LoginPage() {
                 TrackMe
               </span>
             </Link>
-            <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase bg-muted px-2.5 py-1 rounded-full border">
-              Unified Auth
-            </span>
           </div>
           <CardTitle className="text-2xl font-bold tracking-tight pt-2">
             Sign In
           </CardTitle>
-          <CardDescription className="text-sm text-muted-foreground">
-            Access Super Admin, Manager Dashboard, or Employee controls
-          </CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit}>
           <CardContent className="space-y-4">
@@ -109,7 +102,7 @@ export default function LoginPage() {
               className="w-full h-11 font-medium text-sm transition-all duration-300"
               disabled={isPending}
             >
-              {isPending ? "Authenticating..." : "Sign In to TrackMe"}
+              {isPending ? "Signing in..." : "Sign In"}
               {!isPending && <ArrowRight className="w-4 h-4 ml-2" />}
             </Button>
 

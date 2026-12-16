@@ -28,7 +28,7 @@ const PRODUCTIVITY_STYLES: Record<
   Productive: { label: 'Productive', bg: 'bg-emerald-500/15', text: 'text-emerald-600' },
   Neutral: { label: 'Neutral', bg: 'bg-violet-500/15', text: 'text-violet-600' },
   'Non-productive': { label: 'Non-productive', bg: 'bg-rose-500/15', text: 'text-rose-600' },
-  Unset: { label: 'Unset', bg: 'bg-muted', text: 'text-muted-foreground' },
+  Unset: { label: 'Not rated', bg: 'bg-muted', text: 'text-muted-foreground' },
 }
 
 const BAR_COLORS: Record<AppUsageEntry['productivity'], string> = {
@@ -114,7 +114,7 @@ export function AppUsageTable({
         <div className="flex items-start justify-between">
           <div>
             <CardTitle className="text-base">App &amp; Website Usage</CardTitle>
-            <CardDescription>Real-time activity breakdown for this session</CardDescription>
+            <CardDescription>Activity while clocked in</CardDescription>
           </div>
           <div className="flex gap-1 p-0.5 bg-muted rounded-lg text-sm">
             {(['overview', 'chart'] as const).map((t) => (
@@ -195,7 +195,7 @@ export function AppUsageTable({
             {filtered.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 gap-2 text-muted-foreground">
                 <Monitor className="w-8 h-8 opacity-30" />
-                <p className="text-sm">No activity recorded yet. Clock in via the TrackMe Firefox extension to start tracking.</p>
+                <p className="text-sm">No activity yet. Clock in to get started.</p>
               </div>
             ) : (
               <div className="overflow-x-auto -mx-2">
@@ -278,7 +278,7 @@ export function AppUsageTable({
             {chartData.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full gap-2 text-muted-foreground">
                 <Monitor className="w-8 h-8 opacity-30" />
-                <p className="text-sm">No activity recorded yet. Clock in via the TrackMe Firefox extension to start tracking.</p>
+                <p className="text-sm">No activity yet. Clock in to get started.</p>
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">

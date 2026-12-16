@@ -4,7 +4,6 @@ import { useState, useTransition } from 'react'
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -38,7 +37,7 @@ export function ManualTimeDialog({ organizationId, projects }: ManualTimeDialogP
     startTransition(async () => {
       const res = await logManualTimeEntry(formData)
       if (res?.error) {
-        setError(res.error)
+        setError('Could not save your time. Please try again.')
       } else {
         setOpen(false)
       }
@@ -50,10 +49,7 @@ export function ManualTimeDialog({ organizationId, projects }: ManualTimeDialogP
       <DialogTrigger render={<Button size="sm">Log Time</Button>} />
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Log Time Manually</DialogTitle>
-          <DialogDescription>
-            Record work completed offline or outside automated session tracking.
-          </DialogDescription>
+          <DialogTitle>Log work time</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">

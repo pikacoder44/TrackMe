@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useTransition, useOptimistic } from 'react'
 import { useRouter } from 'next/navigation'
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
+import Link from 'next/link'
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { clockIn, pauseSession, resumeSession, clockOut } from '@/app/dashboard/actions'
@@ -109,7 +110,7 @@ export function TimeTracker({
     startTransition(async () => {
       setOptimisticSession(tempSession)
       const res = await clockIn(fd)
-      if (res?.error) setError(res.error)
+      if (res?.error) setError('Could not clock in. Please try again.')
     })
   }
 
@@ -120,7 +121,7 @@ export function TimeTracker({
     startTransition(async () => {
       setOptimisticSession({ ...prev, status: 'paused' })
       const res = await pauseSession(prev.id)
-      if (res?.error) setError(res.error)
+      if (res?.error) setError('Could not update your shift. Please try again.')
     })
   }
 
@@ -131,7 +132,7 @@ export function TimeTracker({
     startTransition(async () => {
       setOptimisticSession({ ...prev, status: 'active' })
       const res = await resumeSession(prev.id)
-      if (res?.error) setError(res.error)
+      if (res?.error) setError('Could not update your shift. Please try again.')
     })
   }
 
@@ -143,7 +144,7 @@ export function TimeTracker({
     startTransition(async () => {
       setOptimisticSession(null)
       const res = await clockOut(prev.id)
-      if (res?.error) setError(res.error)
+      if (res?.error) setError('Could not clock out. Please try again.')
     })
   }
 
@@ -152,9 +153,11 @@ export function TimeTracker({
       <CardHeader>
         <div className="flex items-center justify-between">
           <div>
-            <CardTitle className="text-lg">Work Session Tracker</CardTitle>
-            <CardDescription>Track time and log sessions directly into your organization</CardDescription>
+            <CardTitle className="text-lg">Your Shift</CardTitle>
           </div>
+          <Link href="/member/history" className="text-xs font-medium text-primary hover:underline">
+            Work history
+          </Link>
           {currentSession && (
             <span
               className={`text-xs uppercase font-semibold px-2.5 py-1 rounded-full ${
@@ -163,7 +166,7 @@ export function TimeTracker({
                   : 'bg-amber-500/10 text-amber-600'
               }`}
             >
-              {currentSession.status}
+              {currentSession.status === 'active' ? 'Working' : 'On break'}
             </span>
           )}
         </div>
@@ -177,7 +180,7 @@ export function TimeTracker({
 
         <div className="flex flex-col items-center justify-center p-6 bg-muted/40 rounded-xl border border-dashed">
           <span className="text-xs uppercase tracking-widest text-muted-foreground font-semibold mb-1">
-            Elapsed Time
+            Time on shift
           </span>
           <span className="font-mono text-4xl sm:text-5xl font-bold tracking-tight">
             {formatTime(elapsedSeconds)}
@@ -188,11 +191,11 @@ export function TimeTracker({
           <div className="flex items-center gap-3">
             {currentSession.status === 'active' ? (
               <Button variant="outline" className="flex-1" onClick={handlePause} disabled={isPending}>
-                Pause Session
+                Take a Break
               </Button>
             ) : (
               <Button variant="outline" className="flex-1" onClick={handleResume} disabled={isPending}>
-                Resume Session
+                Resume Work
               </Button>
             )}
             <Button variant="destructive" className="flex-1" onClick={handleClockOut} disabled={isPending}>
@@ -221,7 +224,7 @@ export function TimeTracker({
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="notes" className="text-sm font-medium">
-                  Session Notes
+                  Notes
                 </label>
                 <Input id="notes" name="notes" placeholder="What are you working on?" />
               </div>

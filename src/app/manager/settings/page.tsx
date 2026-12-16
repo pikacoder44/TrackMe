@@ -42,11 +42,8 @@ export default async function SettingsPage() {
       <div className="max-w-3xl mx-auto space-y-6">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">
-            Organization Settings
+            Team Settings
           </h2>
-          <p className="text-sm text-muted-foreground">
-            Manage organization configuration and team codes.
-          </p>
         </div>
         <Card className="border-destructive/20 bg-destructive/5">
           <CardHeader>
@@ -54,8 +51,7 @@ export default async function SettingsPage() {
               Access Restricted
             </CardTitle>
             <CardDescription>
-              Only approved managers assigned to this organization can manage
-              team codes and organization settings.
+              Only approved team managers can change these settings.
             </CardDescription>
           </CardHeader>
         </Card>
@@ -67,17 +63,12 @@ export default async function SettingsPage() {
     <div className="space-y-6 max-w-4xl">
       <div>
         <h2 className="text-2xl font-bold tracking-tight">
-          Organization Settings & Onboarding
+          Team Settings
         </h2>
-        <p className="text-sm text-muted-foreground">
-          Configure security credentials, invite links, and employee approval
-          policies for {org.name}.
-        </p>
       </div>
 
       <TeamCodeForm
         organizationId={org.id}
-        organizationName={org.name}
         initialTeamCode={org.team_code}
         initialRequireApproval={org.require_approval ?? true}
       />

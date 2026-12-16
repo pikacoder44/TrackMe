@@ -56,9 +56,9 @@ export default async function ManagerDashboardPage() {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>No Assigned Team</CardTitle>
+          <CardTitle>No team yet</CardTitle>
           <CardDescription>
-            A Super Admin must approve and assign this manager to a team.
+            An admin will assign you to a team after reviewing your account.
           </CardDescription>
         </CardHeader>
       </Card>
@@ -210,17 +210,17 @@ export default async function ManagerDashboardPage() {
 
   return (
     <div className="space-y-6">
-      <DailyReportUploader
-        organizationId={organizationId}
-        todayReport={todayReport}
-      />
-      <PendingApprovals pendingMembers={pendingMembers} />
       <TeamDashboardClient
-        organizationName={orgResult.data?.name || "Organization"}
+        organizationName={orgResult.data?.name || "Team"}
         organizationId={organizationId}
         employeeStatuses={employeeStatuses}
         rawEvents={rawEvents}
         currentUserRole="manager"
+      />
+      <PendingApprovals pendingMembers={pendingMembers} />
+      <DailyReportUploader
+        organizationId={organizationId}
+        todayReport={todayReport}
       />
     </div>
   );

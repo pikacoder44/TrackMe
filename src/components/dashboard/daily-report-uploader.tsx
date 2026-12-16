@@ -50,7 +50,7 @@ export function DailyReportUploader({
     startTransition(async () => {
       const res = await uploadDailyReportAction(formData)
       if (res.error) {
-        setMessage({ type: 'error', text: res.error })
+        setMessage({ type: 'error', text: 'Could not upload the report. Please try again.' })
       } else {
         setMessage({
           type: 'success',
@@ -77,9 +77,9 @@ export function DailyReportUploader({
               <FileUp className="w-4 h-4" />
             </div>
             <div>
-              <CardTitle className="text-base font-bold">Daily Executive Report Submission</CardTitle>
+              <CardTitle className="text-base font-bold">Daily report</CardTitle>
               <CardDescription className="text-xs">
-                Upload today&#39;s team progress report (.docx, .pdf, or .xlsx) for Super Admin executive review.
+                Upload today&apos;s team progress report.
               </CardDescription>
             </div>
           </div>
@@ -93,7 +93,7 @@ export function DailyReportUploader({
             ) : (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30">
                 <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                Pending Today&#39;s Submission
+                Due today
               </span>
             )}
           </div>
@@ -125,9 +125,6 @@ export function DailyReportUploader({
               <FileCheck className="w-4 h-4 text-emerald-600 shrink-0" />
               <div className="truncate">
                 <span className="font-semibold text-foreground">{uploadedReport.fileName}</span>
-                <span className="text-muted-foreground ml-2 text-[11px]">
-                  (Submitted {new Date(uploadedReport.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})
-                </span>
               </div>
             </div>
 
@@ -166,7 +163,7 @@ export function DailyReportUploader({
             className="h-9 text-xs px-4 shrink-0 font-medium"
             disabled={isPending || !selectedFile}
           >
-            {isPending ? 'Uploading...' : uploadedReport ? 'Replace Report' : 'Upload Daily Report'}
+            {isPending ? 'Uploading...' : uploadedReport ? 'Replace report' : 'Upload report'}
           </Button>
         </form>
       </CardContent>
