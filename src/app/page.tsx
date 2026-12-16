@@ -14,7 +14,11 @@ function AnimatedTeamScene() {
 
       {/* Bouncing Cartoon Stopwatch Mascot */}
       <div className="trackme-bob absolute -top-2 left-4 z-30 sm:left-8">
-        <svg viewBox="0 0 120 125" className="h-28 w-28 sm:h-32 sm:w-32" fill="none">
+        <svg
+          viewBox="0 0 120 125"
+          className="h-28 w-28 sm:h-32 sm:w-32"
+          fill="none"
+        >
           <rect
             x="48"
             y="6"
@@ -117,7 +121,12 @@ function AnimatedTeamScene() {
 
 function MemberIllustration() {
   return (
-    <svg aria-hidden="true" viewBox="0 0 160 110" className="h-24 w-36" fill="none">
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 160 110"
+      className="h-24 w-36"
+      fill="none"
+    >
       <rect
         x="39"
         y="22"
@@ -174,7 +183,12 @@ function MemberIllustration() {
 
 function ManagerIllustration() {
   return (
-    <svg aria-hidden="true" viewBox="0 0 160 110" className="h-24 w-36" fill="none">
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 160 110"
+      className="h-24 w-36"
+      fill="none"
+    >
       <rect
         x="22"
         y="23"
@@ -231,7 +245,12 @@ function ManagerIllustration() {
 
 function AdminIllustration() {
   return (
-    <svg aria-hidden="true" viewBox="0 0 160 110" className="h-24 w-36" fill="none">
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 160 110"
+      className="h-24 w-36"
+      fill="none"
+    >
       <path
         d="M32 34h67l18 18v41H32z"
         fill="#fffdf5"
