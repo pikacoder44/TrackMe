@@ -1,71 +1,78 @@
-'use client'
+"use client";
 
-import { useState, useTransition, useRef } from 'react'
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
+import { useState, useTransition, useRef } from "react";
 import {
-  FileCheck,
-  CheckCircle2,
-  Download,
-  Clock,
-} from 'lucide-react'
-import { uploadDailyReportAction } from '@/app/dashboard/actions'
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { FileCheck, CheckCircle2, Download, Clock } from "lucide-react";
+import { uploadDailyReportAction } from "@/app/dashboard/actions";
 
 interface DailyReportUploaderProps {
-  organizationId: string
+  organizationId: string;
   todayReport?: {
-    id: string
-    fileName: string
-    fileUrl: string
-    createdAt: string
-  } | null
+    id: string;
+    fileName: string;
+    fileUrl: string;
+    createdAt: string;
+  } | null;
 }
 
 export function DailyReportUploader({
   organizationId,
   todayReport,
 }: DailyReportUploaderProps) {
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [uploadedReport, setUploadedReport] = useState(todayReport)
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
-  const [isPending, startTransition] = useTransition()
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploadedReport, setUploadedReport] = useState(todayReport);
+  const [message, setMessage] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      setSelectedFile(e.target.files[0])
+      setSelectedFile(e.target.files[0]);
     }
-  }
+  };
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    if (!selectedFile) return
-    setMessage(null)
+    e.preventDefault();
+    if (!selectedFile) return;
+    setMessage(null);
 
-    const formData = new FormData()
-    formData.append('organizationId', organizationId)
-    formData.append('reportFile', selectedFile)
+    const formData = new FormData();
+    formData.append("organizationId", organizationId);
+    formData.append("reportFile", selectedFile);
 
     startTransition(async () => {
-      const res = await uploadDailyReportAction(formData)
+      const res = await uploadDailyReportAction(formData);
       if (res.error) {
-        setMessage({ type: 'error', text: 'Could not upload the report. Please try again.' })
+        setMessage({
+          type: "error",
+          text: "Could not upload the report. Please try again.",
+        });
       } else {
         setMessage({
-          type: 'success',
+          type: "success",
           text: `Daily report "${res.fileName}" uploaded successfully.`,
-        })
+        });
         setUploadedReport({
-          id: 'temp-' + Date.now(),
+          id: "temp-" + Date.now(),
           fileName: res.fileName!,
           fileUrl: URL.createObjectURL(selectedFile),
           createdAt: new Date().toISOString(),
-        })
-        setSelectedFile(null)
-        if (fileInputRef.current) fileInputRef.current.value = ''
+        });
+        setSelectedFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
       }
-    })
-  }
+    });
+  };
 
   return (
     <Card className="border-slate-200/80 bg-white shadow-sm">
@@ -73,7 +80,9 @@ export function DailyReportUploader({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <div>
-              <CardTitle className="text-lg font-semibold text-slate-900">Daily report</CardTitle>
+              <CardTitle className="text-lg font-semibold text-slate-900">
+                Daily report
+              </CardTitle>
               <CardDescription className="text-xs">
                 Upload today&apos;s team progress report.
               </CardDescription>
@@ -100,9 +109,9 @@ export function DailyReportUploader({
         {message && (
           <div
             className={`flex items-center justify-between gap-4 rounded-xl px-4 py-3 text-sm font-medium ${
-              message.type === 'success'
-                ? 'bg-emerald-50 text-emerald-800'
-                : 'bg-rose-50 text-rose-800'
+              message.type === "success"
+                ? "bg-emerald-50 text-emerald-800"
+                : "bg-rose-50 text-rose-800"
             }`}
           >
             <span>{message.text}</span>
@@ -120,7 +129,9 @@ export function DailyReportUploader({
             <div className="flex items-center gap-2 truncate">
               <FileCheck className="w-4 h-4 text-emerald-600 shrink-0" />
               <div className="truncate">
-                <span className="font-semibold text-foreground">{uploadedReport.fileName}</span>
+                <span className="font-semibold text-foreground">
+                  {uploadedReport.fileName}
+                </span>
               </div>
             </div>
 
@@ -131,7 +142,11 @@ export function DailyReportUploader({
               rel="noopener noreferrer"
               className="shrink-0"
             >
-              <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs gap-1.5"
+              >
                 <Download className="w-3.5 h-3.5" />
                 Download
               </Button>
@@ -139,7 +154,10 @@ export function DailyReportUploader({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <form
+          onSubmit={handleSubmit}
+          className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
+        >
           <div className="flex-1">
             <input
               ref={fileInputRef}
@@ -159,10 +177,14 @@ export function DailyReportUploader({
             className="h-10 shrink-0 rounded-xl px-4 text-sm font-semibold"
             disabled={isPending || !selectedFile}
           >
-            {isPending ? 'Uploading...' : uploadedReport ? 'Replace report' : 'Upload report'}
+            {isPending
+              ? "Uploading..."
+              : uploadedReport
+                ? "Replace report"
+                : "Upload report"}
           </Button>
         </form>
       </CardContent>
     </Card>
-  )
+  );
 }

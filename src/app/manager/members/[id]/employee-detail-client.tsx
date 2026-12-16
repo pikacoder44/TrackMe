@@ -1,13 +1,13 @@
-'use client'
+"use client";
 
-import { useMemo, useEffect } from 'react'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
+import { useMemo, useEffect } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import {
   aggregateEventsToAppUsage,
   formatDurationHHMMSS,
-} from '@/lib/telemetry'
+} from "@/lib/telemetry";
 import {
   getAppIcon,
   STATUS_CONFIG,
@@ -15,20 +15,20 @@ import {
   SessionTimer,
   type ManagerActivityEvent,
   type EmployeeStatus,
-} from '@/app/manager/dashboard-client'
+} from "@/app/manager/dashboard-client";
 import {
   ArrowLeft,
   Sparkles,
   Coffee,
   Monitor,
   CheckCircle,
-} from 'lucide-react'
+} from "lucide-react";
 
 interface EmployeeDetailClientProps {
-  employee: EmployeeStatus
-  rawEvents: ManagerActivityEvent[]
-  organizationId: string
-  organizationName: string
+  employee: EmployeeStatus;
+  rawEvents: ManagerActivityEvent[];
+  organizationId: string;
+  organizationName: string;
 }
 
 export function EmployeeDetailClient({
@@ -37,67 +37,67 @@ export function EmployeeDetailClient({
   organizationId,
   organizationName,
 }: EmployeeDetailClientProps) {
-  const router = useRouter()
+  const router = useRouter();
 
   useEffect(() => {
-    const supabase = createClient()
+    const supabase = createClient();
 
     const activityChannel = supabase
       .channel(`employee:activity_events:${employee.userId}`)
       .on(
-        'postgres_changes',
+        "postgres_changes",
         {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'activity_events',
+          event: "INSERT",
+          schema: "public",
+          table: "activity_events",
           filter: `organization_id=eq.${organizationId}`,
         },
-        () => router.refresh()
+        () => router.refresh(),
       )
-      .subscribe()
+      .subscribe();
 
     const sessionChannel = supabase
       .channel(`employee:work_sessions:${employee.userId}`)
       .on(
-        'postgres_changes',
+        "postgres_changes",
         {
-          event: '*',
-          schema: 'public',
-          table: 'work_sessions',
+          event: "*",
+          schema: "public",
+          table: "work_sessions",
           filter: `organization_id=eq.${organizationId}`,
         },
-        () => router.refresh()
+        () => router.refresh(),
       )
-      .subscribe()
+      .subscribe();
 
     return () => {
-      supabase.removeChannel(activityChannel)
-      supabase.removeChannel(sessionChannel)
-    }
-  }, [employee.userId, organizationId, router])
+      supabase.removeChannel(activityChannel);
+      supabase.removeChannel(sessionChannel);
+    };
+  }, [employee.userId, organizationId, router]);
 
   const employeeEvents = useMemo(() => {
-    return rawEvents.filter((e) => e.userId === employee.userId)
-  }, [rawEvents, employee.userId])
+    return rawEvents.filter((e) => e.userId === employee.userId);
+  }, [rawEvents, employee.userId]);
 
   const appUsage = useMemo(() => {
     return aggregateEventsToAppUsage(
       employeeEvents.map((e) => ({
         app_name: e.appName,
         event_type: e.eventType,
-      }))
-    )
-  }, [employeeEvents])
+      })),
+    );
+  }, [employeeEvents]);
 
   const productivityScore = useMemo(() => {
-    const totalSec = appUsage.entries.reduce((s, e) => s + e.seconds, 0)
+    const totalSec = appUsage.entries.reduce((s, e) => s + e.seconds, 0);
     const productiveSec = appUsage.entries
-      .filter((e) => e.productivity === 'Productive')
-      .reduce((s, e) => s + e.seconds, 0)
-    return totalSec > 0 ? Math.round((productiveSec / totalSec) * 100) : 0
-  }, [appUsage])
+      .filter((e) => e.productivity === "Productive")
+      .reduce((s, e) => s + e.seconds, 0);
+    return totalSec > 0 ? Math.round((productiveSec / totalSec) * 100) : 0;
+  }, [appUsage]);
 
-  const statusConfig = STATUS_CONFIG[employee.status]
+  const statusConfig = STATUS_CONFIG[employee.status];
 
   return (
     <div className="mx-auto max-w-6xl space-y-8 pb-12">
@@ -118,7 +118,6 @@ export function EmployeeDetailClient({
             <span className="font-medium text-slate-900">{employee.name}</span>
           </nav>
         </div>
-
       </div>
 
       <div className="space-y-6 rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8">
@@ -133,14 +132,17 @@ export function EmployeeDetailClient({
                   {employee.name}
                 </h1>
                 <span className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-muted text-muted-foreground">
-                  {employee.role === 'member' ? 'Member' : employee.role}
+                  {employee.role === "member" ? "Member" : employee.role}
                 </span>
                 <span
                   className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full shadow-2xs"
-                  style={{ background: statusConfig.bg, color: statusConfig.text }}
+                  style={{
+                    background: statusConfig.bg,
+                    color: statusConfig.text,
+                  }}
                 >
                   <span
-                    className={`w-2 h-2 rounded-full ${employee.status === 'active' ? 'animate-pulse' : ''}`}
+                    className={`w-2 h-2 rounded-full ${employee.status === "active" ? "animate-pulse" : ""}`}
                     style={{ background: statusConfig.dot }}
                   />
                   {statusConfig.label}
@@ -151,7 +153,7 @@ export function EmployeeDetailClient({
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            {employee.startedAt && employee.status !== 'offline' ? (
+            {employee.startedAt && employee.status !== "offline" ? (
               <div className="flex min-w-50 items-center gap-3">
                 <div>
                   <p className="text-sm font-medium text-slate-500">
@@ -174,13 +176,15 @@ export function EmployeeDetailClient({
         </div>
 
         <div className="border-t border-slate-100 pt-5">
-          <h2 className="mb-3 text-sm font-semibold text-slate-900">Current activity</h2>
-          {employee.status === 'active' && employee.lastWindow ? (
+          <h2 className="mb-3 text-sm font-semibold text-slate-900">
+            Current activity
+          </h2>
+          {employee.status === "active" && employee.lastWindow ? (
             <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-4">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-bold text-foreground">
-                    {employee.lastApp || 'Web Browser'}
+                    {employee.lastApp || "Web Browser"}
                   </span>
                   <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
                     Focused Tab
@@ -191,7 +195,7 @@ export function EmployeeDetailClient({
                 </p>
               </div>
             </div>
-          ) : employee.status === 'paused' ? (
+          ) : employee.status === "paused" ? (
             <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
               On break
             </div>
@@ -243,7 +247,9 @@ export function EmployeeDetailClient({
         {appUsage.entries.length === 0 ? (
           <div className="py-12 text-center text-muted-foreground">
             <Monitor className="w-8 h-8 opacity-30 mx-auto mb-2" />
-            <p className="text-sm font-semibold">No application activity recorded yet.</p>
+            <p className="text-sm font-semibold">
+              No application activity recorded yet.
+            </p>
             <p className="text-xs text-muted-foreground mt-1">
               Activity will appear here as the team member works.
             </p>
@@ -275,13 +281,19 @@ export function EmployeeDetailClient({
               </thead>
               <tbody className="divide-y divide-border/60">
                 {appUsage.entries.map((entry) => {
-                  const pStyle = PRODUCTIVITY_STYLES[entry.productivity]
+                  const pStyle = PRODUCTIVITY_STYLES[entry.productivity];
 
                   return (
-                    <tr key={entry.app} className="hover:bg-muted/20 transition-colors">
+                    <tr
+                      key={entry.app}
+                      className="hover:bg-muted/20 transition-colors"
+                    >
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
-                          <span className="text-lg leading-none shrink-0" aria-hidden>
+                          <span
+                            className="text-lg leading-none shrink-0"
+                            aria-hidden
+                          >
                             {getAppIcon(entry.app)}
                           </span>
                           <div className="min-w-0">
@@ -329,7 +341,7 @@ export function EmployeeDetailClient({
                         {formatDurationHHMMSS(entry.seconds)}
                       </td>
                     </tr>
-                  )
+                  );
                 })}
               </tbody>
             </table>
@@ -361,14 +373,14 @@ export function EmployeeDetailClient({
         ) : (
           <div className="divide-y divide-border/60 max-h-96 overflow-y-auto">
             {employeeEvents.slice(0, 30).map((event) => {
-              const eventDate = new Date(event.recordedAt)
+              const eventDate = new Date(event.recordedAt);
               const formattedTime = eventDate.toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit',
-              })
+                hour: "2-digit",
+                minute: "2-digit",
+              });
 
-              const isActive = event.eventType === 'active_tick'
-              const isBreak = event.eventType.includes('break')
+              const isActive = event.eventType === "active_tick";
+              const isBreak = event.eventType.includes("break");
 
               return (
                 <div
@@ -376,20 +388,23 @@ export function EmployeeDetailClient({
                   className="py-3 px-2 flex items-start justify-between gap-4 hover:bg-muted/20 transition-colors rounded-lg"
                 >
                   <div className="flex items-start gap-3 min-w-0">
-                    <span className="text-lg leading-none shrink-0 pt-0.5" aria-hidden>
-                      {getAppIcon(event.appName || 'Default')}
+                    <span
+                      className="text-lg leading-none shrink-0 pt-0.5"
+                      aria-hidden
+                    >
+                      {getAppIcon(event.appName || "Default")}
                     </span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-xs text-foreground truncate">
-                          {event.appName || 'Web Browser'}
+                          {event.appName || "Web Browser"}
                         </span>
                         <span className="text-[10px] text-muted-foreground font-mono">
                           • {formattedTime}
                         </span>
                       </div>
                       <p className="text-xs text-muted-foreground truncate mt-0.5 max-w-xl">
-                        {event.windowTitle || 'Active Browser Tab'}
+                        {event.windowTitle || "Active Browser Tab"}
                       </p>
                     </div>
                   </div>
@@ -397,10 +412,10 @@ export function EmployeeDetailClient({
                   <span
                     className={`shrink-0 text-[10px] font-semibold px-2.5 py-0.5 rounded-full flex items-center gap-1 ${
                       isActive
-                        ? 'bg-emerald-500/10 text-emerald-600'
+                        ? "bg-emerald-500/10 text-emerald-600"
                         : isBreak
-                        ? 'bg-amber-500/10 text-amber-600'
-                        : 'bg-muted text-muted-foreground'
+                          ? "bg-amber-500/10 text-amber-600"
+                          : "bg-muted text-muted-foreground"
                     }`}
                   >
                     {isActive ? (
@@ -414,15 +429,15 @@ export function EmployeeDetailClient({
                         Break
                       </>
                     ) : (
-                      'Idle'
+                      "Idle"
                     )}
                   </span>
                 </div>
-              )
+              );
             })}
           </div>
         )}
       </div>
     </div>
-  )
+  );
 }

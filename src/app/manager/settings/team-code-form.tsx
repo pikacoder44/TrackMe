@@ -1,27 +1,27 @@
-'use client'
+"use client";
 
-import { useState, useTransition } from 'react'
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
+import { useState, useTransition } from "react";
 import {
-  RefreshCw,
-  Copy,
-  Check,
-  ShieldCheck,
-  AlertCircle,
-} from 'lucide-react'
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  CardFooter,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { RefreshCw, Copy, Check, ShieldCheck, AlertCircle } from "lucide-react";
 import {
   updateTeamCode,
   regenerateTeamCode,
   toggleManagerApprovalAction,
   sendEmployeeInviteAction,
-} from './actions'
+} from "./actions";
 
 interface TeamCodeFormProps {
-  organizationId: string
-  initialTeamCode: string | null
-  initialRequireApproval?: boolean
+  organizationId: string;
+  initialTeamCode: string | null;
+  initialRequireApproval?: boolean;
 }
 
 export function TeamCodeForm({
@@ -29,116 +29,135 @@ export function TeamCodeForm({
   initialTeamCode,
   initialRequireApproval = true,
 }: TeamCodeFormProps) {
-  const [currentCode, setCurrentCode] = useState<string>(initialTeamCode || 'NOT-SET')
-  const [inputCode, setInputCode] = useState<string>(initialTeamCode || '')
-  const [isCopiedCode, setIsCopiedCode] = useState<boolean>(false)
-  const [isCopiedLink, setIsCopiedLink] = useState<boolean>(false)
-  const [requireApproval, setRequireApproval] = useState<boolean>(initialRequireApproval)
-  const [inviteEmail, setInviteEmail] = useState<string>('')
+  const [currentCode, setCurrentCode] = useState<string>(
+    initialTeamCode || "NOT-SET",
+  );
+  const [inputCode, setInputCode] = useState<string>(initialTeamCode || "");
+  const [isCopiedCode, setIsCopiedCode] = useState<boolean>(false);
+  const [isCopiedLink, setIsCopiedLink] = useState<boolean>(false);
+  const [requireApproval, setRequireApproval] = useState<boolean>(
+    initialRequireApproval,
+  );
+  const [inviteEmail, setInviteEmail] = useState<string>("");
 
-  const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
-  const [isPending, startTransition] = useTransition()
+  const [message, setMessage] = useState<{
+    text: string;
+    type: "success" | "error";
+  } | null>(null);
+  const [isPending, startTransition] = useTransition();
 
   const handleCopyCode = async () => {
     try {
-      await navigator.clipboard.writeText(currentCode)
-      setIsCopiedCode(true)
-      setTimeout(() => setIsCopiedCode(false), 2000)
+      await navigator.clipboard.writeText(currentCode);
+      setIsCopiedCode(true);
+      setTimeout(() => setIsCopiedCode(false), 2000);
     } catch {
       // Ignored
     }
-  }
+  };
 
   const handleCopyJoinLink = async () => {
-    if (typeof window === 'undefined' || currentCode === 'NOT-SET') return
+    if (typeof window === "undefined" || currentCode === "NOT-SET") return;
     try {
-      const fullJoinUrl = `${window.location.origin}/join/${currentCode}`
-      await navigator.clipboard.writeText(fullJoinUrl)
-      setIsCopiedLink(true)
-      setTimeout(() => setIsCopiedLink(false), 2500)
+      const fullJoinUrl = `${window.location.origin}/join/${currentCode}`;
+      await navigator.clipboard.writeText(fullJoinUrl);
+      setIsCopiedLink(true);
+      setTimeout(() => setIsCopiedLink(false), 2500);
     } catch {
       // Ignored
     }
-  }
+  };
 
   const handleUpdateCode = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    setMessage(null)
-    const formData = new FormData()
-    formData.append('organizationId', organizationId)
-    formData.append('teamCode', inputCode)
+    e.preventDefault();
+    setMessage(null);
+    const formData = new FormData();
+    formData.append("organizationId", organizationId);
+    formData.append("teamCode", inputCode);
 
     startTransition(async () => {
-      const res = await updateTeamCode(formData)
+      const res = await updateTeamCode(formData);
       if (res?.error) {
-        setMessage({ text: 'Could not save the team code. Please try again.', type: 'error' })
+        setMessage({
+          text: "Could not save the team code. Please try again.",
+          type: "error",
+        });
       } else if (res?.teamCode) {
-        setCurrentCode(res.teamCode)
-        setMessage({ text: 'Team code saved.', type: 'success' })
+        setCurrentCode(res.teamCode);
+        setMessage({ text: "Team code saved.", type: "success" });
       }
-    })
-  }
+    });
+  };
 
   const handleRegenerate = () => {
-    setMessage(null)
+    setMessage(null);
     startTransition(async () => {
-      const res = await regenerateTeamCode(organizationId)
+      const res = await regenerateTeamCode(organizationId);
       if (res?.error) {
-        setMessage({ text: 'Could not create a new team code. Please try again.', type: 'error' })
+        setMessage({
+          text: "Could not create a new team code. Please try again.",
+          type: "error",
+        });
       } else if (res?.teamCode) {
-        setCurrentCode(res.teamCode)
-        setInputCode(res.teamCode)
-        setMessage({ text: 'New team code created.', type: 'success' })
+        setCurrentCode(res.teamCode);
+        setInputCode(res.teamCode);
+        setMessage({ text: "New team code created.", type: "success" });
       }
-    })
-  }
+    });
+  };
 
   const handleToggleApproval = (newVal: boolean) => {
-    setRequireApproval(newVal)
+    setRequireApproval(newVal);
     startTransition(async () => {
-      const res = await toggleManagerApprovalAction(organizationId, newVal)
+      const res = await toggleManagerApprovalAction(organizationId, newVal);
       if (res?.error) {
-        setRequireApproval(!newVal)
-        setMessage({ text: 'Could not update approval settings. Please try again.', type: 'error' })
+        setRequireApproval(!newVal);
+        setMessage({
+          text: "Could not update approval settings. Please try again.",
+          type: "error",
+        });
       } else {
         setMessage({
           text: newVal
-            ? 'New members will need approval before they can join.'
-            : 'New members can join without approval.',
-          type: 'success',
-        })
+            ? "New members will need approval before they can join."
+            : "New members can join without approval.",
+          type: "success",
+        });
       }
-    })
-  }
+    });
+  };
 
   const handleSendInvite = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    if (!inviteEmail) return
-    setMessage(null)
+    e.preventDefault();
+    if (!inviteEmail) return;
+    setMessage(null);
 
     startTransition(async () => {
-      const res = await sendEmployeeInviteAction(organizationId, inviteEmail)
+      const res = await sendEmployeeInviteAction(organizationId, inviteEmail);
       if (res?.error) {
-        setMessage({ text: 'Could not send the invite. Please try again.', type: 'error' })
+        setMessage({
+          text: "Could not send the invite. Please try again.",
+          type: "error",
+        });
       } else {
-        setMessage({ text: 'Invite sent.', type: 'success' })
-        setInviteEmail('')
+        setMessage({ text: "Invite sent.", type: "success" });
+        setInviteEmail("");
       }
-    })
-  }
+    });
+  };
 
   return (
     <div className="space-y-6">
       {message && (
         <div
           className={`flex items-center justify-between gap-4 rounded-xl px-4 py-3 text-sm font-medium ${
-            message.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800'
-              : 'bg-rose-50 text-rose-800'
+            message.type === "success"
+              ? "bg-emerald-50 text-emerald-800"
+              : "bg-rose-50 text-rose-800"
           }`}
         >
           <div className="flex items-center gap-2">
-            {message.type === 'success' ? (
+            {message.type === "success" ? (
               <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
             ) : (
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -156,7 +175,9 @@ export function TeamCodeForm({
 
       <Card id="invites" className="border-slate-200/80 bg-white shadow-sm">
         <CardHeader className="px-6 pt-6 sm:px-8">
-          <CardTitle className="text-lg font-semibold text-slate-900">Invite a member</CardTitle>
+          <CardTitle className="text-lg font-semibold text-slate-900">
+            Invite a member
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-5 px-6 pb-6 sm:px-8">
           <div className="space-y-2 rounded-xl bg-slate-50 p-4">
@@ -165,23 +186,32 @@ export function TeamCodeForm({
             </span>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <div className="flex-1 bg-background px-3 py-2 rounded-lg border font-mono text-xs text-foreground truncate select-all">
-                {currentCode !== 'NOT-SET' ? `/join/${currentCode}` : 'No code set'}
+                {currentCode !== "NOT-SET"
+                  ? `/join/${currentCode}`
+                  : "No code set"}
               </div>
               <Button
                 variant="default"
                 size="sm"
                 className="h-10 shrink-0 rounded-xl px-4 text-sm"
                 onClick={handleCopyJoinLink}
-                disabled={currentCode === 'NOT-SET'}
+                disabled={currentCode === "NOT-SET"}
               >
-                {isCopiedLink ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{isCopiedLink ? 'Link copied' : 'Copy link'}</span>
+                {isCopiedLink ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                <span>{isCopiedLink ? "Link copied" : "Copy link"}</span>
               </Button>
             </div>
           </div>
 
           <form onSubmit={handleSendInvite} className="space-y-2">
-            <label htmlFor="inviteEmail" className="text-sm font-medium text-slate-700">
+            <label
+              htmlFor="inviteEmail"
+              className="text-sm font-medium text-slate-700"
+            >
               Email address
             </label>
             <div className="flex gap-2 max-w-lg">
@@ -196,8 +226,13 @@ export function TeamCodeForm({
                   required
                 />
               </div>
-              <Button type="submit" size="sm" className="h-11 rounded-xl px-4 text-sm" disabled={isPending}>
-                {isPending ? 'Sending...' : 'Send invite'}
+              <Button
+                type="submit"
+                size="sm"
+                className="h-11 rounded-xl px-4 text-sm"
+                disabled={isPending}
+              >
+                {isPending ? "Sending..." : "Send invite"}
               </Button>
             </div>
           </form>
@@ -206,7 +241,9 @@ export function TeamCodeForm({
 
       <Card className="border-slate-200/80 bg-white shadow-sm">
         <CardHeader className="px-6 pt-6 sm:px-8">
-          <CardTitle className="text-lg font-semibold text-slate-900">Member approvals</CardTitle>
+          <CardTitle className="text-lg font-semibold text-slate-900">
+            Member approvals
+          </CardTitle>
         </CardHeader>
         <CardContent className="px-6 pb-6 sm:px-8">
           <div className="flex items-start justify-between gap-4 rounded-xl bg-slate-50 p-4">
@@ -216,11 +253,11 @@ export function TeamCodeForm({
                 <span
                   className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
                     requireApproval
-                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
-                      : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+                      ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                      : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
                   }`}
                 >
-                  {requireApproval ? 'On' : 'Auto-approved'}
+                  {requireApproval ? "On" : "Auto-approved"}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed max-w-xl">
@@ -244,7 +281,9 @@ export function TeamCodeForm({
 
       <Card className="border-slate-200/80 bg-white shadow-sm">
         <CardHeader className="px-6 pt-6 sm:px-8">
-          <CardTitle className="text-lg font-semibold text-slate-900">Team code</CardTitle>
+          <CardTitle className="text-lg font-semibold text-slate-900">
+            Team code
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-5 px-6 pb-6 sm:px-8">
           <div className="flex flex-col justify-between gap-4 rounded-xl bg-slate-50 p-4 sm:flex-row sm:items-center">
@@ -253,7 +292,7 @@ export function TeamCodeForm({
                 Team code
               </span>
               <div className="text-2xl font-mono font-bold tracking-widest text-primary">
-                {currentCode === 'NOT-SET' ? 'Not set' : currentCode}
+                {currentCode === "NOT-SET" ? "Not set" : currentCode}
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -263,8 +302,12 @@ export function TeamCodeForm({
                 className="gap-1.5 text-xs h-9"
                 onClick={handleCopyCode}
               >
-                {isCopiedCode ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{isCopiedCode ? 'Copied!' : 'Copy Code'}</span>
+                {isCopiedCode ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                <span>{isCopiedCode ? "Copied!" : "Copy Code"}</span>
               </Button>
               <Button
                 variant="outline"
@@ -273,7 +316,9 @@ export function TeamCodeForm({
                 disabled={isPending}
                 onClick={handleRegenerate}
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${isPending ? 'animate-spin' : ''}`} />
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${isPending ? "animate-spin" : ""}`}
+                />
                 <span>Regenerate</span>
               </Button>
             </div>
@@ -281,7 +326,10 @@ export function TeamCodeForm({
 
           <form onSubmit={handleUpdateCode} className="space-y-3 pt-1">
             <div className="space-y-1">
-              <label htmlFor="customTeamCode" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <label
+                htmlFor="customTeamCode"
+                className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+              >
                 Customize Team Code
               </label>
               <p className="text-xs text-muted-foreground">
@@ -299,8 +347,13 @@ export function TeamCodeForm({
                 minLength={4}
                 maxLength={20}
               />
-              <Button type="submit" size="sm" className="h-10 text-xs" disabled={isPending || inputCode === currentCode}>
-                {isPending ? 'Saving...' : 'Save Code'}
+              <Button
+                type="submit"
+                size="sm"
+                className="h-10 text-xs"
+                disabled={isPending || inputCode === currentCode}
+              >
+                {isPending ? "Saving..." : "Save Code"}
               </Button>
             </div>
           </form>
@@ -310,5 +363,5 @@ export function TeamCodeForm({
         </CardFooter>
       </Card>
     </div>
-  )
+  );
 }

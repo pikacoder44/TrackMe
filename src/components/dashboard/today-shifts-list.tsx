@@ -19,7 +19,9 @@ function formatTime(value: string) {
 function formatDuration(startedAt: string, endedAt: string) {
   const totalMinutes = Math.max(
     0,
-    Math.floor((new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 60_000),
+    Math.floor(
+      (new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 60_000,
+    ),
   );
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
@@ -30,7 +32,9 @@ export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
   return (
     <section className="mx-auto w-full max-w-xl space-y-3">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-lg font-semibold text-slate-900">Today&apos;s shifts</h2>
+        <h2 className="text-lg font-semibold text-slate-900">
+          Today&apos;s shifts
+        </h2>
         <span className="text-sm text-slate-500">{shifts.length}</span>
       </div>
       <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
@@ -78,7 +82,9 @@ export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
             })}
           </ul>
         ) : (
-          <p className="px-6 py-6 text-sm text-slate-500">No shifts yet today.</p>
+          <p className="px-6 py-6 text-sm text-slate-500">
+            No shifts yet today.
+          </p>
         )}
       </div>
     </section>

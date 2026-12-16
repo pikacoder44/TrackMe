@@ -47,9 +47,7 @@ export default async function ManagerDashboardPage() {
 
   const roleData = await resolveUserSystemRole(supabase, user);
   if (roleData.role !== "manager") {
-    redirect(
-      roleData.role === "super_admin" ? "/admin" : "/member",
-    );
+    redirect(roleData.role === "super_admin" ? "/admin" : "/member");
   }
   if (roleData.approvalStatus !== "approved") redirect("/pending");
   if (!roleData.organizationId) {

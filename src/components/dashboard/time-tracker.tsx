@@ -1,32 +1,37 @@
-'use client'
+"use client";
 
-import { useState, useEffect, useTransition, useOptimistic } from 'react'
-import { useRouter } from 'next/navigation'
-import Link from 'next/link'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { clockIn, pauseSession, resumeSession, clockOut } from '@/app/dashboard/actions'
-import { createClient } from '@/lib/supabase/client'
+import { useState, useEffect, useTransition, useOptimistic } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  clockIn,
+  pauseSession,
+  resumeSession,
+  clockOut,
+} from "@/app/dashboard/actions";
+import { createClient } from "@/lib/supabase/client";
 
 interface Project {
-  id: string
-  name: string
+  id: string;
+  name: string;
 }
 
 interface ActiveSession {
-  id: string
-  status: 'active' | 'paused' | 'completed'
-  started_at: string
-  project_id: string | null
-  notes: string | null
-  organization_id: string
+  id: string;
+  status: "active" | "paused" | "completed";
+  started_at: string;
+  project_id: string | null;
+  notes: string | null;
+  organization_id: string;
 }
 
 interface TimeTrackerProps {
-  organizationId: string
-  activeSession: ActiveSession | null
-  projects: Project[]
+  organizationId: string;
+  activeSession: ActiveSession | null;
+  projects: Project[];
 }
 
 export function TimeTracker({
@@ -34,124 +39,128 @@ export function TimeTracker({
   activeSession,
   projects,
 }: TimeTrackerProps) {
-  const router = useRouter()
-  const [elapsedSeconds, setElapsedSeconds] = useState(0)
-  const [isPending, startTransition] = useTransition()
-  const [error, setError] = useState<string | null>(null)
+  const router = useRouter();
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
 
   const [currentSession, setOptimisticSession] = useOptimistic(
     activeSession,
     (_current, update: ActiveSession | null) => update,
-  )
+  );
 
   useEffect(() => {
-    const supabase = createClient()
+    const supabase = createClient();
     const channel = supabase
-      .channel('public:work_sessions:employee')
+      .channel("public:work_sessions:employee")
       .on(
-        'postgres_changes',
+        "postgres_changes",
         {
-          event: '*',
-          schema: 'public',
-          table: 'work_sessions',
+          event: "*",
+          schema: "public",
+          table: "work_sessions",
           filter: `organization_id=eq.${organizationId}`,
         },
         () => router.refresh(),
       )
-      .subscribe()
+      .subscribe();
 
     return () => {
-      supabase.removeChannel(channel)
-    }
-  }, [organizationId, router])
+      supabase.removeChannel(channel);
+    };
+  }, [organizationId, router]);
 
   useEffect(() => {
     if (!currentSession) {
-      setTimeout(() => setElapsedSeconds(0), 0)
-      return
+      setTimeout(() => setElapsedSeconds(0), 0);
+      return;
     }
 
-    const startTime = new Date(currentSession.started_at).getTime()
+    const startTime = new Date(currentSession.started_at).getTime();
     const update = () =>
-      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startTime) / 1000)))
-    const timer = setTimeout(update, 0)
+      setElapsedSeconds(
+        Math.max(0, Math.floor((Date.now() - startTime) / 1000)),
+      );
+    const timer = setTimeout(update, 0);
 
-    if (currentSession.status === 'active') {
-      const interval = setInterval(update, 1000)
+    if (currentSession.status === "active") {
+      const interval = setInterval(update, 1000);
       return () => {
-        clearTimeout(timer)
-        clearInterval(interval)
-      }
+        clearTimeout(timer);
+        clearInterval(interval);
+      };
     }
 
-    return () => clearTimeout(timer)
-  }, [currentSession])
+    return () => clearTimeout(timer);
+  }, [currentSession]);
 
   function formatTime(seconds: number) {
-    const hours = Math.floor(seconds / 3600)
-    const minutes = Math.floor((seconds % 3600) / 60)
-    const remainder = seconds % 60
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const remainder = seconds % 60;
     return [hours, minutes, remainder]
-      .map((value) => String(value).padStart(2, '0'))
-      .join(':')
+      .map((value) => String(value).padStart(2, "0"))
+      .join(":");
   }
 
   function handleClockIn(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setError(null)
-    const formData = new FormData(event.currentTarget)
-    formData.append('organizationId', organizationId)
-    const projectId = (formData.get('projectId') as string) || null
-    const notes = (formData.get('notes') as string) || null
+    event.preventDefault();
+    setError(null);
+    const formData = new FormData(event.currentTarget);
+    formData.append("organizationId", organizationId);
+    const projectId = (formData.get("projectId") as string) || null;
+    const notes = (formData.get("notes") as string) || null;
     const temporarySession: ActiveSession = {
-      id: 'temp-session',
-      status: 'active',
+      id: "temp-session",
+      status: "active",
       started_at: new Date().toISOString(),
       project_id: projectId,
       notes,
       organization_id: organizationId,
-    }
+    };
 
-    setElapsedSeconds(0)
+    setElapsedSeconds(0);
     startTransition(async () => {
-      setOptimisticSession(temporarySession)
-      const result = await clockIn(formData)
-      if (result?.error) setError('Could not clock in. Please try again.')
-    })
+      setOptimisticSession(temporarySession);
+      const result = await clockIn(formData);
+      if (result?.error) setError("Could not clock in. Please try again.");
+    });
   }
 
   function handlePause() {
-    if (!currentSession) return
-    setError(null)
-    const previousSession = currentSession
+    if (!currentSession) return;
+    setError(null);
+    const previousSession = currentSession;
     startTransition(async () => {
-      setOptimisticSession({ ...previousSession, status: 'paused' })
-      const result = await pauseSession(previousSession.id)
-      if (result?.error) setError('Could not update your shift. Please try again.')
-    })
+      setOptimisticSession({ ...previousSession, status: "paused" });
+      const result = await pauseSession(previousSession.id);
+      if (result?.error)
+        setError("Could not update your shift. Please try again.");
+    });
   }
 
   function handleResume() {
-    if (!currentSession) return
-    setError(null)
-    const previousSession = currentSession
+    if (!currentSession) return;
+    setError(null);
+    const previousSession = currentSession;
     startTransition(async () => {
-      setOptimisticSession({ ...previousSession, status: 'active' })
-      const result = await resumeSession(previousSession.id)
-      if (result?.error) setError('Could not update your shift. Please try again.')
-    })
+      setOptimisticSession({ ...previousSession, status: "active" });
+      const result = await resumeSession(previousSession.id);
+      if (result?.error)
+        setError("Could not update your shift. Please try again.");
+    });
   }
 
   function handleClockOut() {
-    if (!currentSession) return
-    setError(null)
-    setElapsedSeconds(0)
-    const previousSession = currentSession
+    if (!currentSession) return;
+    setError(null);
+    setElapsedSeconds(0);
+    const previousSession = currentSession;
     startTransition(async () => {
-      setOptimisticSession(null)
-      const result = await clockOut(previousSession.id)
-      if (result?.error) setError('Could not clock out. Please try again.')
-    })
+      setOptimisticSession(null);
+      const result = await clockOut(previousSession.id);
+      if (result?.error) setError("Could not clock out. Please try again.");
+    });
   }
 
   return (
@@ -192,9 +201,9 @@ export function TimeTracker({
               onClick={handleClockOut}
               disabled={isPending}
             >
-              {isPending ? 'Clocking out...' : 'Clock Out'}
+              {isPending ? "Clocking out..." : "Clock Out"}
             </Button>
-            {currentSession.status === 'active' ? (
+            {currentSession.status === "active" ? (
               <Button
                 variant="outline"
                 className="h-11 w-full rounded-xl border-slate-200"
@@ -222,7 +231,10 @@ export function TimeTracker({
               </summary>
               <div className="grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <label htmlFor="projectId" className="text-sm font-medium text-slate-700">
+                  <label
+                    htmlFor="projectId"
+                    className="text-sm font-medium text-slate-700"
+                  >
                     Project
                   </label>
                   <select
@@ -239,7 +251,10 @@ export function TimeTracker({
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <label htmlFor="notes" className="text-sm font-medium text-slate-700">
+                  <label
+                    htmlFor="notes"
+                    className="text-sm font-medium text-slate-700"
+                  >
                     Note
                   </label>
                   <Input
@@ -256,11 +271,11 @@ export function TimeTracker({
               className="h-12 w-full rounded-xl text-base font-semibold"
               disabled={isPending}
             >
-              {isPending ? 'Clocking in...' : 'Clock In'}
+              {isPending ? "Clocking in..." : "Clock In"}
             </Button>
           </form>
         )}
       </CardContent>
     </Card>
-  )
+  );
 }

@@ -1,6 +1,6 @@
-'use client'
+"use client";
 
-import { useState, useTransition } from 'react'
+import { useState, useTransition } from "react";
 import {
   Dialog,
   DialogContent,
@@ -8,45 +8,54 @@ import {
   DialogTitle,
   DialogTrigger,
   DialogFooter,
-} from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { logManualTimeEntry } from '@/app/dashboard/actions'
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { logManualTimeEntry } from "@/app/dashboard/actions";
 
 interface Project {
-  id: string
-  name: string
+  id: string;
+  name: string;
 }
 
 interface ManualTimeDialogProps {
-  organizationId: string
-  projects: Project[]
+  organizationId: string;
+  projects: Project[];
 }
 
-export function ManualTimeDialog({ organizationId, projects }: ManualTimeDialogProps) {
-  const [open, setOpen] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [isPending, startTransition] = useTransition()
+export function ManualTimeDialog({
+  organizationId,
+  projects,
+}: ManualTimeDialogProps) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setError(null)
-    const formData = new FormData(event.currentTarget)
-    formData.append('organizationId', organizationId)
+    event.preventDefault();
+    setError(null);
+    const formData = new FormData(event.currentTarget);
+    formData.append("organizationId", organizationId);
 
     startTransition(async () => {
-      const res = await logManualTimeEntry(formData)
+      const res = await logManualTimeEntry(formData);
       if (res?.error) {
-        setError('Could not save your time. Please try again.')
+        setError("Could not save your time. Please try again.");
       } else {
-        setOpen(false)
+        setOpen(false);
       }
-    })
+    });
   }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button size="sm" className="h-10 rounded-xl px-4">Log time</Button>} />
+      <DialogTrigger
+        render={
+          <Button size="sm" className="h-10 rounded-xl px-4">
+            Log time
+          </Button>
+        }
+      />
       <DialogContent className="rounded-2xl border-slate-200/80 bg-white p-6 sm:max-w-md sm:p-8">
         <DialogHeader>
           <DialogTitle>Log work time</DialogTitle>
@@ -105,15 +114,24 @@ export function ManualTimeDialog({ organizationId, projects }: ManualTimeDialogP
           </div>
 
           <DialogFooter className="mt-4">
-            <Button type="button" variant="outline" className="h-10 rounded-xl border-slate-200" onClick={() => setOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 rounded-xl border-slate-200"
+              onClick={() => setOpen(false)}
+            >
               Cancel
             </Button>
-            <Button type="submit" className="h-10 rounded-xl px-4" disabled={isPending}>
-              {isPending ? 'Logging...' : 'Save Entry'}
+            <Button
+              type="submit"
+              className="h-10 rounded-xl px-4"
+              disabled={isPending}
+            >
+              {isPending ? "Logging..." : "Save Entry"}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
-  )
+  );
 }

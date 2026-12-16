@@ -46,9 +46,7 @@ export default async function EmployeeDetailPage({
 
   const roleData = await resolveUserSystemRole(supabase, user);
   if (roleData.role !== "manager" || roleData.approvalStatus !== "approved") {
-    redirect(
-      roleData.role === "super_admin" ? "/admin" : "/member",
-    );
+    redirect(roleData.role === "super_admin" ? "/admin" : "/member");
   }
 
   const { data: membership } = await supabase

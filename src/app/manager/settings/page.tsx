@@ -41,9 +41,7 @@ export default async function SettingsPage() {
     return (
       <div className="max-w-3xl mx-auto space-y-6">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">
-            Team Settings
-          </h2>
+          <h2 className="text-2xl font-bold tracking-tight">Team Settings</h2>
         </div>
         <Card className="border-destructive/20 bg-destructive/5">
           <CardHeader>
@@ -62,9 +60,7 @@ export default async function SettingsPage() {
   return (
     <div className="space-y-6 max-w-4xl">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight">
-          Team Settings
-        </h2>
+        <h2 className="text-2xl font-bold tracking-tight">Team Settings</h2>
       </div>
 
       <TeamCodeForm

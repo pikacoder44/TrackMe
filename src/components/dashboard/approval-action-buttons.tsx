@@ -1,27 +1,33 @@
-'use client'
+"use client";
 
-import { useTransition } from 'react'
-import { Button } from '@/components/ui/button'
-import { approveTimeEntry, rejectTimeEntry } from '@/app/manager/members/actions'
+import { useTransition } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  approveTimeEntry,
+  rejectTimeEntry,
+} from "@/app/manager/members/actions";
 
 interface ApprovalActionButtonsProps {
-  entryId: string
-  organizationId: string
+  entryId: string;
+  organizationId: string;
 }
 
-export function ApprovalActionButtons({ entryId, organizationId }: ApprovalActionButtonsProps) {
-  const [isPending, startTransition] = useTransition()
+export function ApprovalActionButtons({
+  entryId,
+  organizationId,
+}: ApprovalActionButtonsProps) {
+  const [isPending, startTransition] = useTransition();
 
   function handleApprove() {
     startTransition(async () => {
-      await approveTimeEntry(entryId, organizationId)
-    })
+      await approveTimeEntry(entryId, organizationId);
+    });
   }
 
   function handleReject() {
     startTransition(async () => {
-      await rejectTimeEntry(entryId, organizationId)
-    })
+      await rejectTimeEntry(entryId, organizationId);
+    });
   }
 
   return (
@@ -44,5 +50,5 @@ export function ApprovalActionButtons({ entryId, organizationId }: ApprovalActio
         Approve
       </Button>
     </div>
-  )
+  );
 }

@@ -32,9 +32,7 @@ export default async function AnalyticsPage() {
 
   const roleData = await resolveUserSystemRole(supabase, user);
   if (roleData.role !== "manager" || roleData.approvalStatus !== "approved") {
-    redirect(
-      roleData.role === "super_admin" ? "/admin" : "/member",
-    );
+    redirect(roleData.role === "super_admin" ? "/admin" : "/member");
   }
 
   const { data: memberships } = await supabase
@@ -199,21 +197,16 @@ export default async function AnalyticsPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-xs text-muted-foreground">
-              Waiting for review
-            </p>
+            <p className="text-xs text-muted-foreground">Waiting for review</p>
           </CardContent>
         </Card>
-
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Hours per Project</CardTitle>
-            <CardDescription>
-              Work time by project
-            </CardDescription>
+            <CardDescription>Work time by project</CardDescription>
           </CardHeader>
           <CardContent>
             <ProjectChart data={projectChartData} />
@@ -223,9 +216,7 @@ export default async function AnalyticsPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Weekly Activity Trend</CardTitle>
-            <CardDescription>
-              Hours worked over the last 7 days
-            </CardDescription>
+            <CardDescription>Hours worked over the last 7 days</CardDescription>
           </CardHeader>
           <CardContent>
             <WeeklyChart data={weeklyChartData} />

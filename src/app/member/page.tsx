@@ -56,31 +56,34 @@ export default async function MemberDashboardPage() {
 
     const organizationId = membership.organization_id;
     const now = new Date();
-    const recentShiftsFrom = new Date(now.getTime() - 48 * 60 * 60 * 1000).toISOString();
-    const [sessionResult, projectsResult, todayShiftsResult] = await Promise.all([
-      supabase
-        .from("work_sessions")
-        .select("id, status, started_at, project_id, notes, organization_id")
-        .eq("organization_id", organizationId)
-        .eq("user_id", user.id)
-        .in("status", ["active", "paused"])
-        .order("started_at", { ascending: false })
-        .maybeSingle(),
-      supabase
-        .from("projects")
-        .select("id, name")
-        .eq("organization_id", organizationId)
-        .eq("is_active", true)
-        .order("name"),
-      supabase
-        .from("work_sessions")
-        .select("id, status, started_at, ended_at")
-        .eq("organization_id", organizationId)
-        .eq("user_id", user.id)
-        .gte("started_at", recentShiftsFrom)
-        .order("started_at", { ascending: false })
-        .limit(20),
-    ]);
+    const recentShiftsFrom = new Date(
+      now.getTime() - 48 * 60 * 60 * 1000,
+    ).toISOString();
+    const [sessionResult, projectsResult, todayShiftsResult] =
+      await Promise.all([
+        supabase
+          .from("work_sessions")
+          .select("id, status, started_at, project_id, notes, organization_id")
+          .eq("organization_id", organizationId)
+          .eq("user_id", user.id)
+          .in("status", ["active", "paused"])
+          .order("started_at", { ascending: false })
+          .maybeSingle(),
+        supabase
+          .from("projects")
+          .select("id, name")
+          .eq("organization_id", organizationId)
+          .eq("is_active", true)
+          .order("name"),
+        supabase
+          .from("work_sessions")
+          .select("id, status, started_at, ended_at")
+          .eq("organization_id", organizationId)
+          .eq("user_id", user.id)
+          .gte("started_at", recentShiftsFrom)
+          .order("started_at", { ascending: false })
+          .limit(20),
+      ]);
 
     const activeSession = sessionResult.data as {
       id: string;
@@ -92,9 +95,13 @@ export default async function MemberDashboardPage() {
     } | null;
 
     const todayShifts = (todayShiftsResult.data || []).filter(
-      (shift) => new Date(shift.started_at).toDateString() === now.toDateString(),
+      (shift) =>
+        new Date(shift.started_at).toDateString() === now.toDateString(),
     );
-    if (activeSession && !todayShifts.some((shift) => shift.id === activeSession.id)) {
+    if (
+      activeSession &&
+      !todayShifts.some((shift) => shift.id === activeSession.id)
+    ) {
       todayShifts.unshift({ ...activeSession, ended_at: null });
     }
 

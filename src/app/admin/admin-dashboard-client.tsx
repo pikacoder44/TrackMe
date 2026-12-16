@@ -10,13 +10,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import {
-  Copy,
-  Check,
-  Download,
-  AlertCircle,
-  Mail,
-} from "lucide-react";
+import { Copy, Check, Download, AlertCircle, Mail } from "lucide-react";
 import {
   createTeamAction,
   notifyManagerAction,
@@ -141,7 +135,10 @@ export function AdminDashboardClient({
     startTransition(async () => {
       const res = await createTeamAction(formData);
       if (res.error) {
-        setMessage({ type: "error", text: "Could not create the team. Please try again." });
+        setMessage({
+          type: "error",
+          text: "Could not create the team. Please try again.",
+        });
       } else {
         setMessage({
           type: "success",
@@ -162,7 +159,10 @@ export function AdminDashboardClient({
     startTransition(async () => {
       const res = await notifyManagerAction(managerId, orgId);
       if (res.error) {
-        setMessage({ type: "error", text: "Could not send the reminder. Please try again." });
+        setMessage({
+          type: "error",
+          text: "Could not send the reminder. Please try again.",
+        });
       } else {
         setLocalNotified((prev) => ({ ...prev, [managerId]: true }));
         setMessage({
@@ -184,7 +184,10 @@ export function AdminDashboardClient({
         assignManagerInput,
       );
       if (res.error) {
-        setMessage({ type: "error", text: "Could not assign the manager. Please try again." });
+        setMessage({
+          type: "error",
+          text: "Could not assign the manager. Please try again.",
+        });
       } else {
         setMessage({
           type: "success",
@@ -201,7 +204,10 @@ export function AdminDashboardClient({
     startTransition(async () => {
       const res = await unassignManagerFromTeamAction(team.id, manager.userId);
       if (res.error) {
-        setMessage({ type: "error", text: "Could not update the team. Please try again." });
+        setMessage({
+          type: "error",
+          text: "Could not update the team. Please try again.",
+        });
       } else {
         setMessage({
           type: "success",
@@ -216,7 +222,10 @@ export function AdminDashboardClient({
     startTransition(async () => {
       const res = await approveManagerAction(managerId);
       if (res.error) {
-        setMessage({ type: "error", text: "Could not approve this request. Please try again." });
+        setMessage({
+          type: "error",
+          text: "Could not approve this request. Please try again.",
+        });
       } else {
         setMessage({ type: "success", text: `${managerName} approved.` });
       }
@@ -228,9 +237,15 @@ export function AdminDashboardClient({
     startTransition(async () => {
       const res = await rejectManagerAction(managerId);
       if (res.error) {
-        setMessage({ type: "error", text: "Could not decline this request. Please try again." });
+        setMessage({
+          type: "error",
+          text: "Could not decline this request. Please try again.",
+        });
       } else {
-        setMessage({ type: "success", text: `${managerName}'s request declined.` });
+        setMessage({
+          type: "success",
+          text: `${managerName}'s request declined.`,
+        });
       }
     });
   };
@@ -329,7 +344,9 @@ export function AdminDashboardClient({
           </div>
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">No manager requests to review.</p>
+        <p className="text-sm text-muted-foreground">
+          No manager requests to review.
+        </p>
       )}
 
       <section className="space-y-3">
@@ -343,10 +360,18 @@ export function AdminDashboardClient({
             <table className="w-full min-w-160 text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                 <tr>
-                  <th className="px-5 py-4 sm:px-6" scope="col">Team</th>
-                  <th className="px-5 py-4 sm:px-6" scope="col">Managers</th>
-                  <th className="px-5 py-4 sm:px-6" scope="col">Today&apos;s reports</th>
-                  <th className="px-5 py-4 text-right sm:px-6" scope="col">Manage</th>
+                  <th className="px-5 py-4 sm:px-6" scope="col">
+                    Team
+                  </th>
+                  <th className="px-5 py-4 sm:px-6" scope="col">
+                    Managers
+                  </th>
+                  <th className="px-5 py-4 sm:px-6" scope="col">
+                    Today&apos;s reports
+                  </th>
+                  <th className="px-5 py-4 text-right sm:px-6" scope="col">
+                    Manage
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -359,17 +384,26 @@ export function AdminDashboardClient({
                       <tr className="align-middle hover:bg-slate-50/70">
                         <td className="px-5 py-4 sm:px-6">
                           <div className="flex items-center gap-3">
-                            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: team.color }} />
-                            <span className="font-medium text-slate-900">{team.name}</span>
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: team.color }}
+                            />
+                            <span className="font-medium text-slate-900">
+                              {team.name}
+                            </span>
                           </div>
                         </td>
                         <td className="px-5 py-4 text-slate-600 sm:px-6">
                           {team.managers.length > 0
-                            ? team.managers.map((manager) => manager.fullName).join(", ")
+                            ? team.managers
+                                .map((manager) => manager.fullName)
+                                .join(", ")
                             : "Unassigned"}
                         </td>
                         <td className="px-5 py-4 sm:px-6">
-                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${team.todayReports.length ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-xs font-medium ${team.todayReports.length ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}
+                          >
                             {team.todayReports.length ? "Submitted" : "Missing"}
                           </span>
                         </td>
@@ -385,7 +419,9 @@ export function AdminDashboardClient({
                                 onClick={() => handleCopyLink(team.teamCode!)}
                               >
                                 {isCopied ? <Check /> : <Copy />}
-                                <span className="hidden sm:inline">{isCopied ? "Copied" : "Join link"}</span>
+                                <span className="hidden sm:inline">
+                                  {isCopied ? "Copied" : "Join link"}
+                                </span>
                               </Button>
                             )}
                             <Button
@@ -403,11 +439,16 @@ export function AdminDashboardClient({
                       </tr>
                       {isOpen && (
                         <tr>
-                          <td colSpan={4} className="bg-slate-50 px-5 py-5 sm:px-6">
+                          <td
+                            colSpan={4}
+                            className="bg-slate-50 px-5 py-5 sm:px-6"
+                          >
                             <div className="space-y-6">
                               <section className="space-y-3">
                                 <div className="flex flex-wrap items-center justify-between gap-3">
-                                  <h3 className="font-semibold text-slate-900">Assigned managers</h3>
+                                  <h3 className="font-semibold text-slate-900">
+                                    Assigned managers
+                                  </h3>
                                   <Button
                                     type="button"
                                     size="sm"
@@ -424,14 +465,25 @@ export function AdminDashboardClient({
                                 {team.managers.length > 0 ? (
                                   <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
                                     {team.managers.map((manager) => {
-                                      const isCoolingDown = localNotified[manager.userId] || manager.isNotifiedToday;
+                                      const isCoolingDown =
+                                        localNotified[manager.userId] ||
+                                        manager.isNotifiedToday;
                                       return (
-                                        <li key={manager.userId} className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center">
+                                        <li
+                                          key={manager.userId}
+                                          className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center"
+                                        >
                                           <div className="min-w-0">
-                                            <p className="font-medium text-slate-900">{manager.fullName}</p>
-                                            <p className="truncate text-sm text-slate-500">{manager.email}</p>
+                                            <p className="font-medium text-slate-900">
+                                              {manager.fullName}
+                                            </p>
+                                            <p className="truncate text-sm text-slate-500">
+                                              {manager.email}
+                                            </p>
                                             <p className="mt-1 text-xs text-slate-500">
-                                              {manager.hasUploadedToday ? "Report submitted" : "No report yet"}
+                                              {manager.hasUploadedToday
+                                                ? "Report submitted"
+                                                : "No report yet"}
                                             </p>
                                           </div>
                                           <div className="flex shrink-0 gap-2">
@@ -441,10 +493,21 @@ export function AdminDashboardClient({
                                                 size="sm"
                                                 variant="outline"
                                                 className="h-9 rounded-lg border-slate-200"
-                                                disabled={isPending || Boolean(isCoolingDown)}
-                                                onClick={() => handleNotifyManager(manager.userId, team.id, manager.fullName)}
+                                                disabled={
+                                                  isPending ||
+                                                  Boolean(isCoolingDown)
+                                                }
+                                                onClick={() =>
+                                                  handleNotifyManager(
+                                                    manager.userId,
+                                                    team.id,
+                                                    manager.fullName,
+                                                  )
+                                                }
                                               >
-                                                {isCoolingDown ? "Reminded today" : "Remind"}
+                                                {isCoolingDown
+                                                  ? "Reminded today"
+                                                  : "Remind"}
                                               </Button>
                                             )}
                                             <Button
@@ -453,7 +516,12 @@ export function AdminDashboardClient({
                                               variant="outline"
                                               className="h-9 rounded-lg border-slate-200 text-slate-600"
                                               disabled={isPending}
-                                              onClick={() => handleUnassignManager(team, manager)}
+                                              onClick={() =>
+                                                handleUnassignManager(
+                                                  team,
+                                                  manager,
+                                                )
+                                              }
                                             >
                                               Remove
                                             </Button>
@@ -471,7 +539,9 @@ export function AdminDashboardClient({
 
                               <section className="space-y-3">
                                 <div className="flex items-center justify-between gap-3">
-                                  <h3 className="font-semibold text-slate-900">Today&apos;s reports</h3>
+                                  <h3 className="font-semibold text-slate-900">
+                                    Today&apos;s reports
+                                  </h3>
                                   <span className="text-sm text-slate-500">
                                     {team.todayReports.length} submitted
                                   </span>
@@ -479,13 +549,30 @@ export function AdminDashboardClient({
                                 {team.todayReports.length > 0 ? (
                                   <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
                                     {team.todayReports.map((report) => (
-                                      <li key={report.id} className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center">
+                                      <li
+                                        key={report.id}
+                                        className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center"
+                                      >
                                         <div className="min-w-0">
-                                          <p className="font-medium text-slate-900">{report.managerName}</p>
-                                          <p className="truncate text-sm text-slate-500">{report.fileName}</p>
+                                          <p className="font-medium text-slate-900">
+                                            {report.managerName}
+                                          </p>
+                                          <p className="truncate text-sm text-slate-500">
+                                            {report.fileName}
+                                          </p>
                                         </div>
-                                        <a href={report.fileUrl} download={report.fileName} target="_blank" rel="noopener noreferrer">
-                                          <Button type="button" size="sm" variant="outline" className="h-9 rounded-lg border-slate-200">
+                                        <a
+                                          href={report.fileUrl}
+                                          download={report.fileName}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                        >
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-9 rounded-lg border-slate-200"
+                                          >
                                             <Download /> Download
                                           </Button>
                                         </a>
@@ -514,7 +601,9 @@ export function AdminDashboardClient({
       {showNewTeamModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/20 p-4"
-          onClick={(e) => { if (e.target === e.currentTarget) setShowNewTeamModal(false); }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowNewTeamModal(false);
+          }}
         >
           <Card className="w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-xl">
             <CardHeader className="px-6 pt-6 sm:px-8">
@@ -617,7 +706,12 @@ export function AdminDashboardClient({
                 >
                   Cancel
                 </Button>
-                <Button type="submit" size="sm" className="h-10 rounded-xl px-4" disabled={isPending}>
+                <Button
+                  type="submit"
+                  size="sm"
+                  className="h-10 rounded-xl px-4"
+                  disabled={isPending}
+                >
                   {isPending ? "Creating Team..." : "Create Team"}
                 </Button>
               </div>
@@ -629,7 +723,12 @@ export function AdminDashboardClient({
       {assigningTeam && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/20 p-4"
-          onClick={(e) => { if (e.target === e.currentTarget) { setAssigningTeam(null); setAssignManagerInput(""); } }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setAssigningTeam(null);
+              setAssignManagerInput("");
+            }
+          }}
         >
           <Card className="w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-xl">
             <CardHeader className="px-6 pt-6 sm:px-8">
@@ -637,8 +736,7 @@ export function AdminDashboardClient({
                 Assign a manager
               </CardTitle>
               <CardDescription className="text-sm text-slate-500">
-                Add a manager to{" "}
-                <strong>{assigningTeam.name}</strong>.
+                Add a manager to <strong>{assigningTeam.name}</strong>.
               </CardDescription>
             </CardHeader>
             <form onSubmit={handleAssignManagerSubmit}>
@@ -665,12 +763,17 @@ export function AdminDashboardClient({
                         -- Select a manager --
                       </option>
                       {candidateManagers
-                        .filter((manager) => !assigningTeam.managers.some((assigned) => assigned.userId === manager.id))
+                        .filter(
+                          (manager) =>
+                            !assigningTeam.managers.some(
+                              (assigned) => assigned.userId === manager.id,
+                            ),
+                        )
                         .map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.fullName} (@{m.username || m.email})
-                        </option>
-                      ))}
+                          <option key={m.id} value={m.id}>
+                            {m.fullName} (@{m.username || m.email})
+                          </option>
+                        ))}
                     </select>
                   </div>
                   <p className="text-xs text-slate-500">

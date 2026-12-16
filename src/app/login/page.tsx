@@ -11,6 +11,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { login } from "@/app/auth/actions";
+import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 
 export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
@@ -22,32 +23,39 @@ export default function LoginPage() {
     const formData = new FormData(event.currentTarget);
     startTransition(async () => {
       const res = await login(formData);
-      if (res?.error) setError("Could not sign in. Check your details and try again.");
+      if (res?.error)
+        setError("Could not sign in. Check your details and try again.");
     });
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-      <Card className="w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-sm">
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
+      <Card className="w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <CardHeader className="space-y-2 px-6 pt-8 sm:px-8">
-          <Link href="/" className="text-sm font-semibold text-slate-500 hover:text-slate-900">
-            TrackMe
-          </Link>
-          <h1 className="pt-2 text-2xl font-semibold tracking-tight text-slate-900">
+          <div className="flex items-center justify-between">
+            <Link
+              href="/"
+              className="text-sm font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+            >
+              TrackMe
+            </Link>
+            <ThemeToggle />
+          </div>
+          <h1 className="pt-2 text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
             Sign in
           </h1>
         </CardHeader>
         <form onSubmit={handleSubmit}>
           <CardContent className="space-y-5 px-6 sm:px-8">
             {error && (
-              <div className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+              <div className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 dark:bg-rose-950 dark:text-rose-200">
                 {error}
               </div>
             )}
             <div className="space-y-1.5">
               <label
                 htmlFor="username"
-                className="text-sm font-medium text-slate-700"
+                className="text-sm font-medium text-slate-700 dark:text-slate-300"
               >
                 Username or Work Email
               </label>
@@ -67,7 +75,7 @@ export default function LoginPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="password"
-                className="text-sm font-medium text-slate-700"
+                className="text-sm font-medium text-slate-700 dark:text-slate-300"
               >
                 Password
               </label>
@@ -83,7 +91,7 @@ export default function LoginPage() {
               </div>
             </div>
           </CardContent>
-          <CardFooter className="flex flex-col gap-5 rounded-b-2xl border-t-0 bg-white px-6 pb-8 pt-4 sm:px-8">
+          <CardFooter className="flex flex-col gap-5 rounded-b-2xl border-t-0 bg-white px-6 pb-8 pt-4 sm:px-8 dark:bg-slate-900">
             <Button
               type="submit"
               className="h-12 w-full rounded-xl text-base font-semibold"
@@ -92,12 +100,12 @@ export default function LoginPage() {
               {isPending ? "Signing in..." : "Sign in"}
             </Button>
 
-            <div className="space-y-3 text-center text-sm text-slate-500">
+            <div className="space-y-3 text-center text-sm text-slate-500 dark:text-slate-400">
               <p>
                 Invited to a team?{" "}
                 <Link
                   href="/register"
-                  className="font-medium text-slate-800 underline-offset-4 hover:underline"
+                  className="font-medium text-slate-800 underline-offset-4 hover:underline dark:text-slate-200"
                 >
                   Join with Team Code or Link
                 </Link>
@@ -105,7 +113,7 @@ export default function LoginPage() {
               <p>
                 <Link
                   href="/register"
-                  className="font-medium text-slate-800 underline-offset-4 hover:underline"
+                  className="font-medium text-slate-800 underline-offset-4 hover:underline dark:text-slate-200"
                 >
                   New manager? Register for an account
                 </Link>
@@ -113,7 +121,7 @@ export default function LoginPage() {
               <p>
                 <Link
                   href="/"
-                  className="text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline"
+                  className="text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-400 dark:hover:text-slate-100"
                 >
                   Back to Home
                 </Link>

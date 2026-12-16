@@ -85,7 +85,9 @@ export default async function ApprovalsPage() {
 
       <Card className="border-slate-200/80 bg-white shadow-sm">
         <CardHeader className="px-6 pt-6 sm:px-8">
-          <CardTitle className="text-lg font-semibold text-slate-900">Pending entries</CardTitle>
+          <CardTitle className="text-lg font-semibold text-slate-900">
+            Pending entries
+          </CardTitle>
           <CardDescription className="text-slate-500">
             {pendingEntries?.length || 0} waiting for review
           </CardDescription>

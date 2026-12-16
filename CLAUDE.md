@@ -43,17 +43,17 @@ TrackMe is a multi-team work tracking platform. It has three roles:
 - `activity_events`: Idempotent activity telemetry.
 - `time_entries`: Aggregated time records and time-audit workflow data.
 
-| Capability | Super Admin | Approved Manager | Member |
-|---|---|---|---|
-| Organizations and teams | Manage | None | None |
-| Approve/reject self-registered managers | Manage | None | None |
-| Assign managers to teams | Assign approved managers; co-managers supported | None | None |
-| Employee accounts and team management | **Prohibited** | Manage employees in assigned teams | None |
-| Employee Team Codes | None | Create for assigned teams | Redeem to join a team |
-| Team telemetry, timelines, timesheets | None | Assigned teams only | Own data only |
-| Time-audit decisions | None | Assigned teams only | Own requests |
-| Daily team reports | Review | Upload for assigned teams | None |
-| Personal work and break sessions | None | Optional personal use | Own sessions |
+| Capability                              | Super Admin                                     | Approved Manager                   | Member                |
+| --------------------------------------- | ----------------------------------------------- | ---------------------------------- | --------------------- |
+| Organizations and teams                 | Manage                                          | None                               | None                  |
+| Approve/reject self-registered managers | Manage                                          | None                               | None                  |
+| Assign managers to teams                | Assign approved managers; co-managers supported | None                               | None                  |
+| Employee accounts and team management   | **Prohibited**                                  | Manage employees in assigned teams | None                  |
+| Employee Team Codes                     | None                                            | Create for assigned teams          | Redeem to join a team |
+| Team telemetry, timelines, timesheets   | None                                            | Assigned teams only                | Own data only         |
+| Time-audit decisions                    | None                                            | Assigned teams only                | Own requests          |
+| Daily team reports                      | Review                                          | Upload for assigned teams          | None                  |
+| Personal work and break sessions        | None                                            | Optional personal use              | Own sessions          |
 
 ## Non-Negotiable Guardrails
 
