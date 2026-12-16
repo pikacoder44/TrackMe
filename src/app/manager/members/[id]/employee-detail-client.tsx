@@ -15,7 +15,7 @@ import {
   SessionTimer,
   type ManagerActivityEvent,
   type EmployeeStatus,
-} from '@/app/dashboard/dashboard-client'
+} from '@/app/manager/dashboard-client'
 import {
   ArrowLeft,
   Clock,
@@ -108,7 +108,7 @@ export function EmployeeDetailClient({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b pb-4">
         <div className="flex items-center gap-3">
           <Link
-            href="/dashboard"
+            href="/manager/members"
             className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border bg-card hover:bg-muted text-foreground transition-colors shadow-2xs"
           >
             <ArrowLeft className="w-3.5 h-3.5" />

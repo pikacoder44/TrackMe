@@ -5,7 +5,7 @@ import {
   TeamDashboardClient,
   type EmployeeStatus,
   type ManagerActivityEvent,
-} from "../dashboard-client";
+} from "./dashboard-client";
 import {
   Card,
   CardHeader,
@@ -48,10 +48,10 @@ export default async function ManagerDashboardPage() {
   const roleData = await resolveUserSystemRole(supabase, user);
   if (roleData.role !== "manager") {
     redirect(
-      roleData.role === "super_admin" ? "/admin/dashboard" : "/dashboard",
+      roleData.role === "super_admin" ? "/admin" : "/member",
     );
   }
-  if (roleData.approvalStatus !== "approved") redirect("/dashboard");
+  if (roleData.approvalStatus !== "approved") redirect("/pending");
   if (!roleData.organizationId) {
     return (
       <Card>
@@ -99,8 +99,8 @@ export default async function ManagerDashboardPage() {
   const activeSessions = (sessionsResult.data || []) as WorkSession[];
   const activeSessionIds = activeSessions.map((session) => session.id);
 
-  // eslint-disable-next-line react-hooks/purity
   const twelveHoursAgo = new Date(
+    // eslint-disable-next-line react-hooks/purity
     Date.now() - 12 * 60 * 60 * 1000,
   ).toISOString();
 

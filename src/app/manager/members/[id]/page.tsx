@@ -14,7 +14,7 @@ import { ArrowLeft } from "lucide-react";
 import type {
   EmployeeStatus,
   ManagerActivityEvent,
-} from "@/app/dashboard/dashboard-client";
+} from "@/app/manager/dashboard-client";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
 
 interface MemberWithProfile {
@@ -47,7 +47,7 @@ export default async function EmployeeDetailPage({
   const roleData = await resolveUserSystemRole(supabase, user);
   if (roleData.role !== "manager" || roleData.approvalStatus !== "approved") {
     redirect(
-      roleData.role === "super_admin" ? "/admin/dashboard" : "/dashboard",
+      roleData.role === "super_admin" ? "/admin" : "/member",
     );
   }
 
@@ -65,7 +65,7 @@ export default async function EmployeeDetailPage({
     membership.approval_status !== "approved" ||
     !membership.organization_id
   ) {
-    redirect("/dashboard");
+    redirect("/pending");
   }
 
   const orgId = membership.organization_id;
@@ -93,7 +93,7 @@ export default async function EmployeeDetailPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Link href="/dashboard">
+            <Link href="/manager/members">
               <Button variant="outline" className="gap-2">
                 <ArrowLeft className="w-4 h-4" />
                 Back to Team Overview
@@ -105,8 +105,8 @@ export default async function EmployeeDetailPage({
     );
   }
 
-  // eslint-disable-next-line react-hooks/purity
   const twelveHoursAgo = new Date(
+    // eslint-disable-next-line react-hooks/purity
     Date.now() - 12 * 60 * 60 * 1000,
   ).toISOString();
 

@@ -39,7 +39,7 @@ export async function clockIn(formData: FormData) {
   });
 
   if (error) return { error: formatSupabaseError(error) };
-  revalidatePath("/dashboard", "page");
+  revalidatePath("/member", "page");
   return { success: true };
 }
 
@@ -53,7 +53,7 @@ export async function pauseSession(sessionId: string) {
     .eq("user_id", user.id);
 
   if (error) return { error: formatSupabaseError(error) };
-  revalidatePath("/dashboard", "page");
+  revalidatePath("/member", "page");
   return { success: true };
 }
 
@@ -67,7 +67,7 @@ export async function resumeSession(sessionId: string) {
     .eq("user_id", user.id);
 
   if (error) return { error: formatSupabaseError(error) };
-  revalidatePath("/dashboard", "page");
+  revalidatePath("/member", "page");
   return { success: true };
 }
 
@@ -149,8 +149,8 @@ export async function clockOut(sessionId: string) {
   if (timeEntryInsertResult.error)
     return { error: formatSupabaseError(timeEntryInsertResult.error) };
 
-  revalidatePath("/dashboard", "page");
-  revalidatePath("/dashboard/timesheets", "page");
+  revalidatePath("/member", "page");
+  revalidatePath("/member/history", "page");
   return { success: true };
 }
 
@@ -185,7 +185,7 @@ export async function logManualTimeEntry(formData: FormData) {
   });
 
   if (error) return { error: formatSupabaseError(error) };
-  revalidatePath("/dashboard/timesheets", "page");
+  revalidatePath("/member/history", "page");
   return { success: true };
 }
 
@@ -243,7 +243,7 @@ export async function approveEmployee(memberId: string) {
   if (updateProfileRes.error)
     return { error: formatSupabaseError(updateProfileRes.error) };
 
-  revalidatePath("/dashboard", "page");
+  revalidatePath("/manager/members", "page");
   return { success: true };
 }
 
@@ -301,7 +301,7 @@ export async function rejectEmployee(memberId: string) {
   if (updateProfileRes.error)
     return { error: formatSupabaseError(updateProfileRes.error) };
 
-  revalidatePath("/dashboard", "page");
+  revalidatePath("/manager/members", "page");
   return { success: true };
 }
 
@@ -375,8 +375,8 @@ export async function uploadDailyReportAction(formData: FormData) {
       return { error: formatSupabaseError(insertErr) };
     }
 
-    revalidatePath("/dashboard", "page");
-    revalidatePath("/admin/dashboard", "page");
+    revalidatePath("/manager", "page");
+    revalidatePath("/admin", "page");
     return { success: true, fileName: file.name };
   } catch (err: unknown) {
     return {

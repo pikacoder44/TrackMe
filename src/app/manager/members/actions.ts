@@ -46,8 +46,8 @@ export async function approveTimeEntry(
     .eq("organization_id", organizationId);
 
   if (error) return { error: formatSupabaseError(error) };
-  revalidatePath("/dashboard/approvals", "page");
-  revalidatePath("/dashboard/timesheets", "page");
+  revalidatePath("/manager/members", "page");
+  revalidatePath("/member/history", "page");
   return { success: true };
 }
 
@@ -64,7 +64,7 @@ export async function rejectTimeEntry(entryId: string, organizationId: string) {
     .eq("organization_id", organizationId);
 
   if (error) return { error: formatSupabaseError(error) };
-  revalidatePath("/dashboard/approvals", "page");
-  revalidatePath("/dashboard/timesheets", "page");
+  revalidatePath("/manager/members", "page");
+  revalidatePath("/member/history", "page");
   return { success: true };
 }

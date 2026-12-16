@@ -113,8 +113,8 @@ export async function createTeamAction(formData: FormData) {
       }
     }
 
-    revalidatePath('/admin/dashboard', 'page')
-    revalidatePath('/admin/dashboard', 'layout')
+    revalidatePath('/admin', 'page')
+    revalidatePath('/admin', 'layout')
     return { success: true, team: newOrg }
   } catch (err: unknown) {
     return {
@@ -164,8 +164,8 @@ export async function notifyManagerAction(managerId: string, organizationId: str
       return { error: insertError.message }
     }
 
-    revalidatePath('/admin/dashboard', 'page')
-    revalidatePath('/admin/dashboard', 'layout')
+    revalidatePath('/admin', 'page')
+    revalidatePath('/admin', 'layout')
     return { success: true, notifiedAt: new Date().toISOString() }
   } catch (err: unknown) {
     return {
@@ -221,8 +221,8 @@ export async function assignManagerToTeamAction(teamId: string, managerUsername:
       return { error: upsertError.message }
     }
 
-    revalidatePath('/admin/dashboard', 'page')
-    revalidatePath('/admin/dashboard', 'layout')
+    revalidatePath('/admin', 'page')
+    revalidatePath('/admin', 'layout')
     return { success: true, message: 'Manager assigned successfully.' }
   } catch (err: unknown) {
     return {
@@ -252,8 +252,8 @@ export async function unassignManagerFromTeamAction(organizationId: string, user
     if (error) return { error: error.message }
     if (!data) return { error: 'Manager assignment not found.' }
 
-    revalidatePath('/admin/dashboard', 'page')
-    revalidatePath('/admin/dashboard', 'layout')
+    revalidatePath('/admin', 'page')
+    revalidatePath('/admin', 'layout')
     return { success: true }
   } catch (err: unknown) {
     return {
@@ -279,8 +279,8 @@ export async function approveManagerAction(managerId: string) {
 
     if (error) return { error: error.message }
 
-    revalidatePath('/admin/dashboard', 'page')
-    revalidatePath('/admin/dashboard', 'layout')
+    revalidatePath('/admin', 'page')
+    revalidatePath('/admin', 'layout')
     return { success: true }
   } catch (err: unknown) {
     return { error: err instanceof Error ? err.message : 'Failed to approve manager.' }
@@ -304,8 +304,8 @@ export async function rejectManagerAction(managerId: string) {
 
     if (error) return { error: error.message }
 
-    revalidatePath('/admin/dashboard', 'page')
-    revalidatePath('/admin/dashboard', 'layout')
+    revalidatePath('/admin', 'page')
+    revalidatePath('/admin', 'layout')
     return { success: true }
   } catch (err: unknown) {
     return { error: err instanceof Error ? err.message : 'Failed to reject manager.' }

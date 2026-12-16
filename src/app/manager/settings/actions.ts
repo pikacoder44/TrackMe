@@ -64,7 +64,7 @@ export async function updateTeamCode(formData: FormData) {
       return { error: formatSupabaseError(error) };
     }
 
-    revalidatePath("/dashboard/settings", "page");
+    revalidatePath("/manager/settings", "page");
     return { success: true, teamCode: newCode };
   } catch (err: unknown) {
     return {
@@ -93,7 +93,7 @@ export async function regenerateTeamCode(organizationId: string) {
       return { error: formatSupabaseError(error) };
     }
 
-    revalidatePath("/dashboard/settings", "page");
+    revalidatePath("/manager/settings", "page");
     return { success: true, teamCode: newCode };
   } catch (err: unknown) {
     return {
@@ -123,7 +123,7 @@ export async function toggleManagerApprovalAction(
       return { error: formatSupabaseError(error) };
     }
 
-    revalidatePath("/dashboard/settings", "page");
+    revalidatePath("/manager/settings", "page");
     return { success: true, requireApproval };
   } catch (err: unknown) {
     return {
@@ -170,7 +170,7 @@ export async function sendEmployeeInviteAction(
       );
     }
 
-    revalidatePath("/dashboard/settings", "page");
+    revalidatePath("/manager/settings", "page");
     return {
       success: true,
       message: `Invitation registered for ${cleanEmail}. Direct Join Link: /join/${org.team_code}`,

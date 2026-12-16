@@ -303,7 +303,7 @@ export function TeamDashboardClient({
               <div
                 key={emp.userId}
                 id={`employee-card-${emp.userId}`}
-                onClick={() => router.push(`/dashboard/employees/${emp.userId}`)}
+                onClick={() => router.push(`/manager/members/${emp.userId}`)}
                 className="group bg-card border rounded-xl p-4.5 space-y-3.5 transition-all duration-150 cursor-pointer shadow-sm relative overflow-hidden hover:border-primary/60 hover:shadow-md"
               >
                 <div className="flex items-start justify-between gap-2">

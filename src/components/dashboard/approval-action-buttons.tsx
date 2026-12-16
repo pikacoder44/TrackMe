@@ -2,7 +2,7 @@
 
 import { useTransition } from 'react'
 import { Button } from '@/components/ui/button'
-import { approveTimeEntry, rejectTimeEntry } from '@/app/dashboard/approvals/actions'
+import { approveTimeEntry, rejectTimeEntry } from '@/app/manager/members/actions'
 
 interface ApprovalActionButtonsProps {
   entryId: string

@@ -10,11 +10,11 @@ export function getRoleHome(
   if (!role) return "/login";
 
   const normalized = role.toLowerCase().trim();
-  if (normalized === "super_admin") return "/admin/dashboard";
+  if (normalized === "super_admin") return "/admin";
   if (normalized === "manager") {
-    return approvalStatus === "approved" ? "/dashboard/manager" : "/dashboard";
+    return approvalStatus === "approved" ? "/manager" : "/pending";
   }
-  if (normalized === "member" || normalized === "employee") return "/dashboard";
+  if (normalized === "member" || normalized === "employee") return "/member";
   return "/login";
 }
 

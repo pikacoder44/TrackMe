@@ -80,10 +80,10 @@ export async function login(formData: FormData) {
     );
     redirect(
       role === "super_admin"
-        ? "/admin/dashboard"
-        : role === "manager" && approvalStatus === "approved"
-          ? "/dashboard/manager"
-          : "/dashboard",
+        ? "/admin"
+        : role === "manager"
+          ? approvalStatus === "approved" ? "/manager" : "/pending"
+          : "/member",
     );
   } catch (err: unknown) {
     if (
@@ -216,7 +216,7 @@ export async function register(formData: FormData) {
         logSupabaseError("SUPABASE MANAGER SIGN-IN ERROR:", signInError);
         return { error: formatSupabaseError(signInError) };
       }
-      redirect("/dashboard");
+      redirect("/pending");
     }
 
     // Team code provided → register as an employee

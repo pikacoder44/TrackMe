@@ -33,7 +33,7 @@ export default async function AnalyticsPage() {
   const roleData = await resolveUserSystemRole(supabase, user);
   if (roleData.role !== "manager" || roleData.approvalStatus !== "approved") {
     redirect(
-      roleData.role === "super_admin" ? "/admin/dashboard" : "/dashboard",
+      roleData.role === "super_admin" ? "/admin" : "/member",
     );
   }
 

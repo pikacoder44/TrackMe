@@ -60,27 +60,27 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
   });
 
   describe("Multi-Role RBAC Redirection & Permissions", () => {
-    it("routes super_admin to /admin/dashboard", () => {
-      expect(getRoleHome("super_admin")).toBe("/admin/dashboard");
+    it("routes super_admin to /admin", () => {
+      expect(getRoleHome("super_admin")).toBe("/admin");
       expect(isSuperAdmin("super_admin")).toBe(true);
       expect(isManager("super_admin")).toBe(false);
     });
 
-    it("routes approved managers to /dashboard/manager", () => {
-      expect(getRoleHome("manager", "approved")).toBe("/dashboard/manager");
+    it("routes approved managers to /manager", () => {
+      expect(getRoleHome("manager", "approved")).toBe("/manager");
       expect(isManager("manager")).toBe(true);
       expect(isManager("owner")).toBe(false);
       expect(isManager("admin")).toBe(false);
     });
 
-    it("keeps pending and rejected managers at the dashboard approval gate", () => {
-      expect(getRoleHome("manager", "pending")).toBe("/dashboard");
-      expect(getRoleHome("manager", "rejected")).toBe("/dashboard");
+    it("keeps pending and rejected managers at /pending", () => {
+      expect(getRoleHome("manager", "pending")).toBe("/pending");
+      expect(getRoleHome("manager", "rejected")).toBe("/pending");
     });
 
-    it("routes members to /dashboard", () => {
-      expect(getRoleHome("member")).toBe("/dashboard");
-      expect(getRoleHome("employee")).toBe("/dashboard");
+    it("routes members to /member", () => {
+      expect(getRoleHome("member")).toBe("/member");
+      expect(getRoleHome("employee")).toBe("/member");
       expect(isEmployee("member")).toBe(true);
       expect(isEmployee("employee")).toBe(true);
       expect(isManager("member")).toBe(false);

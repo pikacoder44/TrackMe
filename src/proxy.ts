@@ -76,43 +76,41 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  if (pathname.startsWith("/dashboard")) {
-    if (!user) {
-      return NextResponse.redirect(new URL("/login", request.url));
-    }
+  if (pathname === "/dashboard") {
+    if (!user) return NextResponse.redirect(new URL("/login", request.url));
+    const { role, approvalStatus } = await resolveUserSystemRole(supabase, user);
+    if (role === "super_admin") return NextResponse.redirect(new URL("/admin", request.url));
+    if (role === "manager") return NextResponse.redirect(new URL(approvalStatus === "approved" ? "/manager" : "/pending", request.url));
+    return NextResponse.redirect(new URL("/member", request.url));
+  }
 
-    const { role, approvalStatus } = await resolveUserSystemRole(
-      supabase,
-      user,
-    );
+  if (pathname.startsWith("/manager")) {
+    if (!user) return NextResponse.redirect(new URL("/login", request.url));
+    const { role, approvalStatus } = await resolveUserSystemRole(supabase, user);
+    if (role !== "manager") return NextResponse.redirect(new URL(role === "super_admin" ? "/admin" : "/member", request.url));
+    if (approvalStatus !== "approved") return NextResponse.redirect(new URL("/pending", request.url));
+  }
 
-    if (role === "super_admin") {
-      return NextResponse.redirect(new URL("/admin/dashboard", request.url));
+  if (pathname.startsWith("/member")) {
+    if (!user) return NextResponse.redirect(new URL("/login", request.url));
+    const { role, approvalStatus } = await resolveUserSystemRole(supabase, user);
+    if (role !== "member") {
+      const destination = role === "super_admin" ? "/admin" : approvalStatus === "approved" ? "/manager" : "/pending";
+      return NextResponse.redirect(new URL(destination, request.url));
     }
+  }
 
-    if (role === "manager") {
-      if (approvalStatus !== "approved") {
-        if (pathname.startsWith("/dashboard/manager")) {
-          return NextResponse.redirect(new URL("/dashboard", request.url));
-        }
-      } else if (pathname === "/dashboard") {
-        return NextResponse.redirect(
-          new URL("/dashboard/manager", request.url),
-        );
-      }
+  if (pathname.startsWith("/pending")) {
+    if (!user) return NextResponse.redirect(new URL("/login", request.url));
+    const { role, approvalStatus } = await resolveUserSystemRole(supabase, user);
+    if (role !== "manager" || approvalStatus === "approved") {
+      const destination = role === "super_admin" ? "/admin" : role === "manager" ? "/manager" : "/member";
+      return NextResponse.redirect(new URL(destination, request.url));
     }
+  }
 
-    if (role === "member") {
-      const managerOnly =
-        pathname.startsWith("/dashboard/manager") ||
-        pathname.startsWith("/dashboard/approvals") ||
-        pathname.startsWith("/dashboard/settings") ||
-        pathname.startsWith("/dashboard/analytics") ||
-        pathname.startsWith("/dashboard/employees");
-      if (managerOnly) {
-        return NextResponse.redirect(new URL("/dashboard", request.url));
-      }
-    }
+  if (pathname.startsWith("/dashboard/")) {
+    return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
   return supabaseResponse;

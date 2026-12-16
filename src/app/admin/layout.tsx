@@ -22,7 +22,7 @@ export default async function AdminLayout({
 
   const { role } = await resolveUserSystemRole(supabase, user)
   if (role !== 'super_admin') {
-    redirect(role === 'manager' ? '/dashboard' : '/install')
+    redirect('/dashboard')
   }
 
   const { data: profile } = await supabase
@@ -36,7 +36,7 @@ export default async function AdminLayout({
       <header className="border-b bg-background/95 backdrop-blur sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Link href="/admin/dashboard" className="flex items-center gap-2.5 group">
+            <Link href="/admin" className="flex items-center gap-2.5 group">
               <div className="h-8 w-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center font-bold text-sm shadow group-hover:scale-105 transition-transform">
                 T
               </div>
@@ -54,12 +54,6 @@ export default async function AdminLayout({
               </span>
               <span className="text-muted-foreground">{user.email}</span>
             </div>
-
-            <Link href="/dashboard">
-              <Button variant="ghost" size="sm" className="text-xs">
-                Manager Hub
-              </Button>
-            </Link>
 
             <form action={logout}>
               <Button variant="outline" size="sm" type="submit" className="text-xs flex items-center gap-1.5">

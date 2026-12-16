@@ -19,7 +19,7 @@ export default async function AdminDashboardPage() {
 
   const { role } = await resolveUserSystemRole(supabase, user)
   if (role !== 'super_admin') {
-    redirect(role === 'manager' ? '/dashboard' : '/install')
+    redirect('/dashboard')
   }
 
   const adminClient = createAdminClient()
