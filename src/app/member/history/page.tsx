@@ -11,6 +11,11 @@ function formatSeconds(seconds: number | null) {
   return `${minutes}m`
 }
 
+function formatClockTime(value: string | null) {
+  if (!value) return 'In progress'
+  return new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
 export default async function TimesheetsPage() {
   const supabase = await createClient()
 
@@ -59,12 +64,10 @@ export default async function TimesheetsPage() {
   })
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Work history</h2>
-        </div>
-        <div className="flex items-center gap-2">
+    <div className="mx-auto max-w-5xl space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Work history</h1>
+        <div className="flex flex-wrap items-center gap-2">
           <ExportCsvButton entries={csvExportEntries} filename="my-timesheets.csv" />
           {currentOrg && (
             <ManualTimeDialog organizationId={currentOrg} projects={projects || []} />
@@ -72,53 +75,64 @@ export default async function TimesheetsPage() {
         </div>
       </div>
 
-      <Card>
-        <CardContent>
+      <Card className="rounded-2xl border-slate-200/80 bg-white shadow-sm">
+        <CardContent className="p-0">
           {!timeEntries || timeEntries.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-4 text-center">
+            <p className="px-6 py-10 text-center text-sm text-slate-500">
               No work history yet.
             </p>
           ) : (
-            <div className="divide-y">
-              {timeEntries.map((entry) => {
-                const project = Array.isArray(entry.project) ? entry.project[0] : entry.project
-                return (
-                  <div
-                    key={entry.id}
-                    className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
-                  >
-                    <div className="space-y-0.5">
-                      <p className="font-medium text-foreground">
-                        {entry.description || 'No description'}
-                      </p>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <span className="font-semibold text-foreground">
-                          {project?.name || 'General Project'}
-                        </span>
-                        <span>•</span>
-                        <span>{new Date(entry.started_at).toLocaleDateString()}</span>
-                      </div>
-                    </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-160 text-left text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                  <tr>
+                    <th className="px-6 py-4" scope="col">Date</th>
+                    <th className="px-6 py-4" scope="col">Start–End</th>
+                    <th className="px-6 py-4 text-right" scope="col">Total hours</th>
+                    <th className="px-6 py-4" scope="col">Work</th>
+                    <th className="px-6 py-4" scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {timeEntries.map((entry) => {
+                    const project = Array.isArray(entry.project) ? entry.project[0] : entry.project
+                    const statusLabel = entry.approval_status === 'approved'
+                      ? 'Approved'
+                      : entry.approval_status === 'rejected'
+                        ? 'Not approved'
+                        : 'Needs review'
 
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono font-medium text-sm">
-                        {formatSeconds(entry.duration_seconds)}
-                      </span>
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded-full capitalize font-medium ${
-                          entry.approval_status === 'approved'
-                            ? 'bg-emerald-500/10 text-emerald-600'
-                            : entry.approval_status === 'rejected'
-                            ? 'bg-destructive/10 text-destructive'
-                            : 'bg-amber-500/10 text-amber-600'
-                        }`}
-                      >
-                        {entry.approval_status === 'approved' ? 'Approved' : entry.approval_status === 'rejected' ? 'Not approved' : 'Needs review'}
-                      </span>
-                    </div>
-                  </div>
-                )
-              })}
+                    return (
+                      <tr key={entry.id} className="hover:bg-slate-50/70">
+                        <td className="whitespace-nowrap px-6 py-4 text-slate-600">
+                          {new Date(entry.started_at).toLocaleDateString()}
+                        </td>
+                        <td className="whitespace-nowrap px-6 py-4 tabular-nums text-slate-700">
+                          {formatClockTime(entry.started_at)}
+                          <span className="px-2 text-slate-400">–</span>
+                          {formatClockTime(entry.ended_at)}
+                        </td>
+                        <td className="whitespace-nowrap px-6 py-4 text-right font-medium tabular-nums text-slate-900">
+                          {formatSeconds(entry.duration_seconds)}
+                        </td>
+                        <td className="max-w-xs px-6 py-4">
+                          <p className="truncate font-medium text-slate-800">
+                            {entry.description || project?.name || 'Work shift'}
+                          </p>
+                          {entry.description && project?.name && (
+                            <p className="mt-0.5 truncate text-xs text-slate-500">{project.name}</p>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-6 py-4">
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                            {statusLabel}
+                          </span>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </CardContent>

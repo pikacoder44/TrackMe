@@ -24,6 +24,12 @@ TrackMe is a multi-team work tracking platform. It has three roles:
 - Never show raw server/database errors, UUIDs, internal status values, or unnecessary timestamps in normal views. Show a short next step when an action fails.
 - Keep member pages centered on clocking in/out, the live timer, and work history; manager pages on current team activity and quick member invites; admin pages on pending manager decisions.
 
+## UI Presentation
+
+- Use a light slate page background, white surfaces, subtle slate borders, rounded corners, and generous spacing across role dashboards.
+- Use a compact top navigation with no more than three route links, the user name, and sign out; avoid permanent sidebars.
+- Keep the primary task prominent and secondary tools available without competing for attention.
+
 ## Core Tables and RBAC
 
 - `profiles`: Auth-linked user profile, role (`super_admin`, `manager`, `member`), and manager approval status.

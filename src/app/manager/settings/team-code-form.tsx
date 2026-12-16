@@ -5,15 +5,11 @@ import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/componen
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import {
-  KeyRound,
   RefreshCw,
   Copy,
   Check,
   ShieldCheck,
   AlertCircle,
-  Link as LinkIcon,
-  Mail,
-  UserCheck,
 } from 'lucide-react'
 import {
   updateTeamCode,
@@ -135,10 +131,10 @@ export function TeamCodeForm({
     <div className="space-y-6">
       {message && (
         <div
-          className={`p-3.5 rounded-xl text-xs font-medium flex items-center justify-between border shadow-sm ${
+          className={`flex items-center justify-between gap-4 rounded-xl px-4 py-3 text-sm font-medium ${
             message.type === 'success'
-              ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border-emerald-500/30'
-              : 'bg-destructive/10 text-destructive border-destructive/20'
+              ? 'bg-emerald-50 text-emerald-800'
+              : 'bg-rose-50 text-rose-800'
           }`}
         >
           <div className="flex items-center gap-2">
@@ -158,19 +154,12 @@ export function TeamCodeForm({
         </div>
       )}
 
-      <Card id="invites" className="border-border/60 shadow-sm">
-        <CardHeader className="space-y-1">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold">
-              <LinkIcon className="h-4 w-4" />
-            </div>
-            <div>
-              <CardTitle className="text-lg">Invite a Member</CardTitle>
-            </div>
-          </div>
+      <Card id="invites" className="border-slate-200/80 bg-white shadow-sm">
+        <CardHeader className="px-6 pt-6 sm:px-8">
+          <CardTitle className="text-lg font-semibold text-slate-900">Invite a member</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-5">
-          <div className="p-4 rounded-xl border bg-muted/40 space-y-2">
+        <CardContent className="space-y-5 px-6 pb-6 sm:px-8">
+          <div className="space-y-2 rounded-xl bg-slate-50 p-4">
             <span className="text-xs uppercase font-semibold text-muted-foreground tracking-wider">
               Join link
             </span>
@@ -181,7 +170,7 @@ export function TeamCodeForm({
               <Button
                 variant="default"
                 size="sm"
-                className="gap-1.5 text-xs h-9 shrink-0"
+                className="h-10 shrink-0 rounded-xl px-4 text-sm"
                 onClick={handleCopyJoinLink}
                 disabled={currentCode === 'NOT-SET'}
               >
@@ -192,7 +181,7 @@ export function TeamCodeForm({
           </div>
 
           <form onSubmit={handleSendInvite} className="space-y-2">
-            <label htmlFor="inviteEmail" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <label htmlFor="inviteEmail" className="text-sm font-medium text-slate-700">
               Email address
             </label>
             <div className="flex gap-2 max-w-lg">
@@ -203,12 +192,11 @@ export function TeamCodeForm({
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
                   placeholder="name@company.com"
-                  className="pl-9 h-10 text-xs"
+                  className="h-11 rounded-xl border-slate-200 pl-3 text-sm"
                   required
                 />
-                <Mail className="w-4 h-4 text-muted-foreground absolute left-3 top-3 pointer-events-none" />
               </div>
-              <Button type="submit" size="sm" className="h-10 text-xs px-4" disabled={isPending}>
+              <Button type="submit" size="sm" className="h-11 rounded-xl px-4 text-sm" disabled={isPending}>
                 {isPending ? 'Sending...' : 'Send invite'}
               </Button>
             </div>
@@ -216,19 +204,12 @@ export function TeamCodeForm({
         </CardContent>
       </Card>
 
-      <Card className="border-border/60 shadow-sm">
-        <CardHeader className="space-y-1">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
-              <UserCheck className="h-4 w-4" />
-            </div>
-            <div>
-              <CardTitle className="text-lg">Member approvals</CardTitle>
-            </div>
-          </div>
+      <Card className="border-slate-200/80 bg-white shadow-sm">
+        <CardHeader className="px-6 pt-6 sm:px-8">
+          <CardTitle className="text-lg font-semibold text-slate-900">Member approvals</CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="flex items-start justify-between gap-4 p-4 rounded-xl border bg-muted/40">
+        <CardContent className="px-6 pb-6 sm:px-8">
+          <div className="flex items-start justify-between gap-4 rounded-xl bg-slate-50 p-4">
             <div className="space-y-1">
               <div className="font-semibold text-sm text-foreground flex items-center gap-2">
                 <span>Require approval to join</span>
@@ -255,25 +236,18 @@ export function TeamCodeForm({
                 disabled={isPending}
                 className="sr-only peer"
               />
-              <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary border border-border"></div>
+              <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary border border-border"></div>
             </label>
           </div>
         </CardContent>
       </Card>
 
-      <Card className="border-border/60 shadow-sm">
-        <CardHeader className="space-y-1">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold">
-              <KeyRound className="h-4 w-4" />
-            </div>
-            <div>
-              <CardTitle className="text-lg">Team code</CardTitle>
-            </div>
-          </div>
+      <Card className="border-slate-200/80 bg-white shadow-sm">
+        <CardHeader className="px-6 pt-6 sm:px-8">
+          <CardTitle className="text-lg font-semibold text-slate-900">Team code</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-5">
-          <div className="p-4 rounded-xl border bg-muted/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <CardContent className="space-y-5 px-6 pb-6 sm:px-8">
+          <div className="flex flex-col justify-between gap-4 rounded-xl bg-slate-50 p-4 sm:flex-row sm:items-center">
             <div className="space-y-1">
               <span className="text-xs uppercase font-medium text-muted-foreground tracking-wider">
                 Team code
@@ -331,7 +305,7 @@ export function TeamCodeForm({
             </div>
           </form>
         </CardContent>
-        <CardFooter className="border-t bg-muted/20 text-xs text-muted-foreground py-3">
+        <CardFooter className="border-t-0 bg-white px-6 pb-6 pt-0 text-sm text-slate-500 sm:px-8">
           Updating this code also updates the join link.
         </CardFooter>
       </Card>

@@ -5,6 +5,7 @@ import {
   EmployeeDashboardClient,
   type ActivityEventItem,
 } from "@/components/dashboard/employee-dashboard-client";
+import { TodayShiftsList } from "@/components/dashboard/today-shifts-list";
 import {
   Card,
   CardHeader,
@@ -54,7 +55,9 @@ export default async function MemberDashboardPage() {
     }
 
     const organizationId = membership.organization_id;
-    const [sessionResult, projectsResult] = await Promise.all([
+    const now = new Date();
+    const recentShiftsFrom = new Date(now.getTime() - 48 * 60 * 60 * 1000).toISOString();
+    const [sessionResult, projectsResult, todayShiftsResult] = await Promise.all([
       supabase
         .from("work_sessions")
         .select("id, status, started_at, project_id, notes, organization_id")
@@ -69,6 +72,14 @@ export default async function MemberDashboardPage() {
         .eq("organization_id", organizationId)
         .eq("is_active", true)
         .order("name"),
+      supabase
+        .from("work_sessions")
+        .select("id, status, started_at, ended_at")
+        .eq("organization_id", organizationId)
+        .eq("user_id", user.id)
+        .gte("started_at", recentShiftsFrom)
+        .order("started_at", { ascending: false })
+        .limit(20),
     ]);
 
     const activeSession = sessionResult.data as {
@@ -79,6 +90,13 @@ export default async function MemberDashboardPage() {
       notes: string | null;
       organization_id: string;
     } | null;
+
+    const todayShifts = (todayShiftsResult.data || []).filter(
+      (shift) => new Date(shift.started_at).toDateString() === now.toDateString(),
+    );
+    if (activeSession && !todayShifts.some((shift) => shift.id === activeSession.id)) {
+      todayShifts.unshift({ ...activeSession, ended_at: null });
+    }
 
     const eventsResult = activeSession
       ? await supabase
@@ -99,7 +117,9 @@ export default async function MemberDashboardPage() {
         activeSession={activeSession}
         projects={projectsResult.data || []}
         initialEvents={(eventsResult.data || []) as ActivityEventItem[]}
-      />
+      >
+        <TodayShiftsList shifts={todayShifts} />
+      </EmployeeDashboardClient>
     );
   }
 

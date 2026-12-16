@@ -41,7 +41,7 @@ export function TimeTracker({
 
   const [currentSession, setOptimisticSession] = useOptimistic(
     activeSession,
-    (_current, update: ActiveSession | null) => update
+    (_current, update: ActiveSession | null) => update,
   )
 
   useEffect(() => {
@@ -56,7 +56,7 @@ export function TimeTracker({
           table: 'work_sessions',
           filter: `organization_id=eq.${organizationId}`,
         },
-        () => router.refresh()
+        () => router.refresh(),
       )
       .subscribe()
 
@@ -70,10 +70,12 @@ export function TimeTracker({
       setTimeout(() => setElapsedSeconds(0), 0)
       return
     }
+
     const startTime = new Date(currentSession.started_at).getTime()
     const update = () =>
       setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startTime) / 1000)))
     const timer = setTimeout(update, 0)
+
     if (currentSession.status === 'active') {
       const interval = setInterval(update, 1000)
       return () => {
@@ -81,24 +83,27 @@ export function TimeTracker({
         clearInterval(interval)
       }
     }
+
     return () => clearTimeout(timer)
   }, [currentSession])
 
-  function formatTime(s: number) {
-    const h = Math.floor(s / 3600)
-    const m = Math.floor((s % 3600) / 60)
-    const sec = s % 60
-    return [h, m, sec].map((v) => String(v).padStart(2, '0')).join(':')
+  function formatTime(seconds: number) {
+    const hours = Math.floor(seconds / 3600)
+    const minutes = Math.floor((seconds % 3600) / 60)
+    const remainder = seconds % 60
+    return [hours, minutes, remainder]
+      .map((value) => String(value).padStart(2, '0'))
+      .join(':')
   }
 
   function handleClockIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
-    const fd = new FormData(event.currentTarget)
-    fd.append('organizationId', organizationId)
-    const projectId = (fd.get('projectId') as string) || null
-    const notes = (fd.get('notes') as string) || null
-    const tempSession: ActiveSession = {
+    const formData = new FormData(event.currentTarget)
+    formData.append('organizationId', organizationId)
+    const projectId = (formData.get('projectId') as string) || null
+    const notes = (formData.get('notes') as string) || null
+    const temporarySession: ActiveSession = {
       id: 'temp-session',
       status: 'active',
       started_at: new Date().toISOString(),
@@ -106,33 +111,34 @@ export function TimeTracker({
       notes,
       organization_id: organizationId,
     }
+
     setElapsedSeconds(0)
     startTransition(async () => {
-      setOptimisticSession(tempSession)
-      const res = await clockIn(fd)
-      if (res?.error) setError('Could not clock in. Please try again.')
+      setOptimisticSession(temporarySession)
+      const result = await clockIn(formData)
+      if (result?.error) setError('Could not clock in. Please try again.')
     })
   }
 
   function handlePause() {
     if (!currentSession) return
     setError(null)
-    const prev = currentSession
+    const previousSession = currentSession
     startTransition(async () => {
-      setOptimisticSession({ ...prev, status: 'paused' })
-      const res = await pauseSession(prev.id)
-      if (res?.error) setError('Could not update your shift. Please try again.')
+      setOptimisticSession({ ...previousSession, status: 'paused' })
+      const result = await pauseSession(previousSession.id)
+      if (result?.error) setError('Could not update your shift. Please try again.')
     })
   }
 
   function handleResume() {
     if (!currentSession) return
     setError(null)
-    const prev = currentSession
+    const previousSession = currentSession
     startTransition(async () => {
-      setOptimisticSession({ ...prev, status: 'active' })
-      const res = await resumeSession(prev.id)
-      if (res?.error) setError('Could not update your shift. Please try again.')
+      setOptimisticSession({ ...previousSession, status: 'active' })
+      const result = await resumeSession(previousSession.id)
+      if (result?.error) setError('Could not update your shift. Please try again.')
     })
   }
 
@@ -140,97 +146,117 @@ export function TimeTracker({
     if (!currentSession) return
     setError(null)
     setElapsedSeconds(0)
-    const prev = currentSession
+    const previousSession = currentSession
     startTransition(async () => {
       setOptimisticSession(null)
-      const res = await clockOut(prev.id)
-      if (res?.error) setError('Could not clock out. Please try again.')
+      const result = await clockOut(previousSession.id)
+      if (result?.error) setError('Could not clock out. Please try again.')
     })
   }
 
   return (
-    <Card className="w-full">
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <div>
-            <CardTitle className="text-lg">Your Shift</CardTitle>
-          </div>
-          <Link href="/member/history" className="text-xs font-medium text-primary hover:underline">
+    <Card className="mx-auto w-full max-w-xl rounded-2xl border-slate-200/80 bg-white shadow-sm">
+      <CardHeader className="px-6 pt-6 sm:px-8 sm:pt-8">
+        <div className="flex items-center justify-between gap-4">
+          <CardTitle className="text-xl font-semibold text-slate-900">
+            Your shift
+          </CardTitle>
+          <Link
+            href="/member/history"
+            className="shrink-0 text-sm font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline"
+          >
             Work history
           </Link>
-          {currentSession && (
-            <span
-              className={`text-xs uppercase font-semibold px-2.5 py-1 rounded-full ${
-                currentSession.status === 'active'
-                  ? 'bg-emerald-500/10 text-emerald-600'
-                  : 'bg-amber-500/10 text-amber-600'
-              }`}
-            >
-              {currentSession.status === 'active' ? 'Working' : 'On break'}
-            </span>
-          )}
         </div>
       </CardHeader>
-      <CardContent className="space-y-6">
+      <CardContent className="space-y-6 px-6 pb-6 sm:px-8 sm:pb-8">
         {error && (
-          <div className="text-sm font-medium text-destructive bg-destructive/10 p-2.5 rounded-md">
+          <div className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
             {error}
           </div>
         )}
 
-        <div className="flex flex-col items-center justify-center p-6 bg-muted/40 rounded-xl border border-dashed">
-          <span className="text-xs uppercase tracking-widest text-muted-foreground font-semibold mb-1">
+        <div className="flex min-h-44 flex-col items-center justify-center rounded-xl bg-slate-50 px-6 py-8">
+          <span className="mb-2 text-sm font-medium text-slate-500">
             Time on shift
           </span>
-          <span className="font-mono text-4xl sm:text-5xl font-bold tracking-tight">
+          <span className="font-mono text-5xl font-semibold tabular-nums tracking-tight text-slate-950 sm:text-6xl">
             {formatTime(elapsedSeconds)}
           </span>
         </div>
 
         {currentSession ? (
-          <div className="flex items-center gap-3">
+          <div className="space-y-3">
+            <Button
+              className="h-12 w-full rounded-xl text-base font-semibold"
+              onClick={handleClockOut}
+              disabled={isPending}
+            >
+              {isPending ? 'Clocking out...' : 'Clock Out'}
+            </Button>
             {currentSession.status === 'active' ? (
-              <Button variant="outline" className="flex-1" onClick={handlePause} disabled={isPending}>
+              <Button
+                variant="outline"
+                className="h-11 w-full rounded-xl border-slate-200"
+                onClick={handlePause}
+                disabled={isPending}
+              >
                 Take a Break
               </Button>
             ) : (
-              <Button variant="outline" className="flex-1" onClick={handleResume} disabled={isPending}>
+              <Button
+                variant="outline"
+                className="h-11 w-full rounded-xl border-slate-200"
+                onClick={handleResume}
+                disabled={isPending}
+              >
                 Resume Work
               </Button>
             )}
-            <Button variant="destructive" className="flex-1" onClick={handleClockOut} disabled={isPending}>
-              Clock Out
-            </Button>
           </div>
         ) : (
           <form onSubmit={handleClockIn} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label htmlFor="projectId" className="text-sm font-medium">
-                  Project
-                </label>
-                <select
-                  id="projectId"
-                  name="projectId"
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                  <option value="">No Project (General)</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+            <details>
+              <summary className="cursor-pointer rounded-lg py-2 text-sm font-medium text-slate-500 marker:text-slate-400 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
+                Add project or note
+              </summary>
+              <div className="grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label htmlFor="projectId" className="text-sm font-medium text-slate-700">
+                    Project
+                  </label>
+                  <select
+                    id="projectId"
+                    name="projectId"
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                  >
+                    <option value="">No project</option>
+                    {projects.map((project) => (
+                      <option key={project.id} value={project.id}>
+                        {project.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="notes" className="text-sm font-medium text-slate-700">
+                    Note
+                  </label>
+                  <Input
+                    id="notes"
+                    name="notes"
+                    placeholder="What are you working on?"
+                    className="h-11 rounded-xl border-slate-200"
+                  />
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <label htmlFor="notes" className="text-sm font-medium">
-                  Notes
-                </label>
-                <Input id="notes" name="notes" placeholder="What are you working on?" />
-              </div>
-            </div>
-            <Button type="submit" className="w-full" disabled={isPending}>
-              {isPending ? 'Starting...' : 'Clock In'}
+            </details>
+            <Button
+              type="submit"
+              className="h-12 w-full rounded-xl text-base font-semibold"
+              disabled={isPending}
+            >
+              {isPending ? 'Clocking in...' : 'Clock In'}
             </Button>
           </form>
         )}

@@ -44,9 +44,9 @@ export function SupabaseHealthBanner() {
   return (
     <div
       role="alert"
-      className="w-full border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-center text-sm text-destructive"
+      className="w-full border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900"
     >
-      <span className="font-semibold">Database unavailable:</span> {reason}
+      TrackMe may be temporarily unavailable. Please try again shortly.
     </div>
   );
 }

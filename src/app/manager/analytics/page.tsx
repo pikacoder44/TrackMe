@@ -45,7 +45,7 @@ export default async function AnalyticsPage() {
   const orgId = memberships?.[0]?.organization_id;
   if (!orgId) {
     return (
-      <div className="max-w-5xl mx-auto space-y-6">
+      <div className="mx-auto max-w-5xl space-y-8">
         <h2 className="text-2xl font-bold tracking-tight">Analytics</h2>
         <Card>
           <CardHeader>
@@ -149,12 +149,12 @@ export default async function AnalyticsPage() {
   });
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
+    <div className="mx-auto max-w-5xl space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
             Team Activity
-          </h2>
+          </h1>
         </div>
         <ExportCsvButton
           entries={csvExportEntries}
@@ -163,7 +163,7 @@ export default async function AnalyticsPage() {
         />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="text-xs font-semibold uppercase tracking-wider">
@@ -187,8 +187,6 @@ export default async function AnalyticsPage() {
               {memberCount || 0}
             </CardTitle>
           </CardHeader>
-          <CardContent>
-          </CardContent>
         </Card>
 
         <Card>
@@ -207,22 +205,9 @@ export default async function AnalyticsPage() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="text-xs font-semibold uppercase tracking-wider">
-              Idle Ratio
-            </CardDescription>
-            <CardTitle className="text-2xl font-bold">2.4%</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">
-              Estimated break time
-            </p>
-          </CardContent>
-        </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Hours per Project</CardTitle>

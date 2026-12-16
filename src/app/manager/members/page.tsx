@@ -37,13 +37,11 @@ export default async function ApprovalsPage() {
 
   if (!isManager) {
     return (
-      <div className="max-w-4xl mx-auto space-y-6">
+      <div className="mx-auto max-w-4xl space-y-6">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
             Work approvals
-          </h2>
-          <p className="text-sm text-muted-foreground">
-          </p>
+          </h1>
         </div>
         <Card className="border-destructive/20 bg-destructive/5">
           <CardHeader>
@@ -78,23 +76,21 @@ export default async function ApprovalsPage() {
     .order("started_at", { ascending: false });
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
+    <div className="mx-auto max-w-5xl space-y-6">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
           Work approvals
-        </h2>
-        <p className="text-sm text-muted-foreground">
-        </p>
+        </h1>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Pending Submissions</CardTitle>
-          <CardDescription>
+      <Card className="border-slate-200/80 bg-white shadow-sm">
+        <CardHeader className="px-6 pt-6 sm:px-8">
+          <CardTitle className="text-lg font-semibold text-slate-900">Pending entries</CardTitle>
+          <CardDescription className="text-slate-500">
             {pendingEntries?.length || 0} waiting for review
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-6 pb-6 sm:px-8">
           {!pendingEntries || pendingEntries.length === 0 ? (
             <p className="text-sm text-muted-foreground py-6 text-center">
               Nothing to review.
@@ -111,21 +107,21 @@ export default async function ApprovalsPage() {
                 return (
                   <div
                     key={entry.id}
-                    className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm"
+                    className="flex flex-col justify-between gap-4 py-5 text-sm sm:flex-row sm:items-center"
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-foreground">
+                        <span className="font-medium text-slate-900">
                           {member?.full_name || member?.email || "Team member"}
                         </span>
-                        <span className="text-xs px-2 py-0.5 rounded bg-muted text-muted-foreground">
+                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">
                           {project?.name || "General"}
                         </span>
                       </div>
-                      <p className="text-sm text-muted-foreground">
+                      <p className="text-sm text-slate-600">
                         {entry.description || "No description"}
                       </p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-xs tabular-nums text-slate-500">
                         {new Date(entry.started_at).toLocaleDateString()} ·
                         {formatSeconds(entry.duration_seconds)}
                       </p>

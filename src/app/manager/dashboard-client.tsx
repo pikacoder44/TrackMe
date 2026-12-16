@@ -5,20 +5,8 @@ import { useState, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import {
-  aggregateEventsToAppUsage,
   formatDurationHHMMSS,
 } from '@/lib/telemetry'
-import {
-  Users,
-  Clock,
-  TrendingUp,
-  Search,
-  Monitor,
-  ExternalLink,
-  Coffee,
-  Sparkles,
-  UserPlus,
-} from 'lucide-react'
 
 export interface ManagerActivityEvent {
   id: string
@@ -85,7 +73,7 @@ export function getAppIcon(app: string) {
 export const STATUS_CONFIG = {
   active: { label: 'Working', bg: '#EDF3EC', text: '#346538', dot: '#22c55e' },
   paused: { label: 'On Break', bg: '#FBF3DB', text: '#956400', dot: '#f59e0b' },
-  offline: { label: 'Not working', bg: '#F3F4F6', text: '#6B7280', dot: '#D1D5DB' },
+  offline: { label: 'Offline', bg: '#F3F4F6', text: '#6B7280', dot: '#D1D5DB' },
 }
 
 export const PRODUCTIVITY_STYLES: Record<
@@ -173,21 +161,11 @@ export function TeamDashboardClient({
     const teamTotalSec = rawEvents.reduce((acc, e) => (e.eventType === 'active_tick' ? acc + 15 : acc), 0)
     const totalHours = (teamTotalSec / 3600).toFixed(1)
 
-    const allAgg = aggregateEventsToAppUsage(
-      rawEvents.map((e) => ({ app_name: e.appName, event_type: e.eventType }))
-    )
-    const productiveSec = allAgg.entries
-      .filter((e) => e.productivity === 'Productive')
-      .reduce((s, e) => s + e.seconds, 0)
-    const totalSec = allAgg.entries.reduce((s, e) => s + e.seconds, 0)
-    const productivityScore = totalSec > 0 ? Math.round((productiveSec / totalSec) * 100) : 0
-
     return {
       activeCount,
       breakCount,
       offlineCount,
       totalHours,
-      productivityScore,
       totalEmployees: employeeStatuses.length,
     }
   }, [employeeStatuses, rawEvents])
@@ -207,74 +185,66 @@ export function TeamDashboardClient({
   }, [employeeStatuses, searchQuery, statusFilter])
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b pb-5">
+    <div className="mx-auto max-w-6xl space-y-8">
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-primary/10 text-primary flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" />
-              Team Activity
-            </span>
-            <span className="text-xs text-muted-foreground font-medium">· {organizationName}</span>
-          </div>
-          <h2 className="text-2xl font-bold tracking-tight mt-1.5">Team Overview</h2>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Team overview</h1>
+          <p className="mt-1 text-sm text-slate-500">{organizationName}</p>
+        </div>
+      </header>
+
+      <section aria-label="Team summary" className="grid gap-4 sm:grid-cols-3">
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-6">
+          <p className="text-sm font-medium text-slate-500">Working Now</p>
+          <p className="mt-3 font-mono text-3xl font-semibold tabular-nums text-slate-900">
+            {teamMetrics.activeCount}
+            <span className="ml-2 text-base font-normal text-slate-400">/ {teamMetrics.totalEmployees}</span>
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-6">
+          <p className="text-sm font-medium text-slate-500">Hours Today</p>
+          <p className="mt-3 font-mono text-3xl font-semibold tabular-nums text-slate-900">
+            {teamMetrics.totalHours}
+            <span className="ml-2 text-base font-normal text-slate-400">hrs</span>
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-6">
+          <p className="text-sm font-medium text-slate-500">Team Members</p>
+          <p className="mt-3 font-mono text-3xl font-semibold tabular-nums text-slate-900">
+            {teamMetrics.totalEmployees}
+          </p>
+        </div>
+      </section>
+
+      <section className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-lg font-semibold text-slate-900">Team members</h2>
+          <input
+            type="search"
+            aria-label="Search team members"
+            placeholder="Search team members"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 sm:max-w-xs"
+          />
         </div>
 
-        <div className="flex items-center gap-3">
-          <Link
-            href="/manager/settings#invites"
-            className="inline-flex h-10 items-center gap-2 rounded-md border bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted"
-          >
-            <UserPlus className="w-4 h-4" />
-            Invite a member
-          </Link>
-          <div className="bg-card border rounded-lg px-3.5 py-2 flex items-center gap-2.5 shadow-sm">
-            <Users className="w-4 h-4 text-emerald-600 shrink-0" />
-            <div>
-              <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Working</p>
-              <p className="text-sm font-bold font-mono">
-                {teamMetrics.activeCount} <span className="text-xs font-normal text-muted-foreground">/ {teamMetrics.totalEmployees}</span>
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-card border rounded-lg px-3.5 py-2 flex items-center gap-2.5 shadow-sm">
-            <Clock className="w-4 h-4 text-blue-600 shrink-0" />
-            <div>
-              <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Today</p>
-              <p className="text-sm font-bold font-mono">
-                {teamMetrics.totalHours} <span className="text-xs font-normal text-muted-foreground">hrs</span>
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-card border rounded-lg px-3.5 py-2 flex items-center gap-2.5 shadow-sm">
-            <TrendingUp className="w-4 h-4 text-violet-600 shrink-0" />
-            <div>
-              <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Productivity</p>
-              <p className="text-sm font-bold font-mono text-violet-600">
-                {teamMetrics.productivityScore}%
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex gap-1.5 p-1 bg-muted/60 rounded-lg text-xs font-medium self-start">
+        <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm">
           {[
             { key: 'all', label: `All (${employeeStatuses.length})` },
             { key: 'active', label: `Working (${teamMetrics.activeCount})` },
-            { key: 'paused', label: `On Break (${teamMetrics.breakCount})` },
-            { key: 'offline', label: `Not working (${teamMetrics.offlineCount})` },
+            { key: 'paused', label: `On break (${teamMetrics.breakCount})` },
+            { key: 'offline', label: `Offline (${teamMetrics.offlineCount})` },
           ].map((item) => (
             <button
               key={item.key}
+              type="button"
+              aria-pressed={statusFilter === item.key}
               onClick={() => setStatusFilter(item.key as typeof statusFilter)}
-              className={`px-3 py-1.5 rounded-md transition-all ${
+              className={`rounded-lg px-3 py-2 transition-colors ${
                 statusFilter === item.key
-                  ? 'bg-background text-foreground shadow-sm font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
+                  ? 'bg-white font-medium text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               {item.label}
@@ -282,114 +252,55 @@ export function TeamDashboardClient({
           ))}
         </div>
 
-        <div className="relative w-full sm:w-64">
-          <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5" />
-          <input
-            type="text"
-            placeholder="Search member or app..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-card border rounded-lg pl-9 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary shadow-sm"
-          />
-        </div>
-      </div>
+        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
+          {filteredEmployees.length === 0 ? (
+            <p className="px-6 py-10 text-sm text-slate-500">No matching members.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {filteredEmployees.map((emp) => {
+                const statusClasses = emp.status === 'active'
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : emp.status === 'paused'
+                    ? 'bg-slate-100 text-slate-600'
+                    : 'bg-slate-100 text-slate-600'
+                const statusLabel = emp.status === 'active'
+                  ? 'Working'
+                  : emp.status === 'paused'
+                    ? 'On break'
+                    : 'Offline'
 
-      {filteredEmployees.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-muted-foreground border rounded-2xl bg-card">
-          <Monitor className="w-10 h-10 opacity-30 mb-2" />
-          <p className="font-semibold text-sm">No matching members</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredEmployees.map((emp) => {
-            const cfg = STATUS_CONFIG[emp.status]
-
-            return (
-              <div
-                key={emp.userId}
-                id={`employee-card-${emp.userId}`}
-                onClick={() => router.push(`/manager/members/${emp.userId}`)}
-                className="group bg-card border rounded-xl p-4.5 space-y-3.5 transition-all duration-150 cursor-pointer shadow-sm relative overflow-hidden hover:border-primary/60 hover:shadow-md"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-foreground truncate group-hover:text-primary transition-colors">
-                        {emp.name}
-                      </span>
-                      <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                        {emp.role === 'member' ? 'Member' : emp.role}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground truncate mt-0.5">{emp.email}</p>
-                  </div>
-
-                  <span
-                    className="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-2xs"
-                    style={{ background: cfg.bg, color: cfg.text }}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${emp.status === 'active' ? 'animate-pulse' : ''}`}
-                      style={{ background: cfg.dot }}
-                    />
-                    {cfg.label}
-                  </span>
-                </div>
-
-                {emp.startedAt && emp.status !== 'offline' && (
-                  <div className="flex items-center justify-between text-xs pt-1 border-t">
-                    <span className="text-muted-foreground flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5" />
-                      Shift time
-                    </span>
-                    <span className="font-mono font-bold text-foreground">
-                      <SessionTimer startedAt={emp.startedAt} />
-                    </span>
-                  </div>
-                )}
-
-                <div className="pt-0.5">
-                  {emp.status === 'active' && emp.lastWindow ? (
-                    <div
-                      className="text-xs bg-muted/40 border border-muted/80 rounded-lg p-2.5 truncate"
-                      title={emp.lastWindow}
+                return (
+                  <li key={emp.userId}>
+                    <Link
+                      id={`employee-card-${emp.userId}`}
+                      href={`/manager/members/${emp.userId}`}
+                      className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-6"
                     >
-                      <div className="flex items-center gap-2">
-                        <span className="text-base leading-none shrink-0" aria-hidden>
-                          {getAppIcon(emp.lastApp || 'Default')}
-                        </span>
-                        <div className="min-w-0 truncate">
-                          <p className="font-semibold text-foreground text-xs truncate">
-                            {emp.lastApp || 'Web Browser'}
-                          </p>
-                          <p className="text-[11px] text-muted-foreground truncate">
-                            {emp.lastWindow}
-                          </p>
-                        </div>
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-slate-900">{emp.name}</p>
+                        <p className="mt-0.5 truncate text-sm text-slate-500">{emp.email}</p>
+                        {emp.status === 'active' && emp.lastApp && (
+                          <p className="mt-1 truncate text-xs text-slate-500">Using {emp.lastApp}</p>
+                        )}
                       </div>
-                    </div>
-                  ) : emp.status === 'paused' ? (
-                    <div className="text-xs text-amber-700 bg-amber-500/10 border border-amber-500/20 rounded-lg p-2 flex items-center gap-2">
-                      <Coffee className="w-4 h-4 shrink-0 text-amber-600" />
-                      <span className="truncate">On break</span>
-                    </div>
-                  ) : (
-                    <div className="text-xs text-muted-foreground bg-muted/20 border border-dashed rounded-lg p-2 flex items-center gap-2">
-                      <Monitor className="w-3.5 h-3.5 opacity-40 shrink-0" />
-                      <span className="truncate">Not working</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between pt-1 text-[11px] text-muted-foreground group-hover:text-primary font-medium transition-colors">
-                  <span>View activity</span>
-                  <ExternalLink className="w-3.5 h-3.5 opacity-70 group-hover:opacity-100 transition-opacity" />
-                </div>
-              </div>
-            )
-          })}
+                      <div className="flex shrink-0 items-center gap-4">
+                        {emp.status === 'active' && emp.startedAt && (
+                          <span className="font-mono text-sm tabular-nums text-slate-600">
+                            <SessionTimer startedAt={emp.startedAt} />
+                          </span>
+                        )}
+                        <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusClasses}`}>
+                          {statusLabel}
+                        </span>
+                      </div>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </div>
-      )}
+      </section>
     </div>
   )
 }

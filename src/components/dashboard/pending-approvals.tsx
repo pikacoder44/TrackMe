@@ -1,9 +1,8 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Check, X, UserCheck, AlertCircle } from 'lucide-react'
 import { approveEmployee, rejectEmployee } from '@/app/dashboard/actions'
 
 export interface PendingMember {
@@ -55,83 +54,67 @@ export function PendingApprovals({ pendingMembers: initialMembers }: PendingAppr
   }
 
   return (
-    <Card className="border-amber-500/40 bg-amber-500/5 shadow-sm overflow-hidden mb-6">
-      <CardHeader className="pb-3 border-b border-amber-500/20 bg-amber-500/10">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center">
-              <UserCheck className="h-4 w-4" />
-            </div>
-            <div>
-              <CardTitle className="text-base text-amber-950 dark:text-amber-100 flex items-center gap-2">
-                Members to review
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-200">
-                  {members.length} awaiting review
-                </span>
-              </CardTitle>
-              <CardDescription className="text-xs text-amber-900/80 dark:text-amber-300">
-                Review requests to join your team.
-              </CardDescription>
-            </div>
-          </div>
+    <Card className="border-slate-200/80 bg-white shadow-sm">
+      <CardHeader className="px-6 pt-6 sm:px-8">
+        <div className="flex items-center justify-between gap-4">
+          <CardTitle className="text-lg font-semibold text-slate-900">Member requests</CardTitle>
+          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium tabular-nums text-slate-600">
+            {members.length}
+          </span>
         </div>
       </CardHeader>
 
-      <CardContent className="pt-4 divide-y divide-border/60">
+      <CardContent className="space-y-4 px-6 pb-6 sm:px-8">
         {feedback && (
           <div
-            className={`mb-4 p-3 rounded-lg text-xs font-medium flex items-center gap-2 ${
+            className={`rounded-xl px-4 py-3 text-sm font-medium ${
               feedback.type === 'success'
-                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                : 'bg-destructive/10 text-destructive border border-destructive/20'
+                ? 'bg-emerald-50 text-emerald-800'
+                : 'bg-rose-50 text-rose-800'
             }`}
           >
-            {feedback.type === 'success' ? <UserCheck className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
             <span>{feedback.message}</span>
           </div>
         )}
 
-        <div className="space-y-3 pt-1">
+        <ul className="divide-y divide-slate-100">
           {members.map((m) => (
-            <div key={m.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 first:pt-0">
-              <div className="space-y-0.5">
+            <li key={m.id} className="flex flex-col justify-between gap-4 py-4 first:pt-0 sm:flex-row sm:items-center">
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-sm">{m.fullName}</span>
-                  <span className="text-xs font-mono text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                  <span className="font-medium text-sm text-slate-900">{m.fullName}</span>
+                  <span className="truncate text-xs text-slate-500">
                     @{m.username}
                   </span>
                 </div>
-                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                <div className="mt-1 text-sm text-slate-500">
                   <span>{m.email}</span>
-                  <span>•</span>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex shrink-0 items-center gap-2">
                 <Button
                   size="sm"
                   variant="default"
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white h-8 text-xs gap-1 shadow-sm"
+                  className="h-9 rounded-lg bg-slate-900 px-4 text-sm text-white hover:bg-slate-700"
                   disabled={isPending}
                   onClick={() => handleApprove(m.id)}
                 >
-                  <Check className="h-3.5 w-3.5" />
                   Approve
                 </Button>
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-8 text-xs text-destructive hover:bg-destructive/10 gap-1 border-destructive/30"
+                  className="h-9 rounded-lg border-slate-200 px-4 text-sm text-slate-700 hover:bg-slate-50"
                   disabled={isPending}
                   onClick={() => handleReject(m.id)}
                 >
-                  <X className="h-3.5 w-3.5" />
-                  Reject
+                  Decline
                 </Button>
               </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       </CardContent>
     </Card>
   )

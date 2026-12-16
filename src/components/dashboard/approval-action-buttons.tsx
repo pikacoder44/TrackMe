@@ -29,14 +29,15 @@ export function ApprovalActionButtons({ entryId, organizationId }: ApprovalActio
       <Button
         size="sm"
         variant="outline"
-        className="text-destructive hover:bg-destructive/10"
+        className="h-9 rounded-lg border-slate-200 px-4 text-sm text-slate-700 hover:bg-slate-50"
         disabled={isPending}
         onClick={handleReject}
       >
-        Reject
+        Decline
       </Button>
       <Button
         size="sm"
+        className="h-9 rounded-lg bg-slate-900 px-4 text-sm text-white hover:bg-slate-700"
         disabled={isPending}
         onClick={handleApprove}
       >

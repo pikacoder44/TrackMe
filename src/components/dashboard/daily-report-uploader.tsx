@@ -4,7 +4,6 @@ import { useState, useTransition, useRef } from 'react'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import {
-  FileUp,
   FileCheck,
   CheckCircle2,
   Download,
@@ -69,15 +68,12 @@ export function DailyReportUploader({
   }
 
   return (
-    <Card className="border-border/60 shadow-sm overflow-hidden bg-card/95">
-      <CardHeader className="pb-3">
+    <Card className="border-slate-200/80 bg-white shadow-sm">
+      <CardHeader className="px-6 pt-6 sm:px-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
-              <FileUp className="w-4 h-4" />
-            </div>
             <div>
-              <CardTitle className="text-base font-bold">Daily report</CardTitle>
+              <CardTitle className="text-lg font-semibold text-slate-900">Daily report</CardTitle>
               <CardDescription className="text-xs">
                 Upload today&apos;s team progress report.
               </CardDescription>
@@ -86,12 +82,12 @@ export function DailyReportUploader({
 
           <div>
             {uploadedReport ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 Report Uploaded Today
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
                 <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                 Due today
               </span>
@@ -100,19 +96,19 @@ export function DailyReportUploader({
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-4 pt-1">
+      <CardContent className="space-y-4 px-6 pb-6 sm:px-8">
         {message && (
           <div
-            className={`p-3 rounded-lg text-xs font-medium flex items-center justify-between border ${
+            className={`flex items-center justify-between gap-4 rounded-xl px-4 py-3 text-sm font-medium ${
               message.type === 'success'
-                ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 border-emerald-500/30'
-                : 'bg-destructive/10 text-destructive border-destructive/20'
+                ? 'bg-emerald-50 text-emerald-800'
+                : 'bg-rose-50 text-rose-800'
             }`}
           >
             <span>{message.text}</span>
             <button
               onClick={() => setMessage(null)}
-              className="text-[10px] font-semibold uppercase opacity-70 hover:opacity-100"
+              className="text-xs font-medium text-current underline-offset-4 hover:underline"
             >
               Dismiss
             </button>
@@ -120,7 +116,7 @@ export function DailyReportUploader({
         )}
 
         {uploadedReport && (
-          <div className="p-3 rounded-lg border bg-muted/40 flex items-center justify-between text-xs">
+          <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50 p-4 text-sm">
             <div className="flex items-center gap-2 truncate">
               <FileCheck className="w-4 h-4 text-emerald-600 shrink-0" />
               <div className="truncate">
@@ -152,7 +148,7 @@ export function DailyReportUploader({
               name="reportFile"
               accept=".docx,.doc,.pdf,.xlsx,.csv"
               onChange={handleFileChange}
-              className="block w-full text-xs text-muted-foreground file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-border file:text-xs file:font-semibold file:bg-muted file:text-foreground hover:file:bg-muted/80 cursor-pointer"
+              className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200"
               required
             />
           </div>
@@ -160,7 +156,7 @@ export function DailyReportUploader({
           <Button
             type="submit"
             size="sm"
-            className="h-9 text-xs px-4 shrink-0 font-medium"
+            className="h-10 shrink-0 rounded-xl px-4 text-sm font-semibold"
             disabled={isPending || !selectedFile}
           >
             {isPending ? 'Uploading...' : uploadedReport ? 'Replace report' : 'Upload report'}

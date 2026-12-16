@@ -5,14 +5,12 @@ import Link from "next/link";
 import {
   Card,
   CardHeader,
-  CardTitle,
   CardContent,
   CardFooter,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { login } from "@/app/auth/actions";
-import { ArrowRight, KeyRound, User } from "lucide-react";
 
 export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
@@ -29,36 +27,27 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4 bg-muted/20 relative overflow-hidden">
-      <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(120,119,198,0.12),rgba(255,255,255,0))]" />
-
-      <Card className="w-full max-w-md shadow-xl border-border/60 backdrop-blur-sm bg-card/95">
-        <CardHeader className="space-y-2">
-          <div className="flex items-center justify-between">
-            <Link href="/" className="flex items-center gap-2 group">
-              <div className="h-8 w-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center font-bold text-sm shadow-sm group-hover:scale-105 transition-transform duration-300">
-                T
-              </div>
-              <span className="font-semibold text-lg tracking-tight">
-                TrackMe
-              </span>
-            </Link>
-          </div>
-          <CardTitle className="text-2xl font-bold tracking-tight pt-2">
-            Sign In
-          </CardTitle>
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+      <Card className="w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-sm">
+        <CardHeader className="space-y-2 px-6 pt-8 sm:px-8">
+          <Link href="/" className="text-sm font-semibold text-slate-500 hover:text-slate-900">
+            TrackMe
+          </Link>
+          <h1 className="pt-2 text-2xl font-semibold tracking-tight text-slate-900">
+            Sign in
+          </h1>
         </CardHeader>
         <form onSubmit={handleSubmit}>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-5 px-6 sm:px-8">
             {error && (
-              <div className="text-sm font-medium text-destructive bg-destructive/10 p-3 rounded-lg border border-destructive/20 animate-in fade-in">
+              <div className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
                 {error}
               </div>
             )}
             <div className="space-y-1.5">
               <label
                 htmlFor="username"
-                className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                className="text-sm font-medium text-slate-700"
               >
                 Username or Work Email
               </label>
@@ -69,17 +58,16 @@ export default function LoginPage() {
                   type="text"
                   autoCapitalize="none"
                   autoCorrect="off"
-                  placeholder="admin@trackme.io or username"
+                  placeholder="Username or email"
                   required
-                  className="pl-9 h-11"
+                  className="h-11 rounded-xl border-slate-200 px-3"
                 />
-                <User className="w-4 h-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
               </div>
             </div>
             <div className="space-y-1.5">
               <label
                 htmlFor="password"
-                className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                className="text-sm font-medium text-slate-700"
               >
                 Password
               </label>
@@ -90,28 +78,26 @@ export default function LoginPage() {
                   type="password"
                   placeholder="••••••••"
                   required
-                  className="pl-9 h-11"
+                  className="h-11 rounded-xl border-slate-200 px-3"
                 />
-                <KeyRound className="w-4 h-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
               </div>
             </div>
           </CardContent>
-          <CardFooter className="flex flex-col gap-4 pt-2">
+          <CardFooter className="flex flex-col gap-5 rounded-b-2xl border-t-0 bg-white px-6 pb-8 pt-4 sm:px-8">
             <Button
               type="submit"
-              className="w-full h-11 font-medium text-sm transition-all duration-300"
+              className="h-12 w-full rounded-xl text-base font-semibold"
               disabled={isPending}
             >
-              {isPending ? "Signing in..." : "Sign In"}
-              {!isPending && <ArrowRight className="w-4 h-4 ml-2" />}
+              {isPending ? "Signing in..." : "Sign in"}
             </Button>
 
-            <div className="text-xs text-muted-foreground text-center space-y-2">
+            <div className="space-y-3 text-center text-sm text-slate-500">
               <p>
                 Invited to a team?{" "}
                 <Link
                   href="/register"
-                  className="text-primary font-medium hover:underline underline-offset-4"
+                  className="font-medium text-slate-800 underline-offset-4 hover:underline"
                 >
                   Join with Team Code or Link
                 </Link>
@@ -119,7 +105,7 @@ export default function LoginPage() {
               <p>
                 <Link
                   href="/register"
-                  className="text-primary font-medium hover:underline underline-offset-4"
+                  className="font-medium text-slate-800 underline-offset-4 hover:underline"
                 >
                   New manager? Register for an account
                 </Link>
@@ -127,7 +113,7 @@ export default function LoginPage() {
               <p>
                 <Link
                   href="/"
-                  className="text-muted-foreground hover:text-foreground transition-colors"
+                  className="text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline"
                 >
                   Back to Home
                 </Link>

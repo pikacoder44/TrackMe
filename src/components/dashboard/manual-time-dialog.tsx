@@ -46,15 +46,15 @@ export function ManualTimeDialog({ organizationId, projects }: ManualTimeDialogP
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button size="sm">Log Time</Button>} />
-      <DialogContent className="sm:max-w-md">
+      <DialogTrigger render={<Button size="sm" className="h-10 rounded-xl px-4">Log time</Button>} />
+      <DialogContent className="rounded-2xl border-slate-200/80 bg-white p-6 sm:max-w-md sm:p-8">
         <DialogHeader>
           <DialogTitle>Log work time</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="text-sm font-medium text-destructive bg-destructive/10 p-2.5 rounded-md">
+            <div className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
               {error}
             </div>
           )}
@@ -66,7 +66,7 @@ export function ManualTimeDialog({ organizationId, projects }: ManualTimeDialogP
             <select
               id="modal-projectId"
               name="projectId"
-              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
             >
               <option value="">No Project (General)</option>
               {projects.map((p) => (
@@ -105,10 +105,10 @@ export function ManualTimeDialog({ organizationId, projects }: ManualTimeDialogP
           </div>
 
           <DialogFooter className="mt-4">
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+            <Button type="button" variant="outline" className="h-10 rounded-xl border-slate-200" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isPending}>
+            <Button type="submit" className="h-10 rounded-xl px-4" disabled={isPending}>
               {isPending ? 'Logging...' : 'Save Entry'}
             </Button>
           </DialogFooter>

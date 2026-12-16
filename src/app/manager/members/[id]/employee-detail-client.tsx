@@ -18,10 +18,6 @@ import {
 } from '@/app/manager/dashboard-client'
 import {
   ArrowLeft,
-  Clock,
-  TrendingUp,
-  Activity,
-  Layers,
   Sparkles,
   Coffee,
   Monitor,
@@ -104,38 +100,31 @@ export function EmployeeDetailClient({
   const statusConfig = STATUS_CONFIG[employee.status]
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-12">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b pb-4">
+    <div className="mx-auto max-w-6xl space-y-8 pb-12">
+      <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">
           <Link
             href="/manager/members"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border bg-card hover:bg-muted text-foreground transition-colors shadow-2xs"
+            className="inline-flex items-center gap-2 rounded-lg py-2 text-sm font-medium text-slate-600 transition-colors hover:text-slate-950"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to Team Overview
           </Link>
-          <div className="h-4 w-px bg-border hidden sm:block" />
-          <nav className="text-xs text-muted-foreground flex items-center gap-1.5">
+          <nav className="hidden items-center gap-2 text-sm text-slate-500 sm:flex">
             <span>{organizationName}</span>
             <span>/</span>
             <span>Members</span>
             <span>/</span>
-            <span className="font-semibold text-foreground">{employee.name}</span>
+            <span className="font-medium text-slate-900">{employee.name}</span>
           </nav>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-muted-foreground self-start sm:self-auto">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="font-medium text-[11px] uppercase tracking-wider">
-            Live Activity
-          </span>
-        </div>
       </div>
 
-      <div className="bg-card border rounded-2xl p-6 shadow-sm space-y-6">
+      <div className="space-y-6 rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
-            <div className="h-16 w-16 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center font-bold text-xl uppercase shadow-inner shrink-0">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold uppercase text-slate-700">
               {employee.name.slice(0, 2)}
             </div>
             <div>
@@ -157,53 +146,43 @@ export function EmployeeDetailClient({
                   {statusConfig.label}
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground mt-1">{employee.email}</p>
+              <p className="mt-1 text-sm text-slate-500">{employee.email}</p>
             </div>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             {employee.startedAt && employee.status !== 'offline' ? (
-              <div className="bg-muted/40 border rounded-xl p-3.5 flex items-center gap-3 min-w-[200px]">
-                <div className="p-2 rounded-lg bg-background border text-primary shrink-0 shadow-2xs">
-                  <Clock className="w-5 h-5" />
-                </div>
+              <div className="flex min-w-50 items-center gap-3">
                 <div>
-                  <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">
+                  <p className="text-sm font-medium text-slate-500">
                     Shift time
                   </p>
-                  <p className="text-lg font-bold font-mono text-foreground">
+                  <p className="font-mono text-lg font-semibold tabular-nums text-slate-900">
                     <SessionTimer startedAt={employee.startedAt} />
                   </p>
                 </div>
               </div>
             ) : (
-              <div className="bg-muted/20 border border-dashed rounded-xl p-3.5 flex items-center gap-3 text-muted-foreground min-w-[200px]">
-                <Monitor className="w-5 h-5 opacity-40 shrink-0" />
+              <div className="min-w-50">
                 <div>
-                  <p className="text-[10px] uppercase font-bold tracking-wider">Shift</p>
-                  <p className="text-xs font-medium">Not working</p>
+                  <p className="text-sm font-medium text-slate-500">Shift</p>
+                  <p className="text-sm font-medium text-slate-700">Offline</p>
                 </div>
               </div>
             )}
           </div>
         </div>
 
-        <div className="border-t pt-4">
-          <p className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5 mb-2">
-            <Activity className="w-3.5 h-3.5 text-primary" />
-            Current Activity
-          </p>
+        <div className="border-t border-slate-100 pt-5">
+          <h2 className="mb-3 text-sm font-semibold text-slate-900">Current activity</h2>
           {employee.status === 'active' && employee.lastWindow ? (
-            <div className="bg-muted/30 border rounded-xl p-3.5 flex items-center gap-3.5">
-              <span className="text-2xl leading-none shrink-0" aria-hidden>
-                {getAppIcon(employee.lastApp || 'Default')}
-              </span>
+            <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-4">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-bold text-foreground">
                     {employee.lastApp || 'Web Browser'}
                   </span>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600">
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
                     Focused Tab
                   </span>
                 </div>
@@ -213,95 +192,43 @@ export function EmployeeDetailClient({
               </div>
             </div>
           ) : employee.status === 'paused' ? (
-            <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3.5 flex items-center gap-3 text-amber-800">
-              <Coffee className="w-5 h-5 text-amber-600 shrink-0" />
-              <div className="text-xs">
-                <p className="font-bold">On break</p>
-                <p className="text-muted-foreground mt-0.5">Activity pauses during breaks.</p>
-              </div>
+            <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+              On break
             </div>
           ) : (
-            <div className="bg-muted/20 border border-dashed rounded-xl p-3.5 flex items-center gap-3 text-muted-foreground">
-              <Monitor className="w-5 h-5 opacity-40 shrink-0" />
-              <div className="text-xs">
-                <p className="font-bold text-foreground">No Active Window</p>
-                <p className="text-muted-foreground mt-0.5">No activity yet.</p>
-              </div>
+            <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
+              No activity yet.
             </div>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-card border rounded-2xl p-5 shadow-sm space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs uppercase font-bold tracking-wider text-muted-foreground">
-              Total Working Time
-            </span>
-            <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600">
-              <Clock className="w-4 h-4" />
-            </div>
-          </div>
-          <div>
-            <p className="text-2xl font-bold font-mono text-emerald-600">
-              {formatDurationHHMMSS(appUsage.activeSeconds)}
-            </p>
-            <p className="text-[11px] text-muted-foreground mt-1">
-              Activity in the last 12 hours
-            </p>
-          </div>
+      <div className="grid grid-cols-1 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white md:grid-cols-3 md:divide-x md:divide-y-0">
+        <div className="p-5 sm:p-6">
+          <p className="text-sm font-medium text-slate-500">Working time</p>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-slate-900">
+            {formatDurationHHMMSS(appUsage.activeSeconds)}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">Past 12 hours</p>
         </div>
-
-        <div className="bg-card border rounded-2xl p-5 shadow-sm space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs uppercase font-bold tracking-wider text-muted-foreground">
-              Total Idle Time
-            </span>
-            <div className="p-2 rounded-lg bg-amber-500/10 text-amber-600">
-              <Coffee className="w-4 h-4" />
-            </div>
-          </div>
-          <div>
-            <p className="text-2xl font-bold font-mono text-amber-600">
-              {formatDurationHHMMSS(appUsage.idleSeconds)}
-            </p>
-            <p className="text-[11px] text-muted-foreground mt-1">
-              System idle or inactivity detected while clocked in
-            </p>
-          </div>
+        <div className="p-5 sm:p-6">
+          <p className="text-sm font-medium text-slate-500">Inactive time</p>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-slate-900">
+            {formatDurationHHMMSS(appUsage.idleSeconds)}
+          </p>
         </div>
-
-        <div className="bg-card border rounded-2xl p-5 shadow-sm space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs uppercase font-bold tracking-wider text-muted-foreground">
-              Productivity Score
-            </span>
-            <div className="p-2 rounded-lg bg-violet-500/10 text-violet-600">
-              <TrendingUp className="w-4 h-4" />
-            </div>
-          </div>
-          <div>
-            <div className="flex items-baseline gap-2">
-              <p className="text-2xl font-bold font-mono text-violet-600">
-                {productivityScore}%
-              </p>
-              <span className="text-xs text-muted-foreground">rated productive</span>
-            </div>
-            <div className="w-full bg-muted rounded-full h-1.5 mt-2.5 overflow-hidden">
-              <div
-                className="bg-violet-600 h-1.5 rounded-full transition-all duration-300"
-                style={{ width: `${productivityScore}%` }}
-              />
-            </div>
-          </div>
+        <div className="p-5 sm:p-6">
+          <p className="text-sm font-medium text-slate-500">Productivity</p>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-slate-900">
+            {productivityScore}%
+          </p>
         </div>
       </div>
 
-      <div className="bg-card border rounded-2xl shadow-sm overflow-hidden space-y-4 p-6">
+      <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-4">
           <div>
-            <h3 className="text-base font-bold tracking-tight text-foreground flex items-center gap-2">
-              <Layers className="w-4 h-4 text-primary" />
+            <h3 className="text-lg font-semibold tracking-tight text-slate-900">
               App &amp; Website Usage Breakdown
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
@@ -358,7 +285,7 @@ export function EmployeeDetailClient({
                             {getAppIcon(entry.app)}
                           </span>
                           <div className="min-w-0">
-                            <p className="font-semibold text-foreground text-sm truncate max-w-[220px]">
+                            <p className="max-w-55 truncate text-sm font-semibold text-foreground">
                               {entry.app}
                             </p>
                           </div>
@@ -410,11 +337,10 @@ export function EmployeeDetailClient({
         )}
       </div>
 
-      <div className="bg-card border rounded-2xl shadow-sm p-6 space-y-4">
+      <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8">
         <div className="flex items-center justify-between border-b pb-4">
           <div>
-            <h3 className="text-base font-bold tracking-tight text-foreground flex items-center gap-2">
-              <Clock className="w-4 h-4 text-primary" />
+            <h3 className="text-lg font-semibold tracking-tight text-slate-900">
               Recent Activity
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">

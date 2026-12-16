@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { TimeTracker } from '@/components/dashboard/time-tracker'
 import { AppUsageTable } from '@/components/dashboard/app-usage-table'
@@ -35,6 +35,7 @@ interface EmployeeDashboardClientProps {
   activeSession: ActiveSession | null
   projects: Project[]
   initialEvents?: ActivityEventItem[]
+  children?: ReactNode
 }
 
 export function EmployeeDashboardClient({
@@ -42,6 +43,7 @@ export function EmployeeDashboardClient({
   activeSession,
   projects,
   initialEvents = [],
+  children,
 }: EmployeeDashboardClientProps) {
   const router = useRouter()
 
@@ -72,18 +74,26 @@ export function EmployeeDashboardClient({
   const totalTracked = activeSeconds + idleSeconds
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <TimeTracker
         organizationId={organizationId}
         activeSession={activeSession}
         projects={projects}
       />
-      <AppUsageTable
-        entries={entries}
-        totalTrackedSeconds={totalTracked}
-        activeSeconds={activeSeconds}
-        idleSeconds={idleSeconds}
-      />
+      {children}
+      <details className="mx-auto w-full max-w-xl">
+        <summary className="cursor-pointer rounded-lg px-1 py-2 text-sm font-medium text-slate-600 marker:text-slate-400 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
+          App activity details
+        </summary>
+        <div className="mt-3">
+          <AppUsageTable
+            entries={entries}
+            totalTrackedSeconds={totalTracked}
+            activeSeconds={activeSeconds}
+            idleSeconds={idleSeconds}
+          />
+        </div>
+      </details>
     </div>
   )
 }

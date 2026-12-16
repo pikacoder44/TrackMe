@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { Fragment, useState, useTransition } from "react";
 import {
   Card,
   CardHeader,
@@ -11,21 +11,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
-  Users,
-  Plus,
   Copy,
   Check,
-  ChevronDown,
-  ChevronUp,
   Download,
-  Bell,
-  Clock,
   AlertCircle,
-  Building2,
   Mail,
-  User,
-  UserPlus,
-  UserMinus,
 } from "lucide-react";
 import {
   createTeamAction,
@@ -246,13 +236,13 @@ export function AdminDashboardClient({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {message && (
         <div
-          className={`p-4 rounded-xl border text-xs font-medium flex items-center justify-between shadow-sm animate-in fade-in ${
+          className={`flex items-center justify-between gap-4 rounded-xl border px-4 py-3 text-sm font-medium ${
             message.type === "success"
-              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200"
-              : "bg-destructive/10 border-destructive/20 text-destructive"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-rose-200 bg-rose-50 text-rose-800"
           }`}
         >
           <div className="flex items-center gap-2">
@@ -265,16 +255,16 @@ export function AdminDashboardClient({
           </div>
           <button
             onClick={() => setMessage(null)}
-            className="text-[11px] font-semibold uppercase opacity-70 hover:opacity-100"
+            className="text-xs font-medium text-current underline-offset-4 hover:underline"
           >
             Dismiss
           </button>
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b">
-        <div className="space-y-1">
-          <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
             Manager approvals
           </h1>
         </div>
@@ -282,9 +272,8 @@ export function AdminDashboardClient({
         <div className="flex items-center gap-2 shrink-0">
           <Button
             onClick={() => setShowNewTeamModal(true)}
-            className="h-10 text-xs font-semibold gap-2 shadow-xs"
+            className="h-10 rounded-xl px-4 text-sm font-semibold"
           >
-            <Plus className="w-4 h-4" />
             Create team
           </Button>
         </div>
@@ -294,8 +283,7 @@ export function AdminDashboardClient({
       {pendingManagers.length > 0 ? (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
-            <UserPlus className="w-4 h-4 text-amber-600" />
-            <h2 className="text-sm font-bold tracking-tight">
+            <h2 className="text-lg font-semibold text-slate-900">
               Pending requests ({pendingManagers.length})
             </h2>
           </div>
@@ -303,7 +291,7 @@ export function AdminDashboardClient({
             {pendingManagers.map((mgr) => (
               <div
                 key={mgr.id}
-                className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 sm:flex-row sm:items-center sm:px-6"
               >
                 <div className="space-y-0.5">
                   <div className="font-semibold text-sm text-foreground">
@@ -320,17 +308,16 @@ export function AdminDashboardClient({
                 <div className="flex items-center gap-2 shrink-0">
                   <Button
                     size="sm"
-                    className="text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                    className="h-9 rounded-lg bg-slate-900 px-4 text-sm text-white hover:bg-slate-700"
                     disabled={isPending}
                     onClick={() => handleApproveManager(mgr.id, mgr.fullName)}
                   >
-                    <Check className="w-3.5 h-3.5" />
                     Approve
                   </Button>
                   <Button
                     size="sm"
                     variant="outline"
-                    className="text-xs gap-1.5 text-destructive border-destructive/40 hover:bg-destructive/10"
+                    className="h-9 rounded-lg border-slate-200 px-4 text-sm text-slate-700 hover:bg-slate-50"
                     disabled={isPending}
                     onClick={() => handleRejectManager(mgr.id, mgr.fullName)}
                   >
@@ -345,231 +332,202 @@ export function AdminDashboardClient({
         <p className="text-sm text-muted-foreground">No manager requests to review.</p>
       )}
 
-      <div className="space-y-3">
-        {teams.map((team) => {
-          const isOpen = Boolean(openTeamIds[team.id]);
-          const isCopied = copiedCode === team.teamCode;
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold text-slate-900">Teams</h2>
+        {teams.length === 0 ? (
+          <p className="rounded-2xl border border-slate-200/80 bg-white px-6 py-10 text-sm text-slate-500">
+            No teams yet.
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white">
+            <table className="w-full min-w-160 text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                <tr>
+                  <th className="px-5 py-4 sm:px-6" scope="col">Team</th>
+                  <th className="px-5 py-4 sm:px-6" scope="col">Managers</th>
+                  <th className="px-5 py-4 sm:px-6" scope="col">Today&apos;s reports</th>
+                  <th className="px-5 py-4 text-right sm:px-6" scope="col">Manage</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {teams.map((team) => {
+                  const isOpen = Boolean(openTeamIds[team.id]);
+                  const isCopied = copiedCode === team.teamCode;
 
-          return (
-            <Card
-              key={team.id}
-              className="border-border/60 shadow-sm transition-all duration-200 overflow-hidden"
-              style={{ borderLeftWidth: "4px", borderLeftColor: team.color }}
-            >
-              <div
-                onClick={() => toggleAccordion(team.id)}
-                className="p-4 flex items-center justify-between cursor-pointer hover:bg-muted/30 transition-colors select-none"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span
-                    className="w-3.5 h-3.5 rounded-full shrink-0 shadow-sm"
-                    style={{ backgroundColor: team.color }}
-                  />
-                  <div className="min-w-0">
-                    <div className="font-bold text-sm md:text-base text-foreground truncate flex items-center gap-2">
-                      <span>{team.name}</span>
-                      <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-muted text-muted-foreground border">
-                        {team.teamCode || "Code not set"}
-                      </span>
-                    </div>
-                    <div className="text-xs text-muted-foreground mt-0.5">
-                      {team.managers.length > 0 ? (
-                        <span>
-                          Managers: {team.managers.map((manager) => manager.fullName).join(", ")}
-                        </span>
-                      ) : (
-                        <span className="text-amber-600 dark:text-amber-400 font-medium">
-                          No manager assigned
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 shrink-0">
-                  {team.teamCode && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleCopyLink(team.teamCode!);
-                      }}
-                      className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md bg-muted/60 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors border"
-                      title="Copy Team Join Link"
-                    >
-                      {isCopied ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-500" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                      <span className="text-[11px] font-medium">
-                        {isCopied ? "Link Copied" : "Join Link"}
-                      </span>
-                    </button>
-                  )}
-
-                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-muted text-muted-foreground border">
-                    {team.managers.length} {team.managers.length === 1 ? "manager" : "managers"}
-                  </span>
-
-                  <div className="text-muted-foreground">
-                    {isOpen ? (
-                      <ChevronUp className="w-5 h-5" />
-                    ) : (
-                      <ChevronDown className="w-5 h-5" />
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {isOpen && (
-                <CardContent className="p-4 pt-2 border-t border-border/40 space-y-4 bg-muted/10 animate-in fade-in duration-200">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5" />
-                      <span>Assigned managers ({team.managers.length})</span>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="text-xs font-semibold gap-1.5 shrink-0"
-                      onClick={() => {
-                        setAssigningTeam(team);
-                        setAssignManagerInput("");
-                      }}
-                    >
-                      <UserPlus className="w-3.5 h-3.5" /> Assign manager
-                    </Button>
-                  </div>
-
-                  {team.managers.length > 0 ? (
-                    <div className="space-y-2">
-                      {team.managers.map((manager) => {
-                        const isCoolingDown =
-                          localNotified[manager.userId] || manager.isNotifiedToday;
-                        return (
-                          <div
-                            key={manager.userId}
-                            className="p-3 rounded-lg border bg-background flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                          >
-                            <div className="min-w-0 space-y-0.5">
-                              <div className="font-semibold text-sm text-foreground truncate">
-                                {manager.fullName}{" "}
-                                <span className="font-mono text-xs text-muted-foreground font-normal">
-                                  (@{manager.username})
-                                </span>
-                              </div>
-                              <div className="text-xs text-muted-foreground flex items-center gap-1.5">
-                                <Mail className="w-3 h-3" />
-                                <span className="truncate">{manager.email}</span>
-                              </div>
-                              <span className={`inline-flex text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${manager.hasUploadedToday ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/20" : "bg-amber-500/10 text-amber-800 border-amber-500/30"}`}>
-                                {manager.hasUploadedToday ? "Report Submitted" : "Report Missing"}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              {!manager.hasUploadedToday && (
-                                <Button
-                                  size="sm"
-                                  variant={isCoolingDown ? "outline" : "default"}
-                                  className="text-xs gap-1.5"
-                                  disabled={isPending || Boolean(isCoolingDown)}
-                                  onClick={() => handleNotifyManager(manager.userId, team.id, manager.fullName)}
-                                >
-                                  {isCoolingDown ? <Clock className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
-                                  {isCoolingDown ? "Notified Today" : "Notify"}
-                                </Button>
-                              )}
+                  return (
+                    <Fragment key={team.id}>
+                      <tr className="align-middle hover:bg-slate-50/70">
+                        <td className="px-5 py-4 sm:px-6">
+                          <div className="flex items-center gap-3">
+                            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: team.color }} />
+                            <span className="font-medium text-slate-900">{team.name}</span>
+                          </div>
+                        </td>
+                        <td className="px-5 py-4 text-slate-600 sm:px-6">
+                          {team.managers.length > 0
+                            ? team.managers.map((manager) => manager.fullName).join(", ")
+                            : "Unassigned"}
+                        </td>
+                        <td className="px-5 py-4 sm:px-6">
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${team.todayReports.length ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
+                            {team.todayReports.length ? "Submitted" : "Missing"}
+                          </span>
+                        </td>
+                        <td className="px-5 py-4 text-right sm:px-6">
+                          <div className="flex justify-end gap-2">
+                            {team.teamCode && (
                               <Button
+                                type="button"
                                 size="sm"
                                 variant="outline"
-                                className="text-xs gap-1.5 text-destructive hover:text-destructive"
-                                disabled={isPending}
-                                onClick={() => handleUnassignManager(team, manager)}
+                                aria-label={`${isCopied ? "Copied" : "Copy join link for"} ${team.name}`}
+                                className="h-9 rounded-lg border-slate-200"
+                                onClick={() => handleCopyLink(team.teamCode!)}
                               >
-                                <UserMinus className="w-3.5 h-3.5" /> Unassign
+                                {isCopied ? <Check /> : <Copy />}
+                                <span className="hidden sm:inline">{isCopied ? "Copied" : "Join link"}</span>
                               </Button>
-                            </div>
+                            )}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              aria-expanded={isOpen}
+                              className="h-9 rounded-lg border-slate-200"
+                              onClick={() => toggleAccordion(team.id)}
+                            >
+                              {isOpen ? "Close" : "Manage"}
+                            </Button>
                           </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground border border-dashed rounded-lg p-4">
-                      No approved managers are assigned to this team.
-                    </p>
-                  )}
+                        </td>
+                      </tr>
+                      {isOpen && (
+                        <tr>
+                          <td colSpan={4} className="bg-slate-50 px-5 py-5 sm:px-6">
+                            <div className="space-y-6">
+                              <section className="space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                  <h3 className="font-semibold text-slate-900">Assigned managers</h3>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-9 rounded-lg border-slate-200"
+                                    onClick={() => {
+                                      setAssigningTeam(team);
+                                      setAssignManagerInput("");
+                                    }}
+                                  >
+                                    Assign manager
+                                  </Button>
+                                </div>
+                                {team.managers.length > 0 ? (
+                                  <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+                                    {team.managers.map((manager) => {
+                                      const isCoolingDown = localNotified[manager.userId] || manager.isNotifiedToday;
+                                      return (
+                                        <li key={manager.userId} className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center">
+                                          <div className="min-w-0">
+                                            <p className="font-medium text-slate-900">{manager.fullName}</p>
+                                            <p className="truncate text-sm text-slate-500">{manager.email}</p>
+                                            <p className="mt-1 text-xs text-slate-500">
+                                              {manager.hasUploadedToday ? "Report submitted" : "No report yet"}
+                                            </p>
+                                          </div>
+                                          <div className="flex shrink-0 gap-2">
+                                            {!manager.hasUploadedToday && (
+                                              <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                className="h-9 rounded-lg border-slate-200"
+                                                disabled={isPending || Boolean(isCoolingDown)}
+                                                onClick={() => handleNotifyManager(manager.userId, team.id, manager.fullName)}
+                                              >
+                                                {isCoolingDown ? "Reminded today" : "Remind"}
+                                              </Button>
+                                            )}
+                                            <Button
+                                              type="button"
+                                              size="sm"
+                                              variant="outline"
+                                              className="h-9 rounded-lg border-slate-200 text-slate-600"
+                                              disabled={isPending}
+                                              onClick={() => handleUnassignManager(team, manager)}
+                                            >
+                                              Remove
+                                            </Button>
+                                          </div>
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                ) : (
+                                  <p className="rounded-xl bg-white px-4 py-4 text-sm text-slate-500">
+                                    No managers assigned.
+                                  </p>
+                                )}
+                              </section>
 
-                  <section className="p-4 rounded-xl border border-border/80 bg-muted/40 space-y-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>Today&apos;s reports</span>
-                      </div>
-                      <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${team.todayReports.length ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/20" : "bg-amber-500/10 text-amber-800 border-amber-500/30"}`}>
-                        {team.todayReports.length ? `${team.todayReports.length} submitted` : "Missing"}
-                      </span>
-                    </div>
-                    {team.todayReports.length > 0 ? (
-                      <div className="space-y-2">
-                        {team.todayReports.map((report) => (
-                          <div key={report.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                            <div className="min-w-0">
-                              <div className="font-semibold text-foreground">{report.managerName}</div>
-                              <div className="text-muted-foreground truncate">{report.fileName}</div>
+                              <section className="space-y-3">
+                                <div className="flex items-center justify-between gap-3">
+                                  <h3 className="font-semibold text-slate-900">Today&apos;s reports</h3>
+                                  <span className="text-sm text-slate-500">
+                                    {team.todayReports.length} submitted
+                                  </span>
+                                </div>
+                                {team.todayReports.length > 0 ? (
+                                  <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+                                    {team.todayReports.map((report) => (
+                                      <li key={report.id} className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center">
+                                        <div className="min-w-0">
+                                          <p className="font-medium text-slate-900">{report.managerName}</p>
+                                          <p className="truncate text-sm text-slate-500">{report.fileName}</p>
+                                        </div>
+                                        <a href={report.fileUrl} download={report.fileName} target="_blank" rel="noopener noreferrer">
+                                          <Button type="button" size="sm" variant="outline" className="h-9 rounded-lg border-slate-200">
+                                            <Download /> Download
+                                          </Button>
+                                        </a>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                ) : (
+                                  <p className="rounded-xl bg-white px-4 py-4 text-sm text-slate-500">
+                                    No reports submitted today.
+                                  </p>
+                                )}
+                              </section>
                             </div>
-                            <a href={report.fileUrl} download={report.fileName} target="_blank" rel="noopener noreferrer">
-                              <Button size="sm" variant="outline" className="text-xs gap-1.5">
-                                <Download className="w-3.5 h-3.5" /> Download
-                              </Button>
-                            </a>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        No report submitted today.
-                      </p>
-                    )}
-                  </section>
-                </CardContent>
-              )}
-            </Card>
-          );
-        })}
-
-        {teams.length === 0 && (
-          <div className="p-12 text-center rounded-xl border border-dashed bg-muted/20 text-muted-foreground space-y-3">
-            <Building2 className="w-8 h-8 mx-auto text-muted-foreground" />
-            <div className="font-bold text-sm text-foreground">
-              No teams yet
-            </div>
-            <p className="text-xs max-w-sm mx-auto">
-              Create a team to get started.
-            </p>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
-      </div>
+      </section>
 
       {showNewTeamModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/20 p-4"
           onClick={(e) => { if (e.target === e.currentTarget) setShowNewTeamModal(false); }}
         >
-          <Card className="w-full max-w-md shadow-2xl border-border/80">
-            <CardHeader>
-              <CardTitle className="text-lg font-bold">
+          <Card className="w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-xl">
+            <CardHeader className="px-6 pt-6 sm:px-8">
+              <CardTitle className="text-lg font-semibold text-slate-900">
                 Create a team
               </CardTitle>
-              <CardDescription className="text-xs">
-              </CardDescription>
             </CardHeader>
             <form onSubmit={handleCreateTeamSubmit}>
-              <CardContent className="space-y-4 text-xs">
+              <CardContent className="space-y-5 px-6 pb-6 text-sm sm:px-8">
                 <div className="space-y-1">
                   <label
                     htmlFor="teamName"
-                    className="font-semibold text-muted-foreground"
+                    className="font-medium text-slate-700"
                   >
                     Team Name
                   </label>
@@ -578,14 +536,14 @@ export function AdminDashboardClient({
                     name="teamName"
                     placeholder="e.g. Core Platform Engineering"
                     required
-                    className="h-10 text-xs"
+                    className="h-11 rounded-xl border-slate-200"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <label className="font-semibold text-muted-foreground flex items-center justify-between">
+                  <label className="flex items-center justify-between font-medium text-slate-700">
                     <span>Color Accent</span>
-                    <span className="font-mono text-[11px] text-foreground">
+                    <span className="font-mono text-xs tabular-nums text-slate-600">
                       {selectedColor}
                     </span>
                   </label>
@@ -595,7 +553,7 @@ export function AdminDashboardClient({
                         key={c.value}
                         type="button"
                         onClick={() => setSelectedColor(c.value)}
-                        className={`w-7 h-7 rounded-full transition-transform flex items-center justify-center ${
+                        className={`h-8 w-8 rounded-full transition-transform flex items-center justify-center ${
                           selectedColor === c.value
                             ? "scale-110 ring-2 ring-foreground ring-offset-2 ring-offset-background"
                             : "hover:scale-105"
@@ -612,7 +570,7 @@ export function AdminDashboardClient({
                       type="color"
                       value={selectedColor}
                       onChange={(e) => setSelectedColor(e.target.value)}
-                      className="w-7 h-7 rounded-full p-0 border-0 cursor-pointer"
+                      className="h-8 w-8 cursor-pointer rounded-full border-0 p-0"
                       title="Custom Color"
                     />
                   </div>
@@ -621,7 +579,7 @@ export function AdminDashboardClient({
                 <div className="space-y-1">
                   <label
                     htmlFor="managerSelect"
-                    className="font-semibold text-muted-foreground flex items-center justify-between"
+                    className="flex items-center justify-between font-medium text-slate-700"
                   >
                     <span>Manager</span>
                     <span className="text-[10px] text-muted-foreground">
@@ -632,7 +590,7 @@ export function AdminDashboardClient({
                     <select
                       id="managerSelect"
                       name="managerId"
-                      className="w-full h-10 px-3 pl-8 text-xs rounded-md border border-input bg-background text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring appearance-none cursor-pointer"
+                      className="h-11 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                       defaultValue="none"
                     >
                       <option value="none">Assign Later (No Manager)</option>
@@ -642,25 +600,24 @@ export function AdminDashboardClient({
                         </option>
                       ))}
                     </select>
-                    <User className="w-4 h-4 text-muted-foreground absolute left-2.5 top-3 pointer-events-none" />
-                    <ChevronDown className="w-4 h-4 text-muted-foreground absolute right-2.5 top-3 pointer-events-none opacity-60" />
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-slate-500">
                     Only approved managers are listed here.
                   </p>
                 </div>
               </CardContent>
 
-              <div className="p-4 border-t flex justify-end gap-2 bg-muted/20">
+              <div className="flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:px-8">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="h-10 rounded-xl border-slate-200 px-4"
                   onClick={() => setShowNewTeamModal(false)}
                 >
                   Cancel
                 </Button>
-                <Button type="submit" size="sm" disabled={isPending}>
+                <Button type="submit" size="sm" className="h-10 rounded-xl px-4" disabled={isPending}>
                   {isPending ? "Creating Team..." : "Create Team"}
                 </Button>
               </div>
@@ -671,25 +628,25 @@ export function AdminDashboardClient({
 
       {assigningTeam && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/20 p-4"
           onClick={(e) => { if (e.target === e.currentTarget) { setAssigningTeam(null); setAssignManagerInput(""); } }}
         >
-          <Card className="w-full max-w-md shadow-2xl border-border/80">
-            <CardHeader>
-              <CardTitle className="text-lg font-bold">
+          <Card className="w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-xl">
+            <CardHeader className="px-6 pt-6 sm:px-8">
+              <CardTitle className="text-lg font-semibold text-slate-900">
                 Assign a manager
               </CardTitle>
-              <CardDescription className="text-xs">
+              <CardDescription className="text-sm text-slate-500">
                 Add a manager to{" "}
                 <strong>{assigningTeam.name}</strong>.
               </CardDescription>
             </CardHeader>
             <form onSubmit={handleAssignManagerSubmit}>
-              <CardContent className="space-y-4 text-xs">
+              <CardContent className="space-y-5 px-6 pb-6 text-sm sm:px-8">
                 <div className="space-y-1">
                   <label
                     htmlFor="assignManagerSelect"
-                    className="font-semibold text-muted-foreground flex items-center justify-between"
+                    className="flex items-center justify-between font-medium text-slate-700"
                   >
                     <span>Select a manager</span>
                     <span className="text-[10px] text-muted-foreground">
@@ -701,7 +658,7 @@ export function AdminDashboardClient({
                       id="assignManagerSelect"
                       value={assignManagerInput}
                       onChange={(e) => setAssignManagerInput(e.target.value)}
-                      className="w-full h-10 px-3 pl-8 text-xs rounded-md border border-input bg-background text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring appearance-none cursor-pointer"
+                      className="h-11 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                       required
                     >
                       <option value="" disabled>
@@ -715,20 +672,19 @@ export function AdminDashboardClient({
                         </option>
                       ))}
                     </select>
-                    <User className="w-4 h-4 text-muted-foreground absolute left-2.5 top-3 pointer-events-none" />
-                    <ChevronDown className="w-4 h-4 text-muted-foreground absolute right-2.5 top-3 pointer-events-none opacity-60" />
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-slate-500">
                     Only managers not already assigned are listed.
                   </p>
                 </div>
               </CardContent>
 
-              <div className="p-4 border-t flex justify-end gap-2 bg-muted/20">
+              <div className="flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:px-8">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="h-10 rounded-xl border-slate-200 px-4"
                   onClick={() => {
                     setAssigningTeam(null);
                     setAssignManagerInput("");
@@ -739,6 +695,7 @@ export function AdminDashboardClient({
                 <Button
                   type="submit"
                   size="sm"
+                  className="h-10 rounded-xl px-4"
                   disabled={isPending || !assignManagerInput.trim()}
                 >
                   {isPending ? "Assigning..." : "Assign manager"}
