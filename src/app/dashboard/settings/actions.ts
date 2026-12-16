@@ -14,17 +14,18 @@ async function getManagerContext(organizationId: string) {
 
   const { data: member } = await supabase
     .from("organization_members")
-    .select("role")
+    .select("role, approval_status")
     .eq("organization_id", organizationId)
     .eq("user_id", user.id)
     .single();
 
   if (
     !member ||
-    !["owner", "admin", "manager", "super_admin"].includes(member.role)
+    member.role !== "manager" ||
+    member.approval_status !== "approved"
   ) {
     throw new Error(
-      "Unauthorized: only managers, admins, or owners can update team settings.",
+      "Unauthorized: only approved managers can update team settings.",
     );
   }
 
@@ -162,7 +163,7 @@ export async function sendEmployeeInviteAction(
         {
           organization_id: organizationId,
           user_id: profile.id,
-          role: "employee",
+          role: "member",
           approval_status: "approved",
         },
         { onConflict: "organization_id,user_id" },

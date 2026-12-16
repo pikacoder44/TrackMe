@@ -14,15 +14,17 @@ async function checkManagerPermission(organizationId: string) {
 
   const { data: member } = await supabase
     .from("organization_members")
-    .select("role")
+    .select("role, approval_status")
     .eq("organization_id", organizationId)
     .eq("user_id", user.id)
     .single();
 
-  if (!member || !["owner", "admin", "manager"].includes(member.role)) {
-    throw new Error(
-      "Forbidden: only owners, admins, and managers can manage approvals.",
-    );
+  if (
+    !member ||
+    member.role !== "manager" ||
+    member.approval_status !== "approved"
+  ) {
+    throw new Error("Forbidden: only approved managers can manage approvals.");
   }
 
   return { supabase, user };

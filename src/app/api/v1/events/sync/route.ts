@@ -1,119 +1,135 @@
-import { NextResponse, type NextRequest } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { NextResponse, type NextRequest } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { resolveUserSystemRole } from "@/lib/auth-rbac";
 
 interface IngestionEvent {
-  idempotency_key?: string
-  timestamp?: string
-  is_active?: boolean
-  event_type?: string
-  window_title?: string | null
-  app_name?: string | null
-  payload?: Record<string, unknown>
+  idempotency_key?: string;
+  timestamp?: string;
+  is_active?: boolean;
+  event_type?: string;
+  window_title?: string | null;
+  app_name?: string | null;
+  payload?: Record<string, unknown>;
 }
 
 interface IngestionPayload {
-  session_id?: string | null
-  organization_id?: string | null
-  events?: IngestionEvent[]
+  session_id?: string | null;
+  organization_id?: string | null;
+  events?: IngestionEvent[];
 }
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isValidUuid(val: unknown): val is string {
-  return typeof val === 'string' && UUID_REGEX.test(val.trim())
+  return typeof val === "string" && UUID_REGEX.test(val.trim());
 }
 
 export async function OPTIONS() {
-  return new NextResponse(null, { status: 204 })
+  return new NextResponse(null, { status: 204 });
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient()
+    const supabase = await createClient();
 
     const {
       data: { user },
       error: authError,
-    } = await supabase.auth.getUser()
+    } = await supabase.auth.getUser();
 
     if (authError || !user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    let body: IngestionPayload
+    const roleData = await resolveUserSystemRole(supabase, user);
+    if (
+      roleData.role === "super_admin" ||
+      (roleData.role === "manager" && roleData.approvalStatus !== "approved")
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    let body: IngestionPayload;
     try {
-      body = (await request.json()) as IngestionPayload
+      body = (await request.json()) as IngestionPayload;
     } catch {
       return NextResponse.json(
-        { error: 'Invalid JSON body. Please provide a valid JSON payload.' },
-        { status: 400 }
-      )
+        { error: "Invalid JSON body. Please provide a valid JSON payload." },
+        { status: 400 },
+      );
     }
 
-    if (!body || typeof body !== 'object') {
+    if (!body || typeof body !== "object") {
       return NextResponse.json(
-        { error: 'Invalid request body: expected JSON object.' },
-        { status: 400 }
-      )
+        { error: "Invalid request body: expected JSON object." },
+        { status: 400 },
+      );
     }
 
-    const { session_id, organization_id, events } = body
+    const { session_id, organization_id, events } = body;
 
     if (!Array.isArray(events)) {
       return NextResponse.json(
         { error: 'Invalid payload: "events" must be an array.' },
-        { status: 400 }
-      )
+        { status: 400 },
+      );
     }
 
     if (events.length === 0) {
-      return NextResponse.json({ message: 'No events to sync', count: 0 })
+      return NextResponse.json({ message: "No events to sync", count: 0 });
     }
 
-    let orgId = organization_id
+    let orgId = organization_id;
     if (!orgId || !isValidUuid(orgId)) {
       const { data: membership } = await supabase
-        .from('organization_members')
-        .select('organization_id')
-        .eq('user_id', user.id)
+        .from("organization_members")
+        .select("organization_id")
+        .eq("user_id", user.id)
         .limit(1)
-        .maybeSingle()
+        .maybeSingle();
 
-      orgId = membership?.organization_id
+      orgId = membership?.organization_id;
     }
 
     if (!orgId || !isValidUuid(orgId)) {
       return NextResponse.json(
-        { error: 'Missing or invalid organization_id: must be a valid organization UUID.' },
-        { status: 400 }
-      )
+        {
+          error:
+            "Missing or invalid organization_id: must be a valid organization UUID.",
+        },
+        { status: 400 },
+      );
     }
 
-    const safeSessionId = isValidUuid(session_id) ? session_id : null
+    const safeSessionId = isValidUuid(session_id) ? session_id : null;
 
     const records = events.map((event) => {
       const idempotencyKey = isValidUuid(event.idempotency_key)
         ? event.idempotency_key
-        : crypto.randomUUID()
+        : crypto.randomUUID();
 
-      const isActive = typeof event.is_active === 'boolean' ? event.is_active : true
-      const eventType = event.event_type || (isActive ? 'active_tick' : 'idle_tick')
+      const isActive =
+        typeof event.is_active === "boolean" ? event.is_active : true;
+      const eventType =
+        event.event_type || (isActive ? "active_tick" : "idle_tick");
 
       const windowTitle =
-        typeof event.window_title === 'string' && event.window_title.trim().length > 0
+        typeof event.window_title === "string" &&
+        event.window_title.trim().length > 0
           ? event.window_title.trim()
-          : 'Active Window'
+          : "Active Window";
 
       const appName =
-        typeof event.app_name === 'string' && event.app_name.trim().length > 0
+        typeof event.app_name === "string" && event.app_name.trim().length > 0
           ? event.app_name.trim()
-          : 'Web Browser'
+          : "Web Browser";
 
-      let recordedAt = new Date().toISOString()
+      let recordedAt = new Date().toISOString();
       if (event.timestamp) {
-        const parsed = new Date(event.timestamp)
+        const parsed = new Date(event.timestamp);
         if (!isNaN(parsed.getTime())) {
-          recordedAt = parsed.toISOString()
+          recordedAt = parsed.toISOString();
         }
       }
 
@@ -126,85 +142,112 @@ export async function POST(request: NextRequest) {
         window_title: windowTitle,
         app_name: appName,
         payload:
-          event.payload && typeof event.payload === 'object'
+          event.payload && typeof event.payload === "object"
             ? event.payload
             : { is_active: isActive },
         recorded_at: recordedAt,
-      }
-    })
+      };
+    });
 
     try {
       let { data, error } = await supabase
-        .from('activity_events')
-        .upsert(records, { onConflict: 'idempotency_key', ignoreDuplicates: true })
-        .select('id')
+        .from("activity_events")
+        .upsert(records, {
+          onConflict: "idempotency_key",
+          ignoreDuplicates: true,
+        })
+        .select("id");
 
-      if (error && error.code === '23503' && safeSessionId) {
-        const fallbackRecords = records.map((r) => ({ ...r, session_id: null }))
+      if (error && error.code === "23503" && safeSessionId) {
+        const fallbackRecords = records.map((r) => ({
+          ...r,
+          session_id: null,
+        }));
         const retryResult = await supabase
-          .from('activity_events')
-          .upsert(fallbackRecords, { onConflict: 'idempotency_key', ignoreDuplicates: true })
-          .select('id')
-        data = retryResult.data
-        error = retryResult.error
+          .from("activity_events")
+          .upsert(fallbackRecords, {
+            onConflict: "idempotency_key",
+            ignoreDuplicates: true,
+          })
+          .select("id");
+        data = retryResult.data;
+        error = retryResult.error;
       }
 
-      if (error && (error.code === 'PGRST204' || error.message?.includes('column'))) {
+      if (
+        error &&
+        (error.code === "PGRST204" || error.message?.includes("column"))
+      ) {
         const payloadOnlyRecords = records.map((r) => {
           // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          const { app_name, window_title, ...rest } = r
+          const { app_name, window_title, ...rest } = r;
           return {
             ...rest,
             payload: {
-              ...(typeof r.payload === 'object' && r.payload !== null ? r.payload : {}),
+              ...(typeof r.payload === "object" && r.payload !== null
+                ? r.payload
+                : {}),
               app_name: r.app_name,
               window_title: r.window_title,
             },
-          }
-        })
+          };
+        });
         const retryPayloadRes = await supabase
-          .from('activity_events')
+          .from("activity_events")
           .insert(payloadOnlyRecords)
-          .select('id')
-        data = retryPayloadRes.data
-        error = retryPayloadRes.error
+          .select("id");
+        data = retryPayloadRes.data;
+        error = retryPayloadRes.error;
       }
 
-      if (error && (error.code === '42P10' || error.message?.includes('ON CONFLICT'))) {
+      if (
+        error &&
+        (error.code === "42P10" || error.message?.includes("ON CONFLICT"))
+      ) {
         const insertResult = await supabase
-          .from('activity_events')
+          .from("activity_events")
           .insert(records)
-          .select('id')
-        data = insertResult.data
-        error = insertResult.error
+          .select("id");
+        data = insertResult.data;
+        error = insertResult.error;
       }
 
       if (error) {
-        console.error('[SYNC_ERROR]', error)
+        console.error("[SYNC_ERROR]", error);
         return NextResponse.json(
           {
-            error: error.message || 'Database error during event sync',
+            error: error.message || "Database error during event sync",
             code: error.code,
             details: error.details,
             hint: error.hint,
           },
-          { status: 500 }
-        )
+          { status: 500 },
+        );
       }
 
       return NextResponse.json({
-        status: 'success',
+        status: "success",
         received: events.length,
         synced: data?.length ?? events.length,
-      })
+      });
     } catch (insertErr: unknown) {
-      console.error('[SYNC_ERROR] Exception during Supabase insert:', insertErr)
-      const message = insertErr instanceof Error ? insertErr.message : 'Database execution error'
-      return NextResponse.json({ error: message }, { status: 500 })
+      console.error(
+        "[SYNC_ERROR] Exception during Supabase insert:",
+        insertErr,
+      );
+      const message =
+        insertErr instanceof Error
+          ? insertErr.message
+          : "Database execution error";
+      return NextResponse.json({ error: message }, { status: 500 });
     }
   } catch (err: unknown) {
-    console.error('[SYNC_ERROR] Unhandled exception in /api/v1/events/sync:', err)
-    const message = err instanceof Error ? err.message : 'Internal Server Error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    console.error(
+      "[SYNC_ERROR] Unhandled exception in /api/v1/events/sync:",
+      err,
+    );
+    const message =
+      err instanceof Error ? err.message : "Internal Server Error";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

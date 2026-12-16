@@ -1,55 +1,69 @@
-import { createClient } from '@/lib/supabase/server'
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
-import { ApprovalActionButtons } from '@/components/dashboard/approval-action-buttons'
+import { createClient } from "@/lib/supabase/server";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from "@/components/ui/card";
+import { ApprovalActionButtons } from "@/components/dashboard/approval-action-buttons";
 
 function formatSeconds(seconds: number | null) {
-  if (!seconds || seconds <= 0) return '0m'
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  if (hours > 0) return `${hours}h ${minutes}m`
-  return `${minutes}m`
+  if (!seconds || seconds <= 0) return "0m";
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m`;
 }
 
 export default async function ApprovalsPage() {
-  const supabase = await createClient()
+  const supabase = await createClient();
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await supabase.auth.getUser();
 
-  if (!user) return null
+  if (!user) return null;
 
   const { data: memberships } = await supabase
-    .from('organization_members')
-    .select('organization_id, role')
-    .eq('user_id', user.id)
+    .from("organization_members")
+    .select("organization_id, role, approval_status")
+    .eq("user_id", user.id);
 
-  const membership = memberships?.[0]
-  const orgId = membership?.organization_id
-  const isManager = membership && ['owner', 'admin', 'manager'].includes(membership.role)
+  const membership = memberships?.[0];
+  const orgId = membership?.organization_id;
+  const isManager =
+    membership?.role === "manager" && membership.approval_status === "approved";
 
   if (!isManager) {
     return (
       <div className="max-w-4xl mx-auto space-y-6">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Timesheet Approvals</h2>
-          <p className="text-sm text-muted-foreground">Manage organization time approvals.</p>
+          <h2 className="text-2xl font-bold tracking-tight">
+            Timesheet Approvals
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Manage organization time approvals.
+          </p>
         </div>
         <Card className="border-destructive/20 bg-destructive/5">
           <CardHeader>
-            <CardTitle className="text-destructive text-base">Access Restricted</CardTitle>
+            <CardTitle className="text-destructive text-base">
+              Access Restricted
+            </CardTitle>
             <CardDescription>
-              You do not have manager permissions. Only organization owners, admins, and managers can approve or reject timesheets.
+              You do not have approved-manager permissions for this team.
             </CardDescription>
           </CardHeader>
         </Card>
       </div>
-    )
+    );
   }
 
   const { data: pendingEntries } = await supabase
-    .from('time_entries')
-    .select(`
+    .from("time_entries")
+    .select(
+      `
       id,
       description,
       duration_seconds,
@@ -58,15 +72,18 @@ export default async function ApprovalsPage() {
       approval_status,
       project:projects(name),
       user:profiles(full_name, email)
-    `)
-    .eq('organization_id', orgId!)
-    .eq('approval_status', 'pending')
-    .order('started_at', { ascending: false })
+    `,
+    )
+    .eq("organization_id", orgId!)
+    .eq("approval_status", "pending")
+    .order("started_at", { ascending: false });
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight">Timesheet Approvals</h2>
+        <h2 className="text-2xl font-bold tracking-tight">
+          Timesheet Approvals
+        </h2>
         <p className="text-sm text-muted-foreground">
           Review, approve, or reject pending team member timesheets.
         </p>
@@ -76,7 +93,9 @@ export default async function ApprovalsPage() {
         <CardHeader>
           <CardTitle className="text-base">Pending Submissions</CardTitle>
           <CardDescription>
-            {pendingEntries?.length || 0} timesheet {pendingEntries?.length === 1 ? 'entry' : 'entries'} awaiting manager review
+            {pendingEntries?.length || 0} timesheet{" "}
+            {pendingEntries?.length === 1 ? "entry" : "entries"} awaiting
+            manager review
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -87,8 +106,12 @@ export default async function ApprovalsPage() {
           ) : (
             <div className="divide-y">
               {pendingEntries.map((entry) => {
-                const project = Array.isArray(entry.project) ? entry.project[0] : entry.project
-                const member = Array.isArray(entry.user) ? entry.user[0] : entry.user
+                const project = Array.isArray(entry.project)
+                  ? entry.project[0]
+                  : entry.project;
+                const member = Array.isArray(entry.user)
+                  ? entry.user[0]
+                  : entry.user;
                 return (
                   <div
                     key={entry.id}
@@ -97,28 +120,32 @@ export default async function ApprovalsPage() {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-foreground">
-                          {member?.full_name || member?.email || 'Unknown User'}
+                          {member?.full_name || member?.email || "Unknown User"}
                         </span>
                         <span className="text-xs px-2 py-0.5 rounded bg-muted text-muted-foreground">
-                          {project?.name || 'General'}
+                          {project?.name || "General"}
                         </span>
                       </div>
                       <p className="text-sm text-muted-foreground">
-                        {entry.description || 'No description provided'}
+                        {entry.description || "No description provided"}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(entry.started_at).toLocaleString()} • Duration: {formatSeconds(entry.duration_seconds)}
+                        {new Date(entry.started_at).toLocaleString()} •
+                        Duration: {formatSeconds(entry.duration_seconds)}
                       </p>
                     </div>
 
-                    <ApprovalActionButtons entryId={entry.id} organizationId={orgId!} />
+                    <ApprovalActionButtons
+                      entryId={entry.id}
+                      organizationId={orgId!}
+                    />
                   </div>
-                )
+                );
               })}
             </div>
           )}
         </CardContent>
       </Card>
     </div>
-  )
+  );
 }

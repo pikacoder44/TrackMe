@@ -74,15 +74,17 @@ export async function login(formData: FormData) {
       return { error: "Invalid username or password" };
     }
 
-    const { role } = await resolveUserSystemRole(supabase, authData.user);
-
-    if (role === "super_admin") {
-      redirect("/admin/dashboard");
-    } else if (role === "manager" || role === "employee") {
-      redirect("/dashboard");
-    } else {
-      redirect("/install");
-    }
+    const { role, approvalStatus } = await resolveUserSystemRole(
+      supabase,
+      authData.user,
+    );
+    redirect(
+      role === "super_admin"
+        ? "/admin/dashboard"
+        : role === "manager" && approvalStatus === "approved"
+          ? "/dashboard/manager"
+          : "/dashboard",
+    );
   } catch (err: unknown) {
     if (
       err &&
@@ -266,7 +268,7 @@ export async function register(formData: FormData) {
             full_name: fullName,
             username: cleanUsername,
             approval_status: initialStatus,
-            role: "employee",
+            role: "member",
           },
         },
       },
@@ -298,7 +300,7 @@ export async function register(formData: FormData) {
           {
             organization_id: orgId,
             user_id: userId,
-            role: "employee",
+            role: "member",
             approval_status: initialStatus,
           },
           { onConflict: "organization_id,user_id" },
@@ -339,10 +341,6 @@ export async function register(formData: FormData) {
     logSupabaseError("REGISTRATION ERROR:", err);
     return { error: formatSupabaseError(err) };
   }
-}
-
-export async function signup(formData: FormData) {
-  return register(formData);
 }
 
 export async function logout() {

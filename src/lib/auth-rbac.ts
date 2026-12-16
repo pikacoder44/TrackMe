@@ -1,88 +1,131 @@
-import type { SupabaseClient, User } from '@supabase/supabase-js'
+import type { SupabaseClient, User } from "@supabase/supabase-js";
 
-export type SystemRole = 'super_admin' | 'manager' | 'employee'
-export type LegacyRole = 'owner' | 'admin' | 'manager' | 'employee' | 'super_admin'
+export type SystemRole = "super_admin" | "manager" | "member";
+export type ApprovalStatus = "approved" | "pending" | "rejected";
 
-export function getRoleHome(role: string | null | undefined): string {
-  if (!role) return '/login'
-  const normalized = role.toLowerCase().trim()
-  if (normalized === 'super_admin') return '/admin/dashboard'
-  return '/dashboard'
+export function getRoleHome(
+  role: string | null | undefined,
+  approvalStatus: ApprovalStatus = "approved",
+): string {
+  if (!role) return "/login";
+
+  const normalized = role.toLowerCase().trim();
+  if (normalized === "super_admin") return "/admin/dashboard";
+  if (normalized === "manager") {
+    return approvalStatus === "approved" ? "/dashboard/manager" : "/dashboard";
+  }
+  if (normalized === "member" || normalized === "employee") return "/dashboard";
+  return "/login";
 }
 
 export function isSuperAdmin(role: string | null | undefined): boolean {
-  return role?.toLowerCase().trim() === 'super_admin'
+  return role?.toLowerCase().trim() === "super_admin";
 }
 
 export function isManager(role: string | null | undefined): boolean {
-  if (!role) return false
-  const normalized = role.toLowerCase().trim()
-  return ['manager', 'owner', 'admin', 'super_admin'].includes(normalized)
+  return role?.toLowerCase().trim() === "manager";
 }
 
 export function isEmployee(role: string | null | undefined): boolean {
-  return role?.toLowerCase().trim() === 'employee'
+  const normalized = role?.toLowerCase().trim();
+  return normalized === "member" || normalized === "employee";
 }
 
 export async function resolveUserSystemRole(
   supabase: SupabaseClient,
-  user: User
+  user: User,
 ): Promise<{
-  role: SystemRole
-  organizationId: string | null
-  approvalStatus: 'approved' | 'pending' | 'rejected'
+  role: SystemRole;
+  organizationId: string | null;
+  approvalStatus: ApprovalStatus;
 }> {
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role, approval_status')
-    .eq('id', user.id)
-    .maybeSingle()
+  const [profileResult, membershipsResult] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("role, approval_status")
+      .eq("id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("organization_members")
+      .select("organization_id, role, approval_status")
+      .eq("user_id", user.id),
+  ]);
 
-  if (profile?.role === 'super_admin') {
+  const profile = profileResult.data;
+  const memberships = membershipsResult.data || [];
+
+  if (profile?.role === "super_admin") {
     return {
-      role: 'super_admin',
+      role: "super_admin",
       organizationId: null,
-      approvalStatus: 'approved',
-    }
+      approvalStatus: "approved",
+    };
   }
 
-  const { data: memberships } = await supabase
-    .from('organization_members')
-    .select('organization_id, role, approval_status')
-    .eq('user_id', user.id)
-
-  if (memberships && memberships.length > 0) {
-    const hasSuperAdmin = memberships.some((m) => m.role === 'super_admin')
-    if (hasSuperAdmin) {
-      return {
-        role: 'super_admin',
-        organizationId: memberships[0].organization_id,
-        approvalStatus: 'approved',
-      }
-    }
-
-    const managerMembership = memberships.find((m) =>
-      ['manager', 'owner', 'admin'].includes(m.role)
-    )
-    if (managerMembership) {
-      return {
-        role: 'manager',
-        organizationId: managerMembership.organization_id,
-        approvalStatus: (managerMembership.approval_status as 'approved' | 'pending' | 'rejected') || 'approved',
-      }
-    }
-
-    const first = memberships[0]
+  if (profile?.role === "manager") {
+    const managerMembership = memberships.find(
+      (membership) => membership.role === "manager",
+    );
     return {
-      role: 'employee',
-      organizationId: first.organization_id,
-      approvalStatus: (first.approval_status as 'approved' | 'pending' | 'rejected') || 'pending',
-    }
+      role: "manager",
+      organizationId: managerMembership?.organization_id || null,
+      approvalStatus:
+        (profile.approval_status as ApprovalStatus) ||
+        (managerMembership?.approval_status as ApprovalStatus) ||
+        "pending",
+    };
   }
 
-  return {
-    role: (profile?.role as SystemRole) || 'employee',
-    organizationId: null,
-    approvalStatus: (profile?.approval_status as 'approved' | 'pending' | 'rejected') || 'pending',
+  if (profile?.role === "member" || profile?.role === "employee") {
+    const memberMembership = memberships.find(
+      (membership) =>
+        membership.role === "member" || membership.role === "employee",
+    );
+    return {
+      role: "member",
+      organizationId: memberMembership?.organization_id || null,
+      approvalStatus:
+        (profile.approval_status as ApprovalStatus) ||
+        (memberMembership?.approval_status as ApprovalStatus) ||
+        "approved",
+    };
   }
+
+  const superAdminMembership = memberships.find(
+    (membership) => membership.role === "super_admin",
+  );
+  if (superAdminMembership) {
+    return {
+      role: "super_admin",
+      organizationId: null,
+      approvalStatus: "approved",
+    };
+  }
+
+  const managerMembership = memberships.find(
+    (membership) => membership.role === "manager",
+  );
+  if (managerMembership) {
+    return {
+      role: "manager",
+      organizationId: managerMembership.organization_id,
+      approvalStatus:
+        (managerMembership.approval_status as ApprovalStatus) || "pending",
+    };
+  }
+
+  const memberMembership = memberships.find(
+    (membership) =>
+      membership.role === "member" || membership.role === "employee",
+  );
+  if (memberMembership) {
+    return {
+      role: "member",
+      organizationId: memberMembership.organization_id,
+      approvalStatus:
+        (memberMembership.approval_status as ApprovalStatus) || "approved",
+    };
+  }
+
+  return { role: "member", organizationId: null, approvalStatus: "pending" };
 }

@@ -34,10 +34,10 @@ BEGIN
   INSERT INTO public.profiles (id, email, full_name, avatar_url, role)
   VALUES
     (user_superadmin_id, 'admin@trackme.io', 'Platform SuperAdmin', 'https://api.dicebear.com/7.x/avataaars/svg?seed=SuperAdmin', 'super_admin'),
-    (user_owner_id, 'owner@acme.com', 'Alice Owner', 'https://api.dicebear.com/7.x/avataaars/svg?seed=Alice', 'owner'),
+    (user_owner_id, 'manager@acme.com', 'Alice Manager', 'https://api.dicebear.com/7.x/avataaars/svg?seed=Alice', 'manager'),
     (user_manager_id, 'manager@acme.com', 'Bob Manager', 'https://api.dicebear.com/7.x/avataaars/svg?seed=Bob', 'manager'),
-    (user_emp1_id, 'dev1@acme.com', 'Charlie Dev', 'https://api.dicebear.com/7.x/avataaars/svg?seed=Charlie', 'employee'),
-    (user_emp2_id, 'designer@acme.com', 'Diana Designer', 'https://api.dicebear.com/7.x/avataaars/svg?seed=Diana', 'employee')
+    (user_emp1_id, 'dev1@acme.com', 'Charlie Dev', 'https://api.dicebear.com/7.x/avataaars/svg?seed=Charlie', 'member'),
+    (user_emp2_id, 'designer@acme.com', 'Diana Designer', 'https://api.dicebear.com/7.x/avataaars/svg?seed=Diana', 'member')
   ON CONFLICT (id) DO UPDATE 
   SET full_name = EXCLUDED.full_name,
       avatar_url = EXCLUDED.avatar_url,
@@ -60,8 +60,8 @@ BEGIN
   INSERT INTO public.organization_members (organization_id, user_id, role)
   VALUES
     (org_acme_id, user_manager_id, 'manager'),
-    (org_acme_id, user_emp1_id, 'employee'),
-    (org_acme_id, user_emp2_id, 'employee')
+    (org_acme_id, user_emp1_id, 'member'),
+    (org_acme_id, user_emp2_id, 'member')
   ON CONFLICT (organization_id, user_id) DO UPDATE
   SET role = EXCLUDED.role;
 

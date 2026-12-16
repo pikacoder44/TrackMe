@@ -1,5 +1,227 @@
-import { redirect } from 'next/navigation'
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { resolveUserSystemRole } from "@/lib/auth-rbac";
+import {
+  TeamDashboardClient,
+  type EmployeeStatus,
+  type ManagerActivityEvent,
+} from "../dashboard-client";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
+import {
+  PendingApprovals,
+  type PendingMember,
+} from "@/components/dashboard/pending-approvals";
+import { DailyReportUploader } from "@/components/dashboard/daily-report-uploader";
 
-export default function ManagerRedirect() {
-  redirect('/dashboard')
+interface MemberWithProfile {
+  id: string;
+  user_id: string;
+  role: string;
+  approval_status: string | null;
+  created_at: string;
+  profile: {
+    full_name: string | null;
+    email: string;
+    username: string | null;
+  } | null;
+}
+
+interface WorkSession {
+  id: string;
+  user_id: string;
+  status: string;
+  started_at: string;
+}
+
+export default async function ManagerDashboardPage() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const roleData = await resolveUserSystemRole(supabase, user);
+  if (roleData.role !== "manager") {
+    redirect(
+      roleData.role === "super_admin" ? "/admin/dashboard" : "/dashboard",
+    );
+  }
+  if (roleData.approvalStatus !== "approved") redirect("/dashboard");
+  if (!roleData.organizationId) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>No Assigned Team</CardTitle>
+          <CardDescription>
+            A Super Admin must approve and assign this manager to a team.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
+
+  const organizationId = roleData.organizationId;
+  const [orgResult, membersResult, sessionsResult, todayReportResult] =
+    await Promise.all([
+      supabase
+        .from("organizations")
+        .select("id, name")
+        .eq("id", organizationId)
+        .maybeSingle(),
+      supabase
+        .from("organization_members")
+        .select(
+          "id, user_id, role, approval_status, created_at, profile:profiles(full_name, email, username)",
+        )
+        .eq("organization_id", organizationId),
+      supabase
+        .from("work_sessions")
+        .select("id, user_id, status, started_at")
+        .eq("organization_id", organizationId)
+        .in("status", ["active", "paused"]),
+      supabase
+        .from("daily_reports")
+        .select("id, file_name, file_url, created_at")
+        .eq("organization_id", organizationId)
+        .eq("report_date", new Date().toISOString().slice(0, 10))
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+  const allMembers = (membersResult.data ||
+    []) as unknown as MemberWithProfile[];
+  const activeSessions = (sessionsResult.data || []) as WorkSession[];
+  const activeSessionIds = activeSessions.map((session) => session.id);
+
+  // eslint-disable-next-line react-hooks/purity
+  const twelveHoursAgo = new Date(
+    Date.now() - 12 * 60 * 60 * 1000,
+  ).toISOString();
+
+  const eventsResult = activeSessionIds.length
+    ? await supabase
+        .from("activity_events")
+        .select(
+          "id, user_id, session_id, event_type, window_title, app_name, recorded_at, payload",
+        )
+        .eq("organization_id", organizationId)
+        .in("session_id", activeSessionIds)
+        .gte("recorded_at", twelveHoursAgo)
+        .order("recorded_at", { ascending: false })
+        .limit(100)
+    : { data: [] };
+
+  const pendingMembers: PendingMember[] = allMembers
+    .filter((member) => member.role === "member")
+    .filter((member) => member.approval_status === "pending")
+    .map((member) => ({
+      id: member.id,
+      userId: member.user_id,
+      fullName:
+        member.profile?.full_name ||
+        member.profile?.email?.split("@")[0] ||
+        "Unknown",
+      username:
+        member.profile?.username ||
+        member.profile?.email?.split("@")[0] ||
+        "unknown",
+      email: member.profile?.email || "",
+      createdAt: member.created_at,
+    }));
+
+  const approvedMembers = allMembers.filter(
+    (member) =>
+      member.role === "member" &&
+      member.approval_status !== "pending" &&
+      member.approval_status !== "rejected",
+  );
+
+  const rawEvents: ManagerActivityEvent[] = (
+    (eventsResult.data || []) as Array<{
+      id: string;
+      user_id: string;
+      session_id: string;
+      event_type: string;
+      window_title: string | null;
+      app_name: string | null;
+      recorded_at: string;
+      payload: Record<string, unknown> | null;
+    }>
+  ).map((event) => {
+    const payload = event.payload || {};
+    return {
+      id: event.id,
+      userId: event.user_id,
+      sessionId: event.session_id,
+      eventType: event.event_type,
+      windowTitle:
+        event.window_title || (payload.window_title as string) || null,
+      appName: event.app_name || (payload.app_name as string) || "Web Browser",
+      recordedAt: event.recorded_at,
+    };
+  });
+
+  const sessionByUser = new Map(
+    activeSessions.map((session) => [session.user_id, session]),
+  );
+  const latestEventByUser = new Map<string, ManagerActivityEvent>();
+  for (const event of rawEvents) {
+    if (!latestEventByUser.has(event.userId))
+      latestEventByUser.set(event.userId, event);
+  }
+
+  const employeeStatuses: EmployeeStatus[] = approvedMembers.map((member) => {
+    const session = sessionByUser.get(member.user_id);
+    const latestEvent = latestEventByUser.get(member.user_id);
+    return {
+      userId: member.user_id,
+      name:
+        member.profile?.full_name ||
+        member.profile?.email?.split("@")[0] ||
+        "Unknown",
+      email: member.profile?.email || "",
+      role: member.role,
+      status: session
+        ? session.status === "paused"
+          ? "paused"
+          : "active"
+        : "offline",
+      sessionId: session?.id || null,
+      startedAt: session?.started_at || null,
+      lastWindow: latestEvent?.windowTitle || null,
+      lastApp: latestEvent?.appName || null,
+    };
+  });
+
+  const todayReport = todayReportResult.data
+    ? {
+        id: todayReportResult.data.id,
+        fileName: todayReportResult.data.file_name,
+        fileUrl: todayReportResult.data.file_url,
+        createdAt: todayReportResult.data.created_at,
+      }
+    : null;
+
+  return (
+    <div className="space-y-6">
+      <DailyReportUploader
+        organizationId={organizationId}
+        todayReport={todayReport}
+      />
+      <PendingApprovals pendingMembers={pendingMembers} />
+      <TeamDashboardClient
+        organizationName={orgResult.data?.name || "Organization"}
+        organizationId={organizationId}
+        employeeStatuses={employeeStatuses}
+        rawEvents={rawEvents}
+        currentUserRole="manager"
+      />
+    </div>
+  );
 }

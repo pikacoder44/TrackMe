@@ -208,14 +208,15 @@ export async function approveEmployee(memberId: string) {
 
   const { data: callerMember } = await supabase
     .from("organization_members")
-    .select("role")
+    .select("role, approval_status")
     .eq("organization_id", targetMember.organization_id)
     .eq("user_id", user.id)
     .single();
 
   if (
     !callerMember ||
-    !["owner", "admin", "manager"].includes(callerMember.role)
+    callerMember.role !== "manager" ||
+    callerMember.approval_status !== "approved"
   ) {
     return { error: "Unauthorized: manager permissions required" };
   }
@@ -265,14 +266,15 @@ export async function rejectEmployee(memberId: string) {
 
   const { data: callerMember } = await supabase
     .from("organization_members")
-    .select("role")
+    .select("role, approval_status")
     .eq("organization_id", targetMember.organization_id)
     .eq("user_id", user.id)
     .single();
 
   if (
     !callerMember ||
-    !["owner", "admin", "manager"].includes(callerMember.role)
+    callerMember.role !== "manager" ||
+    callerMember.approval_status !== "approved"
   ) {
     return { error: "Unauthorized: manager permissions required" };
   }
@@ -317,14 +319,15 @@ export async function uploadDailyReportAction(formData: FormData) {
 
   const { data: member } = await supabase
     .from("organization_members")
-    .select("role")
+    .select("role, approval_status")
     .eq("organization_id", organizationId)
     .eq("user_id", user.id)
     .single();
 
   if (
     !member ||
-    !["owner", "admin", "manager", "super_admin"].includes(member.role)
+    member.role !== "manager" ||
+    member.approval_status !== "approved"
   ) {
     return {
       error: "Unauthorized: only managers can upload daily team reports.",

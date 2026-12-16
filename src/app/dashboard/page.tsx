@@ -1,209 +1,106 @@
-import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { resolveUserSystemRole } from "@/lib/auth-rbac";
 import {
-  TeamDashboardClient,
-  type EmployeeStatus,
-  type ManagerActivityEvent,
-} from './dashboard-client'
-import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { PendingApprovals, type PendingMember } from '@/components/dashboard/pending-approvals'
-import { DailyReportUploader } from '@/components/dashboard/daily-report-uploader'
+  EmployeeDashboardClient,
+  type ActivityEventItem,
+} from "@/components/dashboard/employee-dashboard-client";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 
-interface MemberWithProfile {
-  id: string
-  user_id: string
-  role: string
-  approval_status?: string | null
-  created_at?: string
-  profile: { full_name: string | null; email: string; username?: string | null } | null
-}
-
-interface WorkSession {
-  id: string
-  user_id: string
-  status: string
-  started_at: string
-}
-
-export default async function DashboardPage() {
-  const supabase = await createClient()
-  const adminSupabase = createAdminClient() || supabase
-
+export default async function MemberDashboardPage() {
+  const supabase = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await supabase.auth.getUser();
 
-  if (!user) redirect('/login')
+  if (!user) redirect("/login");
 
-  const { data: userMemberships } = await adminSupabase
-    .from('organization_members')
-    .select('*, organization:organizations(*)')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false })
-    .limit(1)
+  const roleData = await resolveUserSystemRole(supabase, user);
+  if (roleData.role === "super_admin") redirect("/admin/dashboard");
+  if (roleData.role === "manager") {
+    if (roleData.approvalStatus === "approved") redirect("/dashboard/manager");
+  } else {
+    const { data: membership } = await supabase
+      .from("organization_members")
+      .select("organization_id, approval_status")
+      .eq("user_id", user.id)
+      .eq("role", "member")
+      .maybeSingle();
 
-  const membership = (userMemberships?.[0] as unknown as {
-    role: string
-    organization_id: string
-    organization: { id: string; name: string } | null
-  }) || null
-
-  if (!membership || !membership.organization_id) {
-    return (
-      <div className="max-w-5xl mx-auto py-12">
+    if (!membership?.organization_id) {
+      return (
         <Card>
           <CardHeader>
             <CardTitle>No Active Organization</CardTitle>
             <CardDescription>
-              You must be a member of an organization to view team activity and telemetry.
+              Join a team with a valid Team Code to start tracking.
             </CardDescription>
           </CardHeader>
         </Card>
-      </div>
-    )
-  }
-
-  const orgId = membership.organization_id
-  const orgName =
-    (membership.organization as unknown as { id: string; name: string } | null)?.name ??
-    'Organization'
-
-  // eslint-disable-next-line react-hooks/purity
-  const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString()
-  const todayDateStr = new Date().toISOString().slice(0, 10)
-
-  const [membersResult, sessionsResult, todayReportResult] = await Promise.all([
-    supabase
-      .from('organization_members')
-      .select('id, user_id, role, approval_status, created_at, profile:profiles(full_name, email, username)')
-      .eq('organization_id', orgId),
-    supabase
-      .from('work_sessions')
-      .select('id, user_id, status, started_at')
-      .eq('organization_id', orgId)
-      .in('status', ['active', 'paused']),
-    supabase
-      .from('daily_reports')
-      .select('id, file_name, file_url, created_at')
-      .eq('organization_id', orgId)
-      .eq('report_date', todayDateStr)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-  ])
-
-  const allMembers = (membersResult.data as unknown as MemberWithProfile[]) ?? []
-  const activeSessions = (sessionsResult.data as WorkSession[]) ?? []
-
-  const activeSessionIds = activeSessions.map((s) => s.id)
-  const eventsResult = activeSessionIds.length > 0
-    ? await supabase
-        .from('activity_events')
-        .select('id, user_id, session_id, event_type, window_title, app_name, recorded_at, payload')
-        .eq('organization_id', orgId)
-        .gte('recorded_at', twelveHoursAgo)
-        .in('session_id', activeSessionIds)
-        .order('recorded_at', { ascending: false })
-        .limit(100)
-    : { data: [] }
-
-  const pendingMembers: PendingMember[] = allMembers
-    .filter((m) => m.approval_status === 'pending')
-    .map((m) => ({
-      id: m.id,
-      userId: m.user_id,
-      fullName: m.profile?.full_name ?? m.profile?.email?.split('@')[0] ?? 'Unknown',
-      username: m.profile?.username ?? m.profile?.email?.split('@')[0] ?? 'unknown',
-      email: m.profile?.email ?? '',
-      createdAt: m.created_at ?? new Date().toISOString(),
-    }))
-
-  const approvedMembers = allMembers.filter((m) => m.approval_status !== 'pending' && m.approval_status !== 'rejected')
-
-  const rawEvents: ManagerActivityEvent[] = (eventsResult.data ?? []).map((e: {
-    id: string
-    user_id: string
-    session_id: string
-    event_type: string
-    window_title: string | null
-    app_name: string | null
-    recorded_at: string
-    payload: Record<string, unknown> | null
-  }) => {
-    const payload = typeof e.payload === 'object' && e.payload !== null ? e.payload : {}
-    const appName = e.app_name || (payload.app_name as string) || 'Web Browser'
-    const windowTitle = e.window_title || (payload.window_title as string) || null
-    return {
-      id: e.id,
-      userId: e.user_id,
-      sessionId: e.session_id,
-      eventType: e.event_type,
-      windowTitle,
-      appName,
-      recordedAt: e.recorded_at,
+      );
     }
-  })
 
-  const sessionByUser = new Map<string, WorkSession>()
-  for (const s of activeSessions) {
-    sessionByUser.set(s.user_id, s)
-  }
-
-  const latestEventByUser = new Map<string, ManagerActivityEvent>()
-  for (const e of rawEvents) {
-    if (!latestEventByUser.has(e.userId)) {
-      latestEventByUser.set(e.userId, e)
+    if (
+      membership.approval_status === "pending" ||
+      membership.approval_status === "rejected"
+    ) {
+      redirect("/dashboard");
     }
-  }
 
-  const employeeStatuses: EmployeeStatus[] = approvedMembers.map((m) => {
-    const session = sessionByUser.get(m.user_id)
-    const latestEvent = latestEventByUser.get(m.user_id)
-    const status = session
-      ? session.status === 'paused'
-        ? 'paused'
-        : 'active'
-      : 'offline'
+    const organizationId = membership.organization_id;
+    const [sessionResult, projectsResult] = await Promise.all([
+      supabase
+        .from("work_sessions")
+        .select("id, status, started_at, project_id, notes, organization_id")
+        .eq("organization_id", organizationId)
+        .eq("user_id", user.id)
+        .in("status", ["active", "paused"])
+        .order("started_at", { ascending: false })
+        .maybeSingle(),
+      supabase
+        .from("projects")
+        .select("id, name")
+        .eq("organization_id", organizationId)
+        .eq("is_active", true)
+        .order("name"),
+    ]);
 
-    return {
-      userId: m.user_id,
-      name: m.profile?.full_name ?? m.profile?.email?.split('@')[0] ?? 'Unknown',
-      email: m.profile?.email ?? '',
-      role: m.role,
-      status,
-      sessionId: session?.id ?? null,
-      startedAt: session?.started_at ?? null,
-      lastWindow: latestEvent?.windowTitle ?? null,
-      lastApp: latestEvent?.appName ?? null,
-    }
-  })
+    const activeSession = sessionResult.data as {
+      id: string;
+      status: "active" | "paused";
+      started_at: string;
+      project_id: string | null;
+      notes: string | null;
+      organization_id: string;
+    } | null;
 
-  const isManager = ['owner', 'admin', 'manager'].includes(membership.role)
-  const todayReport = todayReportResult?.data
-    ? {
-        id: todayReportResult.data.id,
-        fileName: todayReportResult.data.file_name,
-        fileUrl: todayReportResult.data.file_url,
-        createdAt: todayReportResult.data.created_at,
-      }
-    : null
+    const eventsResult = activeSession
+      ? await supabase
+          .from("activity_events")
+          .select(
+            "id, session_id, event_type, window_title, app_name, recorded_at",
+          )
+          .eq("organization_id", organizationId)
+          .eq("session_id", activeSession.id)
+          .eq("user_id", user.id)
+          .order("recorded_at", { ascending: false })
+          .limit(100)
+      : { data: [] };
 
-  return (
-    <div className="space-y-6">
-      {isManager && (
-        <>
-          <DailyReportUploader organizationId={orgId} todayReport={todayReport} />
-          <PendingApprovals pendingMembers={pendingMembers} />
-        </>
-      )}
-      <TeamDashboardClient
-        organizationName={orgName}
-        organizationId={orgId}
-        employeeStatuses={employeeStatuses}
-        rawEvents={rawEvents}
-        currentUserRole={membership.role}
+    return (
+      <EmployeeDashboardClient
+        organizationId={organizationId}
+        activeSession={activeSession}
+        projects={projectsResult.data || []}
+        initialEvents={(eventsResult.data || []) as ActivityEventItem[]}
       />
-    </div>
-  )
+    );
+  }
+
+  return null;
 }
