@@ -7,12 +7,6 @@ import {
   type ManagerActivityEvent,
 } from "./dashboard-client";
 import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
-import {
   PendingApprovals,
   type PendingMember,
 } from "@/components/dashboard/pending-approvals";
@@ -38,6 +32,12 @@ interface WorkSession {
   started_at: string;
 }
 
+const REMINDER_STYLES = {
+  1: "border-sky-500/40 bg-sky-500/10 text-sky-800 dark:text-sky-300",
+  2: "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+  3: "border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-300",
+} as const;
+
 export default async function ManagerDashboardPage() {
   const supabase = await createClient();
   const {
@@ -50,47 +50,60 @@ export default async function ManagerDashboardPage() {
     redirect(roleData.role === "super_admin" ? "/admin" : "/member");
   }
   if (roleData.approvalStatus !== "approved") redirect("/pending");
-  if (!roleData.organizationId) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>No team yet</CardTitle>
-          <CardDescription>
-            An admin will assign you to a team after reviewing your account.
-          </CardDescription>
-        </CardHeader>
-      </Card>
-    );
-  }
 
-  const organizationId = roleData.organizationId;
-  const [orgResult, membersResult, sessionsResult, todayReportResult] =
-    await Promise.all([
-      supabase
-        .from("organizations")
-        .select("id, name")
-        .eq("id", organizationId)
-        .maybeSingle(),
-      supabase
-        .from("organization_members")
-        .select(
-          "id, user_id, role, approval_status, created_at, profile:profiles(full_name, email, username)",
-        )
-        .eq("organization_id", organizationId),
-      supabase
-        .from("work_sessions")
-        .select("id, user_id, status, started_at")
-        .eq("organization_id", organizationId)
-        .in("status", ["active", "paused"]),
-      supabase
-        .from("daily_reports")
-        .select("id, file_name, file_url, created_at")
-        .eq("organization_id", organizationId)
-        .eq("report_date", new Date().toISOString().slice(0, 10))
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-    ]);
+  const { data: approvedAssignment } = await supabase
+    .from("organization_members")
+    .select("organization_id")
+    .eq("user_id", user.id)
+    .eq("role", "manager")
+    .eq("approval_status", "approved")
+    .limit(1)
+    .maybeSingle();
+  if (!approvedAssignment) redirect("/pending");
+
+  const organizationId = approvedAssignment.organization_id;
+  const todayStart = new Date(
+    `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`,
+  ).toISOString();
+  const [
+    orgResult,
+    membersResult,
+    sessionsResult,
+    todayReportResult,
+    remindersResult,
+  ] = await Promise.all([
+    supabase
+      .from("organizations")
+      .select("id, name")
+      .eq("id", organizationId)
+      .maybeSingle(),
+    supabase
+      .from("organization_members")
+      .select(
+        "id, user_id, role, approval_status, created_at, profile:profiles(full_name, email, username)",
+      )
+      .eq("organization_id", organizationId),
+    supabase
+      .from("work_sessions")
+      .select("id, user_id, status, started_at")
+      .eq("organization_id", organizationId)
+      .in("status", ["active", "paused"]),
+    supabase
+      .from("daily_reports")
+      .select("id, file_name, file_url, created_at")
+      .eq("organization_id", organizationId)
+      .eq("report_date", new Date().toISOString().slice(0, 10))
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("manager_notifications")
+      .select("id, reminder_level, notified_at")
+      .eq("manager_id", user.id)
+      .eq("organization_id", organizationId)
+      .gte("notified_at", todayStart)
+      .order("notified_at", { ascending: true }),
+  ]);
 
   const allMembers = (membersResult.data ||
     []) as unknown as MemberWithProfile[];
@@ -208,6 +221,25 @@ export default async function ManagerDashboardPage() {
 
   return (
     <div className="space-y-6">
+      {remindersResult.data?.map((reminder) => {
+        const level = Math.min(
+          3,
+          Math.max(1, Number(reminder.reminder_level) || 1),
+        ) as 1 | 2 | 3;
+
+        return (
+          <aside
+            key={reminder.id}
+            className={`rounded-xl border px-4 py-3 ${REMINDER_STYLES[level]}`}
+            role="status"
+          >
+            <p className="font-semibold">Report reminder ({level} of 3)</p>
+            <p className="mt-1 text-sm opacity-90">
+              Please upload today&apos;s team report.
+            </p>
+          </aside>
+        );
+      })}
       <TeamDashboardClient
         organizationName={orgResult.data?.name || "Team"}
         organizationId={organizationId}

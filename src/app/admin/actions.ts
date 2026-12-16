@@ -1,76 +1,82 @@
-'use server'
+"use server";
 
-import { revalidatePath } from 'next/cache'
-import { createClient } from '@/lib/supabase/server'
-import { resolveUserSystemRole } from '@/lib/auth-rbac'
-import { getManagerUnassignmentScope } from '@/lib/admin-dashboard'
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { resolveUserSystemRole } from "@/lib/auth-rbac";
+import { getManagerUnassignmentScope } from "@/lib/admin-dashboard";
 
-import { createAdminClient } from '@/lib/supabase/admin'
+import { createAdminClient } from "@/lib/supabase/admin";
 
 async function assertSuperAdmin() {
-  const supabase = await createClient()
+  const supabase = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await supabase.auth.getUser();
 
-  if (!user) throw new Error('Unauthorized')
+  if (!user) throw new Error("Unauthorized");
 
-  const { role } = await resolveUserSystemRole(supabase, user)
-  if (role !== 'super_admin') {
-    throw new Error('Forbidden: Super Admin access required.')
+  const { role } = await resolveUserSystemRole(supabase, user);
+  if (role !== "super_admin") {
+    throw new Error("Forbidden: Super Admin access required.");
   }
 
-  return { supabase, user }
+  return { supabase, user };
 }
 
 /** Returns only real registered approved managers (tied to actual auth.users). */
 export async function getCandidateManagers() {
-  const { supabase } = await assertSuperAdmin()
-  const adminClient = createAdminClient()
-  const db = adminClient || supabase
+  const { supabase } = await assertSuperAdmin();
+  const adminClient = createAdminClient();
+  const db = adminClient || supabase;
 
   const { data, error } = await db
-    .from('profiles')
-    .select('id, full_name, username, email, role, approval_status')
-    .eq('role', 'manager')
-    .eq('approval_status', 'approved')
-    .order('username')
+    .from("profiles")
+    .select("id, full_name, username, email, role, approval_status")
+    .eq("role", "manager")
+    .eq("approval_status", "approved")
+    .order("username");
 
   if (error || !data) {
-    return []
+    return [];
   }
 
   return data.map((p) => ({
     id: p.id,
-    username: p.username || (p.email ? p.email.split('@')[0] : 'manager'),
-    fullName: p.full_name || p.username || (p.email ? p.email.split('@')[0] : 'Manager'),
-    email: p.email || '',
-  }))
+    username: p.username || (p.email ? p.email.split("@")[0] : "manager"),
+    fullName:
+      p.full_name ||
+      p.username ||
+      (p.email ? p.email.split("@")[0] : "Manager"),
+    email: p.email || "",
+  }));
 }
 
 export async function createTeamAction(formData: FormData) {
-  const teamName = ((formData.get('teamName') as string) || '').trim()
-  const teamColor = ((formData.get('teamColor') as string) || '#3B82F6').trim()
+  const teamName = ((formData.get("teamName") as string) || "").trim();
+  const teamColor = ((formData.get("teamColor") as string) || "#3B82F6").trim();
   const rawManager = (
-    (formData.get('managerId') as string) ||
-    (formData.get('managerUsername') as string) ||
-    ''
-  ).trim()
+    (formData.get("managerId") as string) ||
+    (formData.get("managerUsername") as string) ||
+    ""
+  ).trim();
 
   if (!teamName) {
-    return { error: 'Team name is required.' }
+    return { error: "Team name is required." };
   }
 
   try {
-    const { supabase } = await assertSuperAdmin()
-    const adminClient = createAdminClient()
-    const db = adminClient || supabase
+    const { supabase } = await assertSuperAdmin();
+    const adminClient = createAdminClient();
+    const db = adminClient || supabase;
 
-    const teamCode = `TRACK-${Math.floor(1000 + Math.random() * 9000)}`
-    const slug = teamName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+    const teamCode = `TRACK-${Math.floor(1000 + Math.random() * 9000)}`;
+    const slug = teamName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
 
     const { data: newOrg, error: orgError } = await db
-      .from('organizations')
+      .from("organizations")
       .insert({
         name: teamName,
         slug,
@@ -78,236 +84,275 @@ export async function createTeamAction(formData: FormData) {
         color: teamColor,
         require_approval: false,
       })
-      .select('id, name, team_code, color')
-      .single()
+      .select("id, name, team_code, color")
+      .single();
 
     if (orgError) {
-      return { error: orgError.message }
+      return { error: orgError.message };
     }
 
-    if (rawManager && rawManager !== 'none' && newOrg) {
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawManager)
+    if (rawManager && rawManager !== "none" && newOrg) {
+      const isUuid =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          rawManager,
+        );
 
       let query = db
-        .from('profiles')
-        .select('id, username, email, role, approval_status')
+        .from("profiles")
+        .select("id, username, email, role, approval_status");
       if (isUuid) {
-        query = query.or(`id.eq.${rawManager},username.ilike.${rawManager},email.ilike.${rawManager}`)
+        query = query.or(
+          `id.eq.${rawManager},username.ilike.${rawManager},email.ilike.${rawManager}`,
+        );
       } else {
-        query = query.or(`username.ilike.${rawManager},email.ilike.${rawManager}`)
+        query = query.or(
+          `username.ilike.${rawManager},email.ilike.${rawManager}`,
+        );
       }
 
-      const { data: managerProfile } = await query.maybeSingle()
+      const { data: managerProfile } = await query.maybeSingle();
 
       // Only assign if this is a real approved manager
-      if (managerProfile && managerProfile.role === 'manager' && managerProfile.approval_status === 'approved') {
-        await db.from('organization_members').upsert(
+      if (
+        managerProfile &&
+        managerProfile.role === "manager" &&
+        managerProfile.approval_status === "approved"
+      ) {
+        await db.from("organization_members").upsert(
           {
             organization_id: newOrg.id,
             user_id: managerProfile.id,
-            role: 'manager',
-            approval_status: 'approved',
+            role: "manager",
+            approval_status: "approved",
           },
-          { onConflict: 'organization_id,user_id' }
-        )
+          { onConflict: "organization_id,user_id" },
+        );
       }
     }
 
-    revalidatePath('/admin', 'page')
-    revalidatePath('/admin', 'layout')
-    return { success: true, team: newOrg }
+    revalidatePath("/admin", "page");
+    revalidatePath("/admin", "layout");
+    return { success: true, team: newOrg };
   } catch (err: unknown) {
     return {
-      error: err instanceof Error ? err.message : 'Failed to create team.',
-    }
+      error: err instanceof Error ? err.message : "Failed to create team.",
+    };
   }
 }
 
-export async function notifyManagerAction(managerId: string, organizationId: string) {
-  if (!managerId) return { error: 'Manager ID is required.' }
+export async function notifyManagerAction(
+  managerId: string,
+  organizationId: string,
+) {
+  const uuidPattern =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidPattern.test(managerId) || !uuidPattern.test(organizationId)) {
+    return { error: "A valid manager and team are required." };
+  }
 
   try {
-    const { supabase } = await assertSuperAdmin()
-    const adminClient = createAdminClient()
-    const db = adminClient || supabase
+    const adminClient = createAdminClient();
+    if (!adminClient) return { error: "Reminder service is unavailable." };
+    await assertSuperAdmin();
 
-    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+    const reminderDb = adminClient as unknown as {
+      rpc: (
+        functionName: string,
+        args: Record<string, string>,
+      ) => Promise<{
+        data: Array<{
+          reminder_level: number | null;
+          error_message: string | null;
+        }> | null;
+        error: { message: string } | null;
+      }>;
+    };
+    const { data, error } = await reminderDb.rpc(
+      "create_manager_report_reminder",
+      {
+        target_manager_id: managerId,
+        target_organization_id: organizationId,
+      },
+    );
 
-    const { data: recentNotice } = await db
-      .from('manager_notifications')
-      .select('id, notified_at')
-      .eq('manager_id', managerId)
-      .gte('notified_at', twentyFourHoursAgo)
-      .order('notified_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-
-    if (recentNotice) {
-      const noticeDate = new Date(recentNotice.notified_at)
-      const hoursRemaining = Math.max(
-        1,
-        24 - Math.floor((Date.now() - noticeDate.getTime()) / (1000 * 60 * 60))
-      )
+    if (error)
+      return { error: "Could not send the reminder. Please try again." };
+    const result = data?.[0];
+    if (!result || result.error_message || !result.reminder_level) {
       return {
-        error: `Manager was already notified today. Cool-down active (${hoursRemaining}h remaining).`,
-      }
+        error:
+          result?.error_message ||
+          "Could not send the reminder. Please try again.",
+      };
     }
 
-    const { error: insertError } = await db
-      .from('manager_notifications')
-      .insert({
-        manager_id: managerId,
-        organization_id: organizationId,
-      })
-
-    if (insertError) {
-      return { error: insertError.message }
-    }
-
-    revalidatePath('/admin', 'page')
-    revalidatePath('/admin', 'layout')
-    return { success: true, notifiedAt: new Date().toISOString() }
+    revalidatePath("/admin", "page");
+    revalidatePath("/admin", "layout");
+    revalidatePath("/manager", "page");
+    return { success: true, reminderLevel: result.reminder_level };
   } catch (err: unknown) {
     return {
-      error: err instanceof Error ? err.message : 'Failed to notify manager.',
-    }
+      error: err instanceof Error ? err.message : "Failed to send reminder.",
+    };
   }
 }
 
-export async function assignManagerToTeamAction(teamId: string, managerUsername: string) {
-  const cleanIdentifier = (managerUsername || '').trim().toLowerCase()
+export async function assignManagerToTeamAction(
+  teamId: string,
+  managerUsername: string,
+) {
+  const cleanIdentifier = (managerUsername || "").trim().toLowerCase();
   if (!teamId || !cleanIdentifier) {
-    return { error: 'Team and Manager selection are required.' }
+    return { error: "Team and Manager selection are required." };
   }
 
   try {
-    const { supabase } = await assertSuperAdmin()
-    const adminClient = createAdminClient()
-    const db = adminClient || supabase
+    const { supabase } = await assertSuperAdmin();
+    const adminClient = createAdminClient();
+    const db = adminClient || supabase;
 
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanIdentifier)
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        cleanIdentifier,
+      );
 
     let query = db
-      .from('profiles')
-      .select('id, username, email, role, approval_status')
+      .from("profiles")
+      .select("id, username, email, role, approval_status");
     if (isUuid) {
-      query = query.or(`id.eq.${cleanIdentifier},username.ilike.${cleanIdentifier},email.ilike.${cleanIdentifier}`)
+      query = query.or(
+        `id.eq.${cleanIdentifier},username.ilike.${cleanIdentifier},email.ilike.${cleanIdentifier}`,
+      );
     } else {
-      query = query.or(`username.ilike.${cleanIdentifier},email.ilike.${cleanIdentifier}`)
+      query = query.or(
+        `username.ilike.${cleanIdentifier},email.ilike.${cleanIdentifier}`,
+      );
     }
 
-    const { data: managerProfile } = await query.maybeSingle()
+    const { data: managerProfile } = await query.maybeSingle();
 
     if (!managerProfile) {
-      return { error: `Profile "${managerUsername}" not found. Please verify the selection.` }
+      return {
+        error: `Profile "${managerUsername}" not found. Please verify the selection.`,
+      };
     }
 
     // Only approved managers with real accounts may be assigned
-    if (managerProfile.role !== 'manager' || managerProfile.approval_status !== 'approved') {
-      return { error: 'Only approved managers can be assigned to a team.' }
+    if (
+      managerProfile.role !== "manager" ||
+      managerProfile.approval_status !== "approved"
+    ) {
+      return { error: "Only approved managers can be assigned to a team." };
     }
 
-    const { error: upsertError } = await db.from('organization_members').upsert(
+    const { error: upsertError } = await db.from("organization_members").upsert(
       {
         organization_id: teamId,
         user_id: managerProfile.id,
-        role: 'manager',
-        approval_status: 'approved',
+        role: "manager",
+        approval_status: "approved",
       },
-      { onConflict: 'organization_id,user_id' }
-    )
+      { onConflict: "organization_id,user_id" },
+    );
 
     if (upsertError) {
-      return { error: upsertError.message }
+      return { error: upsertError.message };
     }
 
-    revalidatePath('/admin', 'page')
-    revalidatePath('/admin', 'layout')
-    return { success: true, message: 'Manager assigned successfully.' }
+    revalidatePath("/admin", "page");
+    revalidatePath("/admin", "layout");
+    return { success: true, message: "Manager assigned successfully." };
   } catch (err: unknown) {
     return {
-      error: err instanceof Error ? err.message : 'Failed to assign manager.',
-    }
+      error: err instanceof Error ? err.message : "Failed to assign manager.",
+    };
   }
 }
 
-export async function unassignManagerFromTeamAction(organizationId: string, userId: string) {
+export async function unassignManagerFromTeamAction(
+  organizationId: string,
+  userId: string,
+) {
   if (!organizationId || !userId) {
-    return { error: 'Team and Manager selection are required.' }
+    return { error: "Team and Manager selection are required." };
   }
 
   try {
-    const { supabase } = await assertSuperAdmin()
-    const adminClient = createAdminClient()
-    const db = adminClient || supabase
-    const scope = getManagerUnassignmentScope(organizationId, userId)
+    const { supabase } = await assertSuperAdmin();
+    const adminClient = createAdminClient();
+    const db = adminClient || supabase;
+    const scope = getManagerUnassignmentScope(organizationId, userId);
 
     const { data, error } = await db
-      .from('organization_members')
+      .from("organization_members")
       .delete()
       .match(scope)
-      .select('id')
-      .maybeSingle()
+      .select("id")
+      .maybeSingle();
 
-    if (error) return { error: error.message }
-    if (!data) return { error: 'Manager assignment not found.' }
+    if (error) return { error: error.message };
+    if (!data) return { error: "Manager assignment not found." };
 
-    revalidatePath('/admin', 'page')
-    revalidatePath('/admin', 'layout')
-    return { success: true }
+    revalidatePath("/admin", "page");
+    revalidatePath("/admin", "layout");
+    return { success: true };
   } catch (err: unknown) {
     return {
-      error: err instanceof Error ? err.message : 'Failed to unassign manager.',
-    }
+      error: err instanceof Error ? err.message : "Failed to unassign manager.",
+    };
   }
 }
 
 /** Approve a pending manager registration. */
 export async function approveManagerAction(managerId: string) {
-  if (!managerId) return { error: 'Manager ID is required.' }
+  if (!managerId) return { error: "Manager ID is required." };
 
   try {
-    await assertSuperAdmin()
-    const adminClient = createAdminClient()
-    if (!adminClient) return { error: 'Admin client unavailable.' }
+    await assertSuperAdmin();
+    const adminClient = createAdminClient();
+    if (!adminClient) return { error: "Admin client unavailable." };
 
     const { error } = await adminClient
-      .from('profiles')
-      .update({ approval_status: 'approved' })
-      .eq('id', managerId)
-      .eq('role', 'manager')
+      .from("profiles")
+      .update({ approval_status: "approved" })
+      .eq("id", managerId)
+      .eq("role", "manager");
 
-    if (error) return { error: error.message }
+    if (error) return { error: error.message };
 
-    revalidatePath('/admin', 'page')
-    revalidatePath('/admin', 'layout')
-    return { success: true }
+    revalidatePath("/admin", "page");
+    revalidatePath("/admin", "layout");
+    return { success: true };
   } catch (err: unknown) {
-    return { error: err instanceof Error ? err.message : 'Failed to approve manager.' }
+    return {
+      error: err instanceof Error ? err.message : "Failed to approve manager.",
+    };
   }
 }
 
 /** Reject a pending manager registration. */
 export async function rejectManagerAction(managerId: string) {
-  if (!managerId) return { error: 'Manager ID is required.' }
+  if (!managerId) return { error: "Manager ID is required." };
 
   try {
-    await assertSuperAdmin()
-    const adminClient = createAdminClient()
-    if (!adminClient) return { error: 'Admin client unavailable.' }
+    await assertSuperAdmin();
+    const adminClient = createAdminClient();
+    if (!adminClient) return { error: "Admin client unavailable." };
 
     const { error } = await adminClient
-      .from('profiles')
-      .update({ approval_status: 'rejected' })
-      .eq('id', managerId)
-      .eq('role', 'manager')
+      .from("profiles")
+      .update({ approval_status: "rejected" })
+      .eq("id", managerId)
+      .eq("role", "manager");
 
-    if (error) return { error: error.message }
+    if (error) return { error: error.message };
 
-    revalidatePath('/admin', 'page')
-    revalidatePath('/admin', 'layout')
-    return { success: true }
+    revalidatePath("/admin", "page");
+    revalidatePath("/admin", "layout");
+    return { success: true };
   } catch (err: unknown) {
-    return { error: err instanceof Error ? err.message : 'Failed to reject manager.' }
+    return {
+      error: err instanceof Error ? err.message : "Failed to reject manager.",
+    };
   }
 }

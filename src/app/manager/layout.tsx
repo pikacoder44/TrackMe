@@ -31,15 +31,18 @@ export default async function ManagerLayout({
       .eq("user_id", user.id)
       .eq("role", "manager")
       .eq("approval_status", "approved")
+      .limit(1)
       .maybeSingle(),
   ]);
+
+  if (!membershipResult.data) redirect("/pending");
 
   const organization = membershipResult.data?.organization as {
     name?: string;
   } | null;
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       <DashboardHeader
         links={[
           { href: "/manager", label: "Overview" },

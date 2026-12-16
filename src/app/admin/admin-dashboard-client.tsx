@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
   Card,
   CardHeader,
@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Copy, Check, Download, AlertCircle, Mail } from "lucide-react";
+import { Check, ChevronDown, Download, AlertCircle, Mail } from "lucide-react";
 import {
   createTeamAction,
   notifyManagerAction,
@@ -35,6 +35,7 @@ interface TeamManagerInfo {
   hasUploadedToday: boolean;
   isNotifiedToday: boolean;
   lastNotifiedAt: string | null;
+  reminderCount: number;
 }
 
 interface TeamReportInfo extends TodayReportInfo {
@@ -86,15 +87,177 @@ const PRESET_COLORS = [
   { label: "Orange", value: "#EA580C" },
 ];
 
+interface TeamRowProps {
+  team: TeamItem;
+  reminderCounts: Record<string, number>;
+  isPending: boolean;
+  onAssign: (team: TeamItem) => void;
+  onRemind: (manager: TeamManagerInfo, team: TeamItem) => void;
+  onUnassign: (team: TeamItem, manager: TeamManagerInfo) => void;
+}
+
+function TeamRow({
+  team,
+  reminderCounts,
+  isPending,
+  onAssign,
+  onRemind,
+  onUnassign,
+}: TeamRowProps) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <>
+      <tr className="align-middle transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/70">
+        <td className="px-5 py-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <span
+              className="h-2.5 w-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: team.color }}
+            />
+            <span className="font-semibold text-slate-900 dark:text-slate-100">
+              {team.name}
+            </span>
+          </div>
+        </td>
+        <td className="px-5 py-4 text-slate-600 dark:text-slate-300 sm:px-6">
+          {team.managers.length > 0
+            ? team.managers.map((manager) => manager.fullName).join(", ")
+            : "Unassigned"}
+        </td>
+        <td className="px-5 py-4 text-right sm:px-6">
+          <button
+            type="button"
+            aria-label={`${isOpen ? "Collapse" : "Expand"} ${team.name}`}
+            aria-expanded={isOpen}
+            title={`${isOpen ? "Collapse" : "Expand"} ${team.name}`}
+            className="inline-flex size-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-indigo-300"
+            onClick={() => setIsOpen((open) => !open)}
+          >
+            <ChevronDown
+              aria-hidden="true"
+              className={`size-4 transition-transform duration-200 ease-out ${isOpen ? "rotate-180" : ""}`}
+            />
+          </button>
+        </td>
+      </tr>
+      <tr>
+        <td colSpan={3} className="p-0">
+          <div
+            aria-hidden={!isOpen}
+            className={`grid overflow-hidden transition-all duration-200 ease-out ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+          >
+            <div className="min-h-0 overflow-hidden" inert={!isOpen}>
+              <div className="space-y-5 border-t border-slate-200 bg-slate-100/90 px-5 py-5 text-slate-900 dark:border-slate-800 dark:bg-slate-950/80 dark:text-slate-100 sm:px-6">
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="font-semibold">Managers</h3>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-9 rounded-lg bg-indigo-600 px-4 text-white transition-colors hover:bg-indigo-500 active:scale-[0.98] dark:bg-indigo-500 dark:hover:bg-indigo-400"
+                      onClick={() => onAssign(team)}
+                    >
+                      Assign Manager
+                    </Button>
+                  </div>
+                  {team.managers.length > 0 ? (
+                    <ul className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+                      {team.managers.map((manager) => {
+                        const report = team.todayReports.find(
+                          (item) => item.managerId === manager.userId,
+                        );
+                        const reminderCount =
+                          reminderCounts[manager.userId] ??
+                          manager.reminderCount;
+                        const reminderLimitReached = reminderCount >= 3;
+
+                        return (
+                          <li
+                            key={manager.userId}
+                            className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold">
+                                {manager.fullName}
+                              </p>
+                              <p className="truncate text-sm text-slate-500 dark:text-slate-400">
+                                {manager.email}
+                              </p>
+                              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                                {manager.hasUploadedToday
+                                  ? "Report submitted today"
+                                  : "No report submitted today"}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 flex-wrap gap-2">
+                              {report ? (
+                                <a
+                                  href={report.fileUrl}
+                                  download={report.fileName}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950"
+                                >
+                                  <Download
+                                    aria-hidden="true"
+                                    className="size-4"
+                                  />
+                                  Download Report
+                                </a>
+                              ) : !manager.hasUploadedToday ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  className="h-9 rounded-lg bg-sky-600 px-3 text-white transition-colors hover:bg-sky-500 active:scale-[0.98] disabled:bg-slate-400 dark:bg-sky-500 dark:hover:bg-sky-400"
+                                  disabled={isPending || reminderLimitReached}
+                                  onClick={() => onRemind(manager, team)}
+                                >
+                                  {reminderLimitReached
+                                    ? "Reminded (3/3)"
+                                    : reminderCount > 0
+                                      ? `Remind (${reminderCount}/3)`
+                                      : "Remind"}
+                                </Button>
+                              ) : null}
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-9 rounded-lg border-rose-200 text-rose-700 transition-colors hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/50"
+                                disabled={isPending}
+                                onClick={() => onUnassign(team, manager)}
+                              >
+                                Remove
+                              </Button>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="rounded-xl border border-slate-200 bg-white px-4 py-4 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                      No managers assigned.
+                    </p>
+                  )}
+                </section>
+              </div>
+            </div>
+          </div>
+        </td>
+      </tr>
+    </>
+  );
+}
+
 export function AdminDashboardClient({
   teams,
   candidateManagers,
   pendingManagers = [],
 }: AdminDashboardClientProps) {
-  const [openTeamIds, setOpenTeamIds] = useState<Record<string, boolean>>({});
-  const [localNotified, setLocalNotified] = useState<Record<string, boolean>>(
-    {},
-  );
+  const [localReminderCounts, setLocalReminderCounts] = useState<
+    Record<string, number>
+  >({});
 
   const [showNewTeamModal, setShowNewTeamModal] = useState(false);
   const [assigningTeam, setAssigningTeam] = useState<TeamItem | null>(null);
@@ -102,28 +265,11 @@ export function AdminDashboardClient({
   const [selectedColor, setSelectedColor] = useState<string>(
     PRESET_COLORS[0].value,
   );
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
-
   const [message, setMessage] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
   const [isPending, startTransition] = useTransition();
-
-  const toggleAccordion = (teamId: string) => {
-    setOpenTeamIds((prev) => ({
-      ...prev,
-      [teamId]: !prev[teamId],
-    }));
-  };
-
-  const handleCopyLink = (code: string) => {
-    if (!code) return;
-    const link = `${window.location.origin}/join/${code}`;
-    navigator.clipboard.writeText(link);
-    setCopiedCode(code);
-    setTimeout(() => setCopiedCode(null), 2500);
-  };
 
   const handleCreateTeamSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -154,6 +300,7 @@ export function AdminDashboardClient({
     managerId: string,
     orgId: string,
     managerName: string,
+    currentReminderCount: number,
   ) => {
     setMessage(null);
     startTransition(async () => {
@@ -164,7 +311,10 @@ export function AdminDashboardClient({
           text: "Could not send the reminder. Please try again.",
         });
       } else {
-        setLocalNotified((prev) => ({ ...prev, [managerId]: true }));
+        setLocalReminderCounts((prev) => ({
+          ...prev,
+          [managerId]: res.reminderLevel ?? currentReminderCount + 1,
+        }));
         setMessage({
           type: "success",
           text: `Reminder sent to ${managerName}.`,
@@ -256,8 +406,8 @@ export function AdminDashboardClient({
         <div
           className={`flex items-center justify-between gap-4 rounded-xl border px-4 py-3 text-sm font-medium ${
             message.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-rose-200 bg-rose-50 text-rose-800"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
+              : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
           }`}
         >
           <div className="flex items-center gap-2">
@@ -279,7 +429,7 @@ export function AdminDashboardClient({
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
             Manager approvals
           </h1>
         </div>
@@ -298,7 +448,7 @@ export function AdminDashboardClient({
       {pendingManagers.length > 0 ? (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
-            <h2 className="text-lg font-semibold text-slate-900">
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
               Pending requests ({pendingManagers.length})
             </h2>
           </div>
@@ -306,7 +456,7 @@ export function AdminDashboardClient({
             {pendingManagers.map((mgr) => (
               <div
                 key={mgr.id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 sm:flex-row sm:items-center sm:px-6"
+                className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:px-6"
               >
                 <div className="space-y-0.5">
                   <div className="font-semibold text-sm text-foreground">
@@ -323,7 +473,7 @@ export function AdminDashboardClient({
                 <div className="flex items-center gap-2 shrink-0">
                   <Button
                     size="sm"
-                    className="h-9 rounded-lg bg-slate-900 px-4 text-sm text-white hover:bg-slate-700"
+                    className="h-9 rounded-lg bg-emerald-600 px-4 text-sm text-white transition-colors hover:bg-emerald-500"
                     disabled={isPending}
                     onClick={() => handleApproveManager(mgr.id, mgr.fullName)}
                   >
@@ -332,7 +482,7 @@ export function AdminDashboardClient({
                   <Button
                     size="sm"
                     variant="outline"
-                    className="h-9 rounded-lg border-slate-200 px-4 text-sm text-slate-700 hover:bg-slate-50"
+                    className="h-9 rounded-lg border-rose-200 px-4 text-sm text-rose-700 transition-colors hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/50"
                     disabled={isPending}
                     onClick={() => handleRejectManager(mgr.id, mgr.fullName)}
                   >
@@ -350,15 +500,17 @@ export function AdminDashboardClient({
       )}
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-slate-900">Teams</h2>
+        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          Teams
+        </h2>
         {teams.length === 0 ? (
-          <p className="rounded-2xl border border-slate-200/80 bg-white px-6 py-10 text-sm text-slate-500">
+          <p className="rounded-2xl border border-slate-200/80 bg-white px-6 py-10 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
             No teams yet.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white">
-            <table className="w-full min-w-160 text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+          <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900">
+            <table className="w-full min-w-120 text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
                 <tr>
                   <th className="px-5 py-4 sm:px-6" scope="col">
                     Team
@@ -366,232 +518,33 @@ export function AdminDashboardClient({
                   <th className="px-5 py-4 sm:px-6" scope="col">
                     Managers
                   </th>
-                  <th className="px-5 py-4 sm:px-6" scope="col">
-                    Today&apos;s reports
-                  </th>
                   <th className="px-5 py-4 text-right sm:px-6" scope="col">
-                    Manage
+                    <span className="sr-only">Expand team</span>
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {teams.map((team) => {
-                  const isOpen = Boolean(openTeamIds[team.id]);
-                  const isCopied = copiedCode === team.teamCode;
-
-                  return (
-                    <Fragment key={team.id}>
-                      <tr className="align-middle hover:bg-slate-50/70">
-                        <td className="px-5 py-4 sm:px-6">
-                          <div className="flex items-center gap-3">
-                            <span
-                              className="h-2.5 w-2.5 shrink-0 rounded-full"
-                              style={{ backgroundColor: team.color }}
-                            />
-                            <span className="font-medium text-slate-900">
-                              {team.name}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-5 py-4 text-slate-600 sm:px-6">
-                          {team.managers.length > 0
-                            ? team.managers
-                                .map((manager) => manager.fullName)
-                                .join(", ")
-                            : "Unassigned"}
-                        </td>
-                        <td className="px-5 py-4 sm:px-6">
-                          <span
-                            className={`rounded-full px-2.5 py-1 text-xs font-medium ${team.todayReports.length ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}
-                          >
-                            {team.todayReports.length ? "Submitted" : "Missing"}
-                          </span>
-                        </td>
-                        <td className="px-5 py-4 text-right sm:px-6">
-                          <div className="flex justify-end gap-2">
-                            {team.teamCode && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                aria-label={`${isCopied ? "Copied" : "Copy join link for"} ${team.name}`}
-                                className="h-9 rounded-lg border-slate-200"
-                                onClick={() => handleCopyLink(team.teamCode!)}
-                              >
-                                {isCopied ? <Check /> : <Copy />}
-                                <span className="hidden sm:inline">
-                                  {isCopied ? "Copied" : "Join link"}
-                                </span>
-                              </Button>
-                            )}
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              aria-expanded={isOpen}
-                              className="h-9 rounded-lg border-slate-200"
-                              onClick={() => toggleAccordion(team.id)}
-                            >
-                              {isOpen ? "Close" : "Manage"}
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                      {isOpen && (
-                        <tr>
-                          <td
-                            colSpan={4}
-                            className="bg-slate-50 px-5 py-5 sm:px-6"
-                          >
-                            <div className="space-y-6">
-                              <section className="space-y-3">
-                                <div className="flex flex-wrap items-center justify-between gap-3">
-                                  <h3 className="font-semibold text-slate-900">
-                                    Assigned managers
-                                  </h3>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-9 rounded-lg border-slate-200"
-                                    onClick={() => {
-                                      setAssigningTeam(team);
-                                      setAssignManagerInput("");
-                                    }}
-                                  >
-                                    Assign manager
-                                  </Button>
-                                </div>
-                                {team.managers.length > 0 ? (
-                                  <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
-                                    {team.managers.map((manager) => {
-                                      const isCoolingDown =
-                                        localNotified[manager.userId] ||
-                                        manager.isNotifiedToday;
-                                      return (
-                                        <li
-                                          key={manager.userId}
-                                          className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center"
-                                        >
-                                          <div className="min-w-0">
-                                            <p className="font-medium text-slate-900">
-                                              {manager.fullName}
-                                            </p>
-                                            <p className="truncate text-sm text-slate-500">
-                                              {manager.email}
-                                            </p>
-                                            <p className="mt-1 text-xs text-slate-500">
-                                              {manager.hasUploadedToday
-                                                ? "Report submitted"
-                                                : "No report yet"}
-                                            </p>
-                                          </div>
-                                          <div className="flex shrink-0 gap-2">
-                                            {!manager.hasUploadedToday && (
-                                              <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                className="h-9 rounded-lg border-slate-200"
-                                                disabled={
-                                                  isPending ||
-                                                  Boolean(isCoolingDown)
-                                                }
-                                                onClick={() =>
-                                                  handleNotifyManager(
-                                                    manager.userId,
-                                                    team.id,
-                                                    manager.fullName,
-                                                  )
-                                                }
-                                              >
-                                                {isCoolingDown
-                                                  ? "Reminded today"
-                                                  : "Remind"}
-                                              </Button>
-                                            )}
-                                            <Button
-                                              type="button"
-                                              size="sm"
-                                              variant="outline"
-                                              className="h-9 rounded-lg border-slate-200 text-slate-600"
-                                              disabled={isPending}
-                                              onClick={() =>
-                                                handleUnassignManager(
-                                                  team,
-                                                  manager,
-                                                )
-                                              }
-                                            >
-                                              Remove
-                                            </Button>
-                                          </div>
-                                        </li>
-                                      );
-                                    })}
-                                  </ul>
-                                ) : (
-                                  <p className="rounded-xl bg-white px-4 py-4 text-sm text-slate-500">
-                                    No managers assigned.
-                                  </p>
-                                )}
-                              </section>
-
-                              <section className="space-y-3">
-                                <div className="flex items-center justify-between gap-3">
-                                  <h3 className="font-semibold text-slate-900">
-                                    Today&apos;s reports
-                                  </h3>
-                                  <span className="text-sm text-slate-500">
-                                    {team.todayReports.length} submitted
-                                  </span>
-                                </div>
-                                {team.todayReports.length > 0 ? (
-                                  <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
-                                    {team.todayReports.map((report) => (
-                                      <li
-                                        key={report.id}
-                                        className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center"
-                                      >
-                                        <div className="min-w-0">
-                                          <p className="font-medium text-slate-900">
-                                            {report.managerName}
-                                          </p>
-                                          <p className="truncate text-sm text-slate-500">
-                                            {report.fileName}
-                                          </p>
-                                        </div>
-                                        <a
-                                          href={report.fileUrl}
-                                          download={report.fileName}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                        >
-                                          <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="outline"
-                                            className="h-9 rounded-lg border-slate-200"
-                                          >
-                                            <Download /> Download
-                                          </Button>
-                                        </a>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                ) : (
-                                  <p className="rounded-xl bg-white px-4 py-4 text-sm text-slate-500">
-                                    No reports submitted today.
-                                  </p>
-                                )}
-                              </section>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {teams.map((team) => (
+                  <TeamRow
+                    key={team.id}
+                    team={team}
+                    reminderCounts={localReminderCounts}
+                    isPending={isPending}
+                    onAssign={(selectedTeam) => {
+                      setAssigningTeam(selectedTeam);
+                      setAssignManagerInput("");
+                    }}
+                    onRemind={(manager, selectedTeam) =>
+                      handleNotifyManager(
+                        manager.userId,
+                        selectedTeam.id,
+                        manager.fullName,
+                        manager.reminderCount,
+                      )
+                    }
+                    onUnassign={handleUnassignManager}
+                  />
+                ))}
               </tbody>
             </table>
           </div>
@@ -600,14 +553,14 @@ export function AdminDashboardClient({
 
       {showNewTeamModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/20 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowNewTeamModal(false);
           }}
         >
-          <Card className="w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-xl">
+          <Card className="w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
             <CardHeader className="px-6 pt-6 sm:px-8">
-              <CardTitle className="text-lg font-semibold text-slate-900">
+              <CardTitle className="text-lg font-semibold text-slate-900 dark:text-slate-100">
                 Create a team
               </CardTitle>
             </CardHeader>
@@ -616,7 +569,7 @@ export function AdminDashboardClient({
                 <div className="space-y-1">
                   <label
                     htmlFor="teamName"
-                    className="font-medium text-slate-700"
+                    className="font-medium text-slate-700 dark:text-slate-300"
                   >
                     Team Name
                   </label>
@@ -625,12 +578,12 @@ export function AdminDashboardClient({
                     name="teamName"
                     placeholder="e.g. Core Platform Engineering"
                     required
-                    className="h-11 rounded-xl border-slate-200"
+                    className="h-11 rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-950"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <label className="flex items-center justify-between font-medium text-slate-700">
+                  <label className="flex items-center justify-between font-medium text-slate-700 dark:text-slate-300">
                     <span>Color Accent</span>
                     <span className="font-mono text-xs tabular-nums text-slate-600">
                       {selectedColor}
@@ -668,7 +621,7 @@ export function AdminDashboardClient({
                 <div className="space-y-1">
                   <label
                     htmlFor="managerSelect"
-                    className="flex items-center justify-between font-medium text-slate-700"
+                    className="flex items-center justify-between font-medium text-slate-700 dark:text-slate-300"
                   >
                     <span>Manager</span>
                     <span className="text-[10px] text-muted-foreground">
@@ -679,7 +632,7 @@ export function AdminDashboardClient({
                     <select
                       id="managerSelect"
                       name="managerId"
-                      className="h-11 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                      className="h-11 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-slate-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       defaultValue="none"
                     >
                       <option value="none">Assign Later (No Manager)</option>
@@ -690,18 +643,18 @@ export function AdminDashboardClient({
                       ))}
                     </select>
                   </div>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     Only approved managers are listed here.
                   </p>
                 </div>
               </CardContent>
 
-              <div className="flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:px-8">
+              <div className="flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900 sm:px-8">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-10 rounded-xl border-slate-200 px-4"
+                  className="h-10 rounded-xl border-slate-200 px-4 dark:border-slate-700 dark:hover:bg-slate-800"
                   onClick={() => setShowNewTeamModal(false)}
                 >
                   Cancel
@@ -722,7 +675,7 @@ export function AdminDashboardClient({
 
       {assigningTeam && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/20 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setAssigningTeam(null);
@@ -730,12 +683,12 @@ export function AdminDashboardClient({
             }
           }}
         >
-          <Card className="w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-xl">
+          <Card className="w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
             <CardHeader className="px-6 pt-6 sm:px-8">
-              <CardTitle className="text-lg font-semibold text-slate-900">
+              <CardTitle className="text-lg font-semibold text-slate-900 dark:text-slate-100">
                 Assign a manager
               </CardTitle>
-              <CardDescription className="text-sm text-slate-500">
+              <CardDescription className="text-sm text-slate-500 dark:text-slate-400">
                 Add a manager to <strong>{assigningTeam.name}</strong>.
               </CardDescription>
             </CardHeader>
@@ -744,7 +697,7 @@ export function AdminDashboardClient({
                 <div className="space-y-1">
                   <label
                     htmlFor="assignManagerSelect"
-                    className="flex items-center justify-between font-medium text-slate-700"
+                    className="flex items-center justify-between font-medium text-slate-700 dark:text-slate-300"
                   >
                     <span>Select a manager</span>
                     <span className="text-[10px] text-muted-foreground">
@@ -756,7 +709,7 @@ export function AdminDashboardClient({
                       id="assignManagerSelect"
                       value={assignManagerInput}
                       onChange={(e) => setAssignManagerInput(e.target.value)}
-                      className="h-11 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                      className="h-11 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-slate-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       required
                     >
                       <option value="" disabled>
@@ -776,18 +729,18 @@ export function AdminDashboardClient({
                         ))}
                     </select>
                   </div>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     Only managers not already assigned are listed.
                   </p>
                 </div>
               </CardContent>
 
-              <div className="flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:px-8">
+              <div className="flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900 sm:px-8">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-10 rounded-xl border-slate-200 px-4"
+                  className="h-10 rounded-xl border-slate-200 px-4 dark:border-slate-700 dark:hover:bg-slate-800"
                   onClick={() => {
                     setAssigningTeam(null);
                     setAssignManagerInput("");

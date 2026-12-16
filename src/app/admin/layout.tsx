@@ -29,7 +29,7 @@ export default async function AdminLayout({
     .maybeSingle();
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       <DashboardHeader
         links={[{ href: "/admin", label: "Overview" }]}
         userName={profile?.full_name || "Admin"}
