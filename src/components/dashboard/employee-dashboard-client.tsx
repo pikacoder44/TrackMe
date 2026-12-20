@@ -1,20 +1,17 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { TimeTracker } from "@/components/dashboard/time-tracker";
 import { AppUsageTable } from "@/components/dashboard/app-usage-table";
 import { createClient } from "@/lib/supabase/client";
 import { aggregateEventsToAppUsage } from "@/lib/telemetry";
+import {
+  mergeFeedEvents,
+  toFeedEvent,
+  type FeedEvent,
+} from "@/lib/activity-feed";
 
-export interface ActivityEventItem {
-  id: string;
-  session_id?: string;
-  event_type: string;
-  window_title: string | null;
-  app_name: string | null;
-  recorded_at: string;
-}
+export type ActivityEventItem = FeedEvent;
 
 interface Project {
   id: string;
@@ -31,6 +28,7 @@ interface ActiveSession {
 }
 
 interface EmployeeDashboardClientProps {
+  userId: string;
   organizationId: string;
   activeSession: ActiveSession | null;
   projects: Project[];
@@ -38,40 +36,105 @@ interface EmployeeDashboardClientProps {
   children?: ReactNode;
 }
 
+const FEED_COLUMNS =
+  "id, session_id, event_type, window_title, app_name, recorded_at";
+
 export function EmployeeDashboardClient({
+  userId,
   organizationId,
   activeSession,
   projects,
   initialEvents = [],
   children,
 }: EmployeeDashboardClientProps) {
-  const router = useRouter();
+  const sessionId = activeSession?.id ?? null;
+  // Events delivered live, tagged with the session they belong to so a new
+  // shift never shows the previous shift's activity.
+  const [live, setLive] = useState<{
+    sessionId: string | null;
+    items: ActivityEventItem[];
+  }>({ sessionId: null, items: [] });
+  const [connection, setConnection] = useState<"live" | "reconnecting">("live");
 
   useEffect(() => {
+    if (!sessionId) return;
+
     const supabase = createClient();
+    let cancelled = false;
+
+    const addEvents = (incoming: ActivityEventItem[]) => {
+      if (cancelled || incoming.length === 0) return;
+      setLive((current) => {
+        const base = current.sessionId === sessionId ? current.items : [];
+        const merged = mergeFeedEvents(base, incoming, { sessionId });
+        return merged === base && current.sessionId === sessionId
+          ? current
+          : { sessionId, items: merged };
+      });
+    };
+
+    // Catch up on anything missed before the subscription was ready or while
+    // the connection was down. Ids make the merge safe against duplicates.
+    const catchUp = async () => {
+      const { data, error } = await supabase
+        .from("activity_events")
+        .select(FEED_COLUMNS)
+        .eq("user_id", userId)
+        .eq("session_id", sessionId)
+        .order("recorded_at", { ascending: false })
+        .limit(100);
+      if (!error) addEvents((data ?? []) as ActivityEventItem[]);
+    };
+
     const channel = supabase
-      .channel("employee:activity_events")
+      .channel(`member:activity:${userId}:${sessionId}`)
       .on(
         "postgres_changes",
         {
           event: "INSERT",
           schema: "public",
           table: "activity_events",
-          filter: `organization_id=eq.${organizationId}`,
+          filter: `user_id=eq.${userId}`,
         },
-        () => {
-          router.refresh();
+        (change) => {
+          const row = change.new as Record<string, unknown>;
+          if (row.organization_id !== organizationId) return;
+          const event = toFeedEvent(row);
+          if (event) addEvents([event]);
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (cancelled) return;
+        if (status === "SUBSCRIBED") {
+          setConnection("live");
+          void catchUp();
+        } else if (
+          status === "CHANNEL_ERROR" ||
+          status === "TIMED_OUT" ||
+          status === "CLOSED"
+        ) {
+          setConnection("reconnecting");
+        }
+      });
 
     return () => {
-      supabase.removeChannel(channel);
+      cancelled = true;
+      void supabase.removeChannel(channel);
     };
-  }, [organizationId, router]);
+  }, [userId, organizationId, sessionId]);
+
+  const feed = useMemo(
+    () =>
+      mergeFeedEvents(
+        initialEvents,
+        live.sessionId === sessionId ? live.items : [],
+        { sessionId },
+      ),
+    [initialEvents, live, sessionId],
+  );
 
   const { entries, activeSeconds, idleSeconds } =
-    aggregateEventsToAppUsage(initialEvents);
+    aggregateEventsToAppUsage(feed);
   const totalTracked = activeSeconds + idleSeconds;
 
   return (
@@ -90,6 +153,11 @@ export function EmployeeDashboardClient({
           App activity details
         </summary>
         <div className="mt-3">
+          {sessionId && connection === "reconnecting" && (
+            <p role="status" className="mb-2 text-xs text-slate-500">
+              Reconnecting. Activity will catch up shortly.
+            </p>
+          )}
           <AppUsageTable
             entries={entries}
             totalTrackedSeconds={totalTracked}

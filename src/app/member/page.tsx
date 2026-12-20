@@ -107,6 +107,7 @@ export default async function MemberDashboardPage() {
 
     return (
       <EmployeeDashboardClient
+        userId={user.id}
         organizationId={organizationId}
         activeSession={activeSession}
         projects={projectsResult.data || []}

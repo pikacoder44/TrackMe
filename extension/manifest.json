@@ -17,6 +17,7 @@
   "background": {
     "service_worker": "background.js",
     "scripts": [
+      "sync-engine.js",
       "background.js"
     ]
   },

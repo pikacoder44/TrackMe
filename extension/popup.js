@@ -69,7 +69,6 @@ const btnCloseAlert = document.getElementById("btn-close-alert");
 
 const queueCount = document.getElementById("queue-count");
 const syncStatus = document.getElementById("sync-status");
-const btnSyncNow = document.getElementById("btn-sync-now");
 
 // Helper to show banners
 function showAlert(message, type = "error", duration = 5000) {
@@ -293,11 +292,9 @@ async function loadState() {
 
       inputServerUrl.value = serverUrl;
 
-      queueCount.textContent = Array.isArray(items.eventQueue)
-        ? items.eventQueue.length
-        : 0;
-      syncStatus.textContent =
-        items.lastSyncStatus === "success" ? "Synced" : "Idle";
+      queueSize = Array.isArray(items.eventQueue) ? items.eventQueue.length : 0;
+      lastSyncStatus = items.lastSyncStatus || "success";
+      renderSyncStatus();
 
       if (items.lastActiveTab) {
         activityApp.textContent = items.lastActiveTab.appName || "Web Browser";
@@ -605,82 +602,36 @@ async function handleClockOut() {
   }
 }
 
-// Force sync now
-function handleSyncNow() {
-  btnSyncNow.disabled = true;
-  syncStatus.textContent = "Syncing...";
+// Sync status shown in the footer. Uploads happen automatically in the
+// background; this only reports what they are doing.
+let lastSyncStatus = "success";
+let queueSize = 0;
 
-  chrome.runtime.sendMessage({ type: "SYNC_NOW" }, (response) => {
-    btnSyncNow.disabled = false;
-    if (response && response.success) {
-      syncStatus.textContent = "Synced";
-      showAlert(`Synced ${response.count ?? 0} events.`, "success", 3000);
-    } else {
-      syncStatus.textContent = "Sync Error";
-      showAlert(response?.error || "Failed to sync events.", "error");
-    }
-    loadState();
-  });
-}
-
-// Save Settings
-async function handleSaveSettings() {
-  const urlVal = inputServerUrl.value.trim() || DEFAULT_SERVER_URL;
-
-  serverUrl = urlVal;
-  await chrome.storage.local.set({ serverUrl });
-
-  settingsPanel.classList.add("hidden");
-  showAlert("Settings saved successfully.", "success", 2500);
-  loadState();
-}
-
-// Test Connection
-async function handleTestConnection() {
-  btnTestConnection.disabled = true;
-  btnTestConnection.textContent = "Testing...";
-
-  const testUrl = inputServerUrl.value.trim() || DEFAULT_SERVER_URL;
-  const headers = {};
-  if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
-
-  try {
-    const res = await fetch(`${testUrl}/api/v1/auth/status`, {
-      method: "GET",
-      headers,
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      showAlert(
-        `Connected to ${testUrl} (${data.authenticated ? "Signed in" : "Not connected yet"})`,
-        "success",
-      );
-    } else {
-      showAlert(`Server returned status ${res.status}`, "error");
-    }
-  } catch (err) {
-    showAlert(`Could not connect to ${testUrl}: ${err.message}`, "error");
-  } finally {
-    btnTestConnection.disabled = false;
-    btnTestConnection.textContent = "Test Connection";
+function renderSyncStatus() {
+  let text = "Synced";
+  let state = "ok";
+  if (queueSize === 0 && lastSyncStatus !== "syncing") {
+    text = "Synced";
+  } else if (lastSyncStatus === "offline" || !navigator.onLine) {
+    text = "Offline \u2014 queued";
+    state = "warn";
+  } else if (lastSyncStatus === "error") {
+    text = "Retrying\u2026";
+    state = "warn";
+  } else if (lastSyncStatus === "queued") {
+    text = "Queued";
+    state = "warn";
+  } else {
+    text = "Syncing\u2026";
+    state = "busy";
   }
+  syncStatus.textContent = text;
+  syncStatus.dataset.state = state;
+  queueCount.textContent = queueSize;
 }
 
-// Event Listeners
-if (formLogin) {
-  formLogin.addEventListener("submit", handlePair);
-}
-
-if (btnSignOut) {
-  btnSignOut.addEventListener("click", handleSignOut);
-}
-
-btnClockIn.addEventListener("click", handleClockIn);
-btnStartBreak.addEventListener("click", handleStartBreak);
-btnEndBreak.addEventListener("click", handleEndBreak);
-btnClockOutActive.addEventListener("click", handleClockOut);
-btnClockOutBreak.addEventListener("click", handleClockOut);
+window.addEventListener("online", renderSyncStatus);
+window.addEventListener("offline", renderSyncStatus);
 
 btnToggleSettings.addEventListener("click", () => {
   settingsPanel.classList.toggle("hidden");
@@ -691,7 +642,6 @@ btnTestConnection.addEventListener("click", handleTestConnection);
 btnCloseAlert.addEventListener("click", () =>
   alertBanner.classList.add("hidden"),
 );
-btnSyncNow.addEventListener("click", handleSyncNow);
 
 if (btnCheckApproval) {
   btnCheckApproval.addEventListener("click", () => {
@@ -750,7 +700,12 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   }
   if (changes.eventQueue) {
     const queue = changes.eventQueue.newValue;
-    queueCount.textContent = Array.isArray(queue) ? queue.length : 0;
+    queueSize = Array.isArray(queue) ? queue.length : 0;
+    renderSyncStatus();
+  }
+  if (changes.lastSyncStatus) {
+    lastSyncStatus = changes.lastSyncStatus.newValue || "success";
+    renderSyncStatus();
   }
   if (changes.lastActiveTab && changes.lastActiveTab.newValue) {
     const tab = changes.lastActiveTab.newValue;
@@ -761,3 +716,5 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
 // Initial boot
 loadState();
+// Lets a suspended background worker resume uploading its queue.
+chrome.runtime.sendMessage({ type: "POPUP_OPENED" }, () => void chrome.runtime.lastError);

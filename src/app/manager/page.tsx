@@ -11,6 +11,8 @@ import {
   type PendingMember,
 } from "@/components/dashboard/pending-approvals";
 import { DailyReportUploader } from "@/components/dashboard/daily-report-uploader";
+import { TeamActivityChart } from "@/components/dashboard/analytics/team-activity-chart";
+import { activityQueryStart, buildTeamActivity } from "@/lib/team-activity";
 
 interface MemberWithProfile {
   id: string;
@@ -100,6 +102,7 @@ export default async function ManagerDashboardPage() {
     todayReportResult,
     remindersResult,
     todaySessionsResult,
+    activityEntriesResult,
   ] = await Promise.all([
     supabase
       .from("organizations")
@@ -142,6 +145,15 @@ export default async function ManagerDashboardPage() {
       .eq("organization_id", organizationId)
       .gte("started_at", todayStart)
       .not("ended_at", "is", null),
+    // Finished shifts (break time already removed) for the activity graph:
+    // the last 7 days plus the 7 before, to show the trend.
+    supabase
+      .from("time_entries")
+      .select("started_at, duration_seconds")
+      .eq("organization_id", organizationId)
+      .neq("approval_status", "rejected")
+      .gte("started_at", activityQueryStart(new Date()))
+      .limit(5000),
   ]);
 
   logQueryError("organization", orgResult.error);
@@ -154,6 +166,11 @@ export default async function ManagerDashboardPage() {
   logQueryError("daily report", todayReportResult.error);
   logQueryError("manager reminders", remindersResult.error);
   logQueryError("today's finished shifts", todaySessionsResult.error);
+  logQueryError("team activity", activityEntriesResult.error);
+  const teamActivity = buildTeamActivity(
+    activityEntriesResult.data || [],
+    new Date(),
+  );
 
   const completedTodaySeconds = (todaySessionsResult.data || []).reduce(
     (total, shift) =>
@@ -358,6 +375,9 @@ export default async function ManagerDashboardPage() {
         pendingRequestCount={pendingMembers.length}
         reportUploaded={Boolean(todayReport)}
       />
+      <div className="mx-auto max-w-6xl">
+        <TeamActivityChart summary={teamActivity} />
+      </div>
       <div id="approvals" className="mx-auto max-w-6xl scroll-mt-24">
         <PendingApprovals
           pendingMembers={pendingMembers}

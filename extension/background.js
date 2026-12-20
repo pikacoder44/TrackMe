@@ -9,14 +9,15 @@
 const DEFAULT_SERVER_URL = "https://track-me-wine.vercel.app";
 const IDLE_DETECTION_SECONDS = 300; // 5-minute threshold
 const SYNC_ALARM_NAME = "sync_events";
-const SYNC_INTERVAL_MINUTES = 0.25; // 15 seconds
-const MAX_QUEUE_SIZE = 1000;
+// Fallback wake-up and activity tick. Browsers clamp alarms (Chrome: 30s
+// minimum), so this is only a safety net. Uploads are event driven, see
+// sync-engine.js.
+const SYNC_INTERVAL_MINUTES = 0.25;
 
-// Serialized write queue: prevents overlapping captureTick calls from dropping events
-let _writeChain = Promise.resolve();
-function enqueueWrite(fn) {
-  _writeChain = _writeChain.then(fn).catch(() => {}); // swallow to keep chain live
-  return _writeChain;
+// Chrome loads this file as a service worker and needs importScripts; Firefox
+// loads sync-engine.js first through the manifest "scripts" list.
+if (typeof importScripts === "function" && !self.TrackMeSync) {
+  importScripts("sync-engine.js");
 }
 
 // Promise wrappers for chrome.storage.local
@@ -286,119 +287,54 @@ async function captureTick(reason = "tick") {
     },
   };
 
-  // Serialize the read-modify-write through enqueueWrite to prevent lost updates from concurrent ticks
-  await enqueueWrite(async () => {
-    const fresh = await getStorage(["eventQueue"]);
-    const queue = Array.isArray(fresh.eventQueue) ? fresh.eventQueue : [];
-    queue.push(tick);
-    if (queue.length > MAX_QUEUE_SIZE) {
-      queue.splice(0, queue.length - MAX_QUEUE_SIZE);
-    }
-    await setStorage({
-      eventQueue: queue,
-      lastActiveTab: {
-        domain,
-        url,
-        title: windowTitle,
-        appName,
-        isActive,
-        timestamp: tick.timestamp,
-      },
-    });
+  // Serialized with uploads so a tick added mid-sync can never be lost.
+  await syncEngine.appendEvent(tick, {
+    lastActiveTab: {
+      domain,
+      url,
+      title: windowTitle,
+      appName,
+      isActive,
+      timestamp: tick.timestamp,
+    },
   });
+  syncEngine.schedule();
 }
 
-// Sync buffered events to Next.js API
-async function syncEvents() {
-  const storage = await getStorage([
-    "serverUrl",
-    "sessionId",
-    "organizationId",
-    "approvalStatus",
-    "eventQueue",
-  ]);
-
-  const queue = Array.isArray(storage.eventQueue) ? storage.eventQueue : [];
-  if (queue.length === 0 || !storage.sessionId) {
-    return { synced: 0, pending: queue.length };
-  }
-  // Events stay buffered until the server confirms the account is approved.
-  if (storage.approvalStatus !== "approved") {
-    return { success: false, error: "Tracking is off until approved." };
-  }
-
-  const serverUrl = storage.serverUrl || DEFAULT_SERVER_URL;
-  const batch = queue.slice(0, 50); // Send in batches of 50
-
+// Upload one batch. Called by the sync engine; it decides when and retries.
+async function sendBatch(sessionId, batch) {
+  const { serverUrl } = await getStorage(["serverUrl"]);
+  let res;
   try {
     // The server derives the team from the verified account, not from us.
-    const res = await authedFetch(serverUrl, "/api/v1/events/sync", {
-      method: "POST",
-      body: JSON.stringify({
-        session_id: storage.sessionId,
-        events: batch,
-      }),
-    });
-
-    if (res.status === 401 || res.status === 403) {
-      await verifyAccount();
-      return { success: false, error: "Account not authorized." };
-    }
-
-    if (!res.ok) {
-      const errorText = await res.text();
-      await setStorage({
-        lastSyncStatus: "error",
-        lastSyncError: `Server error ${res.status}: ${errorText.slice(0, 100)}`,
-      });
-      return { success: false, error: res.statusText };
-    }
-
-    // Successfully sent batch, remove from queue using idempotency keys
-    const sentKeys = new Set(batch.map((e) => e.idempotency_key));
-    const freshStorage = await getStorage(["eventQueue"]);
-    const currentQueue = Array.isArray(freshStorage.eventQueue)
-      ? freshStorage.eventQueue
-      : [];
-    const remainingQueue = currentQueue.filter(
-      (e) => !sentKeys.has(e.idempotency_key),
+    res = await authedFetch(
+      serverUrl || DEFAULT_SERVER_URL,
+      "/api/v1/events/sync",
+      {
+        method: "POST",
+        body: JSON.stringify({ session_id: sessionId, events: batch }),
+      },
     );
-
-    await setStorage({
-      eventQueue: remainingQueue,
-      lastSyncTime: Date.now(),
-      lastSyncStatus: "success",
-      lastSyncError: null,
-    });
-
-    return {
-      success: true,
-      count: batch.length,
-      remaining: remainingQueue.length,
-    };
-  } catch (err) {
-    await setStorage({
-      lastSyncStatus: "error",
-      lastSyncError: err instanceof Error ? err.message : "Network error",
-    });
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : "Network error",
-    };
+  } catch {
+    return { ok: false, kind: "offline" };
   }
+  if (res.ok) return { ok: true };
+  if (res.status === 401 || res.status === 403) {
+    await verifyAccount();
+    return { ok: false, kind: "auth" };
+  }
+  return { ok: false, kind: "retry" };
 }
 
-// Flush all events until queue is empty
+const syncEngine = self.TrackMeSync.createSyncEngine({
+  getStorage,
+  setStorage,
+  send: sendBatch,
+});
+
+// Wait until everything queued has been uploaded (used before clock out).
 async function flushAllEvents() {
-  let attempts = 0;
-  while (attempts < 5) {
-    const storage = await getStorage(["eventQueue"]);
-    const queue = Array.isArray(storage.eventQueue) ? storage.eventQueue : [];
-    if (queue.length === 0) break;
-    const result = await syncEvents();
-    if (!result.success) break;
-    attempts++;
-  }
+  await syncEngine.drain();
 }
 
 // Initialize alarm for periodic telemetry and sync
@@ -428,10 +364,21 @@ if (chrome.alarms) {
       if (storage.sessionStatus === "active") {
         await captureTick("periodic_alarm");
       }
-      await syncEvents();
+      syncEngine.wake();
     }
   });
 }
+
+// Pick the queue up again whenever the worker starts or the network returns.
+// These are the only ways to resume after the browser suspends the worker.
+syncEngine.wake();
+if (chrome.runtime.onStartup) {
+  chrome.runtime.onStartup.addListener(() => syncEngine.wake());
+}
+if (chrome.runtime.onInstalled) {
+  chrome.runtime.onInstalled.addListener(() => syncEngine.wake());
+}
+self.addEventListener("online", () => syncEngine.wake());
 
 // Active Tab Listeners
 if (chrome.tabs) {
@@ -521,12 +468,11 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
-  if (request.type === "SYNC_NOW") {
-    captureTick("manual_sync")
-      .then(() => syncEvents())
-      .then((res) => sendResponse(res))
-      .catch((err) => sendResponse({ success: false, error: err.message }));
-    return true;
+  if (request.type === "POPUP_OPENED") {
+    // Not a manual sync: just lets a suspended worker resume its own queue.
+    syncEngine.wake();
+    sendResponse({ success: true });
+    return false;
   }
 
   if (request.type === "CAPTURE_TICK") {

@@ -507,6 +507,14 @@ body {
   color: var(--text-dim);
 }
 
+.sync-status[data-state="busy"] {
+  color: var(--text-muted);
+}
+
+.sync-status[data-state="warn"] {
+  color: #d97706;
+}
+
 /* Helper Utilities */
 .hidden {
   display: none !important;
