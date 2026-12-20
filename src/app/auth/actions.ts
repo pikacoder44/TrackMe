@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { resolveUserSystemRole } from "@/lib/auth-rbac";
+import { getRoleHome, resolveUserSystemRole } from "@/lib/auth-rbac";
 import { formatSupabaseError } from "@/lib/supabase/error-utils";
 
 function logSupabaseError(context: string, error: unknown) {
@@ -74,19 +74,9 @@ export async function login(formData: FormData) {
       return { error: "Invalid username or password" };
     }
 
-    const { role, approvalStatus } = await resolveUserSystemRole(
-      supabase,
-      authData.user,
-    );
-    redirect(
-      role === "super_admin"
-        ? "/admin"
-        : role === "manager"
-          ? approvalStatus === "approved"
-            ? "/manager"
-            : "/pending"
-          : "/member",
-    );
+    const { role, approvalStatus, isPendingSignup } =
+      await resolveUserSystemRole(supabase, authData.user);
+    redirect(getRoleHome(role, approvalStatus, isPendingSignup));
   } catch (err: unknown) {
     if (
       err &&
@@ -165,6 +155,7 @@ export async function register(formData: FormData) {
               username: cleanUsername,
               role,
               approval_status: "pending",
+              is_pending_signup: true,
             },
           });
 
@@ -190,6 +181,7 @@ export async function register(formData: FormData) {
                 username: cleanUsername,
                 role,
                 approval_status: "pending",
+                is_pending_signup: true,
               },
             },
           });
@@ -213,9 +205,9 @@ export async function register(formData: FormData) {
           id: newUserId,
           email,
           full_name: fullName,
-          username: cleanUsername,
           role,
           approval_status: "pending",
+          is_pending_signup: true,
         },
         { onConflict: "id" },
       );
@@ -329,7 +321,11 @@ export async function register(formData: FormData) {
 
       const { error: profileUpdateError } = await supabase
         .from("profiles")
-        .update({ username: cleanUsername, approval_status: initialStatus })
+        .update({
+          role: "member",
+          approval_status: initialStatus,
+          is_pending_signup: initialStatus === "pending",
+        })
         .eq("id", userId);
       if (profileUpdateError) {
         logSupabaseError(

@@ -17,7 +17,9 @@ export default async function ManagerLayout({
   const roleData = await resolveUserSystemRole(supabase, user);
   if (roleData.role !== "manager")
     redirect(roleData.role === "super_admin" ? "/admin" : "/member");
-  if (roleData.approvalStatus !== "approved") redirect("/pending");
+  if (roleData.isPendingSignup || roleData.approvalStatus !== "approved") {
+    redirect("/pending");
+  }
 
   const [profileResult, membershipResult] = await Promise.all([
     supabase

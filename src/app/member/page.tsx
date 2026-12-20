@@ -6,12 +6,9 @@ import {
   type ActivityEventItem,
 } from "@/components/dashboard/employee-dashboard-client";
 import { TodayShiftsList } from "@/components/dashboard/today-shifts-list";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { Users } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export default async function MemberDashboardPage() {
   const supabase = await createClient();
@@ -22,39 +19,29 @@ export default async function MemberDashboardPage() {
   if (!user) redirect("/login");
 
   const roleData = await resolveUserSystemRole(supabase, user);
+  if (roleData.isPendingSignup) redirect("/pending");
   if (roleData.role === "super_admin") redirect("/admin");
   if (roleData.role === "manager") {
     if (roleData.approvalStatus === "approved") redirect("/manager");
     redirect("/pending");
   } else {
-    const { data: membership } = await supabase
-      .from("organization_members")
-      .select("organization_id, approval_status")
-      .eq("user_id", user.id)
-      .eq("role", "member")
-      .maybeSingle();
-
-    if (!membership?.organization_id) {
+    if (!roleData.organizationId) {
       return (
-        <Card>
-          <CardHeader>
-            <CardTitle>No team yet</CardTitle>
-            <CardDescription>
-              Ask your manager for a team code to get started.
-            </CardDescription>
-          </CardHeader>
+        <Card className="mx-auto w-full max-w-xl rounded-3xl border-slate-200/80 bg-white shadow-sm">
+          <EmptyState
+            icon={Users}
+            title="No team yet"
+            description="Ask your manager for a Team Code to get started."
+          />
         </Card>
       );
     }
 
-    if (
-      membership.approval_status === "pending" ||
-      membership.approval_status === "rejected"
-    ) {
+    if (roleData.approvalStatus !== "approved") {
       redirect("/pending");
     }
 
-    const organizationId = membership.organization_id;
+    const organizationId = roleData.organizationId;
     const now = new Date();
     const recentShiftsFrom = new Date(
       now.getTime() - 48 * 60 * 60 * 1000,

@@ -1,14 +1,17 @@
 'use client'
 
 import {
-  AreaChart,
   Area,
+  AreaChart,
+  CartesianGrid,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
 } from 'recharts'
+import { BarChart3 } from 'lucide-react'
+import { EmptyState } from '@/components/ui/empty-state'
 
 export interface DailyMetric {
   day: string
@@ -20,55 +23,80 @@ interface WeeklyChartProps {
 }
 
 export function WeeklyChart({ data }: WeeklyChartProps) {
-  if (!data || data.length === 0) {
+  const workedDays = (data || []).filter((entry) => entry.hours > 0)
+
+  if (workedDays.length === 0) {
     return (
-      <div className="h-64 flex items-center justify-center text-sm text-muted-foreground border border-dashed rounded-lg">
-        No weekly activity logged yet
-      </div>
+      <EmptyState
+        icon={BarChart3}
+        title="No hours logged this week"
+        description="Daily hours show up here once your team logs work."
+        className="h-72"
+      />
     )
   }
+
+  const average =
+    workedDays.reduce((total, entry) => total + entry.hours, 0) /
+    workedDays.length
 
   return (
     <div className="h-72 w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+        <AreaChart data={data} margin={{ top: 16, right: 12, left: -16, bottom: 0 }}>
           <defs>
-            <linearGradient id="colorHours" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="var(--color-primary, #2563eb)" stopOpacity={0.4} />
-              <stop offset="95%" stopColor="var(--color-primary, #2563eb)" stopOpacity={0.0} />
+            <linearGradient id="weeklyHours" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.35} />
+              <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid strokeDasharray="3 3" opacity={0.2} vertical={false} />
+          <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
           <XAxis
             dataKey="day"
-            tick={{ fontSize: 12 }}
-            stroke="currentColor"
-            className="text-muted-foreground"
+            tickFormatter={(value: string) => value.split(' ')[0]}
+            tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
+            axisLine={false}
+            tickLine={false}
           />
           <YAxis
-            tick={{ fontSize: 12 }}
-            stroke="currentColor"
-            className="text-muted-foreground"
+            tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
+            axisLine={false}
+            tickLine={false}
             unit="h"
+            allowDecimals={false}
           />
           <Tooltip
+            cursor={{ stroke: 'var(--border)' }}
             contentStyle={{
               backgroundColor: 'var(--popover)',
               borderColor: 'var(--border)',
-              borderRadius: '8px',
+              borderRadius: '12px',
               color: 'var(--popover-foreground)',
               fontSize: '12px',
+              boxShadow: '0 8px 24px -12px rgb(15 23 42 / 0.3)',
             }}
-            formatter={(value) => [`${value} hrs`, 'Work Duration']}
+            formatter={(value) => [`${value} hrs`, 'Hours worked']}
+          />
+          <ReferenceLine
+            y={average}
+            stroke="var(--muted-foreground)"
+            strokeDasharray="4 4"
+            label={{
+              value: `Avg ${average.toFixed(1)}h`,
+              position: 'insideTopRight',
+              fontSize: 11,
+              fill: 'var(--muted-foreground)',
+            }}
           />
           <Area
             type="monotone"
             dataKey="hours"
-            stroke="currentColor"
-            className="stroke-primary"
-            strokeWidth={2}
-            fillOpacity={1}
-            fill="url(#colorHours)"
+            stroke="var(--chart-1)"
+            strokeWidth={2.5}
+            fill="url(#weeklyHours)"
+            dot={{ r: 3, fill: 'var(--chart-1)', strokeWidth: 0 }}
+            activeDot={{ r: 5 }}
+            animationDuration={700}
           />
         </AreaChart>
       </ResponsiveContainer>

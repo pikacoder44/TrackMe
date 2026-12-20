@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { resolveUserSystemRole } from "@/lib/auth-rbac";
+import { getTrackingAccess } from "@/lib/tracking-access";
 
 interface IngestionEvent {
   idempotency_key?: string;
@@ -33,22 +33,17 @@ export async function POST(request: NextRequest) {
   try {
     const supabase = await createClient();
 
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const access = await getTrackingAccess(supabase, request);
+    if (!access.ok) {
+      return NextResponse.json(
+        {
+          error: access.httpStatus === 401 ? "Unauthorized" : "Forbidden",
+          status: access.decision.status,
+        },
+        { status: access.httpStatus },
+      );
     }
-
-    const roleData = await resolveUserSystemRole(supabase, user);
-    if (
-      roleData.role === "super_admin" ||
-      (roleData.role === "manager" && roleData.approvalStatus !== "approved")
-    ) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const { user } = access;
 
     let body: IngestionPayload;
     try {
@@ -80,29 +75,30 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: "No events to sync", count: 0 });
     }
 
-    let orgId = organization_id;
-    if (!orgId || !isValidUuid(orgId)) {
-      const { data: membership } = await supabase
-        .from("organization_members")
-        .select("organization_id")
+    // The organization always comes from the verified membership. A client
+    // claiming a different one is rejected rather than silently trusted.
+    const orgId = access.organizationId;
+    if (
+      typeof organization_id === "string" &&
+      organization_id.trim() &&
+      organization_id.trim().toLowerCase() !== orgId.toLowerCase()
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    let verifiedSessionId: string | null = null;
+    if (isValidUuid(session_id)) {
+      const { data: ownSession } = await supabase
+        .from("work_sessions")
+        .select("id")
+        .eq("id", session_id)
         .eq("user_id", user.id)
-        .limit(1)
+        .eq("organization_id", orgId)
         .maybeSingle();
-
-      orgId = membership?.organization_id;
+      verifiedSessionId = ownSession?.id ?? null;
     }
 
-    if (!orgId || !isValidUuid(orgId)) {
-      return NextResponse.json(
-        {
-          error:
-            "Missing or invalid organization_id: must be a valid organization UUID.",
-        },
-        { status: 400 },
-      );
-    }
-
-    const safeSessionId = isValidUuid(session_id) ? session_id : null;
+    const safeSessionId = verifiedSessionId;
 
     const records = events.map((event) => {
       const idempotencyKey = isValidUuid(event.idempotency_key)

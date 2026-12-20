@@ -94,17 +94,17 @@ function RegisterContent() {
               <div
                 role="group"
                 aria-label="Choose an account type"
-                className="relative grid grid-cols-2 rounded-xl border-2 border-slate-950 bg-muted p-1 dark:border-slate-600"
+                className="relative grid grid-cols-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
               >
                 <span
                   aria-hidden="true"
-                  className={`pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-lg border-2 border-slate-950 shadow-[2px_2px_0px_#0f172a] transition-[transform,background-color] duration-200 ease-out motion-reduce:transition-none dark:border-slate-500 dark:shadow-[2px_2px_0px_#334155] ${registrationRole === "manager" ? "translate-x-full bg-sky-300 dark:bg-sky-800" : "translate-x-0 bg-emerald-300 dark:bg-emerald-800"}`}
+                  className={`pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-lg bg-white shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none dark:bg-slate-950 ${registrationRole === "manager" ? "translate-x-full" : "translate-x-0"}`}
                 />
                 <button
                   type="button"
                   aria-pressed={registrationRole === "member"}
                   onClick={() => setRegistrationRole("member")}
-                  className={`relative z-10 min-h-11 rounded-lg border-2 border-transparent px-3 text-sm font-extrabold transition-colors duration-200 active:translate-x-[2px] active:translate-y-[2px] ${registrationRole === "member" ? "text-slate-950 dark:text-white" : "text-foreground hover:bg-emerald-100 hover:text-emerald-900 dark:hover:bg-emerald-950 dark:hover:text-emerald-200"}`}
+                  className={`relative z-10 min-h-11 rounded-lg px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${registrationRole === "member" ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-900"}`}
                 >
                   Employee
                 </button>
@@ -112,7 +112,7 @@ function RegisterContent() {
                   type="button"
                   aria-pressed={registrationRole === "manager"}
                   onClick={() => setRegistrationRole("manager")}
-                  className={`relative z-10 min-h-11 rounded-lg border-2 border-transparent px-3 text-sm font-extrabold transition-colors duration-200 active:translate-x-[2px] active:translate-y-[2px] ${registrationRole === "manager" ? "text-slate-950 dark:text-white" : "text-foreground hover:bg-sky-100 hover:text-sky-900 dark:hover:bg-sky-950 dark:hover:text-sky-200"}`}
+                  className={`relative z-10 min-h-11 rounded-lg px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${registrationRole === "manager" ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-900"}`}
                 >
                   Manager
                 </button>
@@ -149,7 +149,7 @@ function RegisterContent() {
                       name="teamCode"
                       placeholder="e.g. TRACK-8821"
                       defaultValue={initialCode}
-                      className="pl-9 h-11 font-mono tracking-wider uppercase font-semibold transition-colors duration-150 hover:border-emerald-400 focus-visible:border-emerald-500 dark:hover:border-emerald-500"
+                      className="pl-9 h-11 font-mono tracking-wider uppercase font-semibold transition-colors duration-150 hover:border-indigo-300 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
                       required={registrationRole === "member"}
                       disabled={registrationRole !== "member"}
                     />
@@ -175,7 +175,7 @@ function RegisterContent() {
                   name="firstName"
                   placeholder="Alex"
                   required
-                  className="h-11 transition-colors duration-150 hover:border-emerald-400 focus-visible:border-emerald-500 dark:hover:border-emerald-500"
+                  className="h-11 transition-colors duration-150 hover:border-indigo-300 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
                 />
               </div>
               <div className="space-y-1.5">
@@ -190,7 +190,7 @@ function RegisterContent() {
                   name="lastName"
                   placeholder="Chen"
                   required
-                  className="h-11 transition-colors duration-150 hover:border-emerald-400 focus-visible:border-emerald-500 dark:hover:border-emerald-500"
+                  className="h-11 transition-colors duration-150 hover:border-indigo-300 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
                 />
               </div>
             </div>
@@ -209,7 +209,7 @@ function RegisterContent() {
                   type="email"
                   placeholder="alex.chen@company.com"
                   required
-                  className="pl-9 h-11 transition-colors duration-150 hover:border-emerald-400 focus-visible:border-emerald-500 dark:hover:border-emerald-500"
+                  className="pl-9 h-11 transition-colors duration-150 hover:border-indigo-300 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
                 />
                 <Mail className="w-4 h-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
               </div>
@@ -231,7 +231,7 @@ function RegisterContent() {
                   autoCorrect="off"
                   placeholder="alex.chen"
                   required
-                  className="pl-9 h-11 transition-colors duration-150 hover:border-emerald-400 focus-visible:border-emerald-500 dark:hover:border-emerald-500"
+                  className="pl-9 h-11 transition-colors duration-150 hover:border-indigo-300 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
                 />
                 <User className="w-4 h-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
               </div>
@@ -252,7 +252,7 @@ function RegisterContent() {
                   placeholder="••••••••"
                   required
                   minLength={6}
-                  className="pl-9 h-11 transition-colors duration-150 hover:border-emerald-400 focus-visible:border-emerald-500 dark:hover:border-emerald-500"
+                  className="pl-9 h-11 transition-colors duration-150 hover:border-indigo-300 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
                 />
                 <KeyRound className="w-4 h-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
               </div>
@@ -262,7 +262,7 @@ function RegisterContent() {
           <CardFooter className="flex flex-col gap-4 pt-2">
             <Button
               type="submit"
-              className="w-full h-11 border-2 border-slate-950 bg-emerald-400 font-extrabold text-sm text-slate-950 shadow-[3px_3px_0px_#0f172a] transition-[background-color,transform] duration-200 delay-300 ease-out hover:scale-[1.02] hover:bg-emerald-300 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none motion-reduce:hover:scale-100 dark:border-slate-500 dark:bg-emerald-700 dark:text-white dark:shadow-[3px_3px_0px_#334155] dark:hover:bg-emerald-600"
+              className="h-11 w-full rounded-xl text-sm font-semibold"
               disabled={isPending}
             >
               {isPending ? "Creating Account..." : "Create Account"}
@@ -274,7 +274,7 @@ function RegisterContent() {
                 Already registered?{" "}
                 <Link
                   href="/login"
-                  className="font-medium text-primary underline-offset-4 transition-colors duration-150 hover:text-emerald-600 hover:underline dark:hover:text-emerald-300"
+                  className="font-medium text-primary underline-offset-4 transition-colors duration-150 hover:text-indigo-600 hover:underline dark:hover:text-indigo-300"
                 >
                   Sign in
                 </Link>

@@ -3,7 +3,7 @@ import {
   getRoleHome,
   isSuperAdmin,
   isManager,
-  isEmployee,
+  isMember,
 } from "@/lib/auth-rbac";
 import {
   buildAdminTeamOverview,
@@ -69,8 +69,7 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
     it("routes approved managers to /manager", () => {
       expect(getRoleHome("manager", "approved")).toBe("/manager");
       expect(isManager("manager")).toBe(true);
-      expect(isManager("owner")).toBe(false);
-      expect(isManager("admin")).toBe(false);
+      expect(isManager("member")).toBe(false);
     });
 
     it("keeps pending and rejected managers at /pending", () => {
@@ -80,9 +79,7 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
 
     it("routes members to /member", () => {
       expect(getRoleHome("member")).toBe("/member");
-      expect(getRoleHome("employee")).toBe("/member");
-      expect(isEmployee("member")).toBe(true);
-      expect(isEmployee("employee")).toBe(true);
+      expect(isMember("member")).toBe(true);
       expect(isManager("member")).toBe(false);
       expect(isSuperAdmin("member")).toBe(false);
     });
@@ -190,26 +187,23 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
 
     function calculateRosterCount(members: Member[]): {
       hasManager: boolean;
-      employeeCount: number;
+      memberCount: number;
       totalCount: number;
       badgeText: string;
     } {
-      const isExcludedRole = (r: string) =>
-        r === "super_admin" || r === "owner";
+      const isExcludedRole = (r: string) => r === "super_admin";
 
       const hasManager = members.some(
-        (m) =>
-          !isExcludedRole(m.role) &&
-          (m.role === "manager" || m.role === "admin"),
+        (m) => !isExcludedRole(m.role) && m.role === "manager",
       );
-      const employeeCount = members.filter(
-        (m) => !isExcludedRole(m.role) && m.role === "employee",
+      const memberCount = members.filter(
+        (m) => !isExcludedRole(m.role) && m.role === "member",
       ).length;
 
-      const totalCount = (hasManager ? 1 : 0) + employeeCount;
+      const totalCount = (hasManager ? 1 : 0) + memberCount;
       const badgeText = `${totalCount} ${totalCount === 1 ? "member" : "members"}`;
 
-      return { hasManager, employeeCount, totalCount, badgeText };
+      return { hasManager, memberCount, totalCount, badgeText };
     }
 
     it("returns 0 members badge when team has no manager and 0 employees", () => {
@@ -218,16 +212,16 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
       expect(result.badgeText).toBe("0 members");
     });
 
-    it("does not count super_admin or owner in roster calculation", () => {
-      const members: Member[] = [{ role: "super_admin" }, { role: "owner" }];
+    it("does not count super_admin in the team roster", () => {
+      const members: Member[] = [{ role: "super_admin" }];
       const result = calculateRosterCount(members);
       expect(result.hasManager).toBe(false);
-      expect(result.employeeCount).toBe(0);
+      expect(result.memberCount).toBe(0);
       expect(result.totalCount).toBe(0);
       expect(result.badgeText).toBe("0 members");
     });
 
-    it("counts 1 manager and 0 employees as 1 member", () => {
+    it("counts 1 manager and no members as 1 member", () => {
       const members: Member[] = [{ role: "manager" }];
       const result = calculateRosterCount(members);
       expect(result.hasManager).toBe(true);
@@ -235,16 +229,16 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
       expect(result.badgeText).toBe("1 member");
     });
 
-    it("counts 1 manager and 2 employees accurately as 3 members", () => {
+    it("counts 1 manager and 2 members accurately as 3 members", () => {
       const members: Member[] = [
         { role: "manager" },
-        { role: "employee" },
-        { role: "employee" },
+        { role: "member" },
+        { role: "member" },
         { role: "super_admin" }, // should be ignored
       ];
       const result = calculateRosterCount(members);
       expect(result.hasManager).toBe(true);
-      expect(result.employeeCount).toBe(2);
+      expect(result.memberCount).toBe(2);
       expect(result.totalCount).toBe(3);
       expect(result.badgeText).toBe("3 members");
     });
@@ -290,7 +284,7 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
     it("self-registration without a team code produces role=manager, approval_status=pending, no org assignment", () => {
       // Simulate the register() logic for the no-teamCode branch
       const teamCode = "";
-      const registrationRole = !teamCode ? "manager" : "employee";
+      const registrationRole = !teamCode ? "manager" : "member";
       const registrationStatus = !teamCode ? "pending" : "approved";
       const orgAssigned = false; // managers are never assigned at registration time
 
@@ -299,10 +293,10 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
       expect(orgAssigned).toBe(false);
     });
 
-    it("registration with a team code produces role=employee, not manager", () => {
+    it("registration with a team code produces role=member, not manager", () => {
       const teamCode = "TRACK-1234";
-      const registrationRole = !teamCode ? "manager" : "employee";
-      expect(registrationRole).toBe("employee");
+      const registrationRole = !teamCode ? "manager" : "member";
+      expect(registrationRole).toBe("member");
     });
   });
 
@@ -349,10 +343,10 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
       expect(res.error).toContain("Only approved managers");
     });
 
-    it("blocks assigning an employee", () => {
+    it("blocks assigning a member", () => {
       const res = canAssignToTeam({
         id: "3",
-        role: "employee",
+        role: "member",
         approval_status: "approved",
       });
       expect(res.allowed).toBe(false);
@@ -415,7 +409,7 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
         },
         {
           id: "4",
-          role: "employee",
+          role: "member",
           approval_status: "approved",
           username: "emp",
           email: "e1@co.com",
@@ -481,7 +475,7 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
             id: "assignment-4",
             organization_id: "team-1",
             user_id: "employee-1",
-            role: "employee",
+            role: "member",
             approval_status: "approved",
           },
         ],
@@ -513,9 +507,9 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
           {
             id: "employee-1",
             full_name: "Employee One",
-            username: "employee",
+            username: "member",
             email: "employee@example.com",
-            role: "employee",
+            role: "member",
             approval_status: "approved",
           },
         ],
@@ -556,7 +550,7 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
       const memberships = [
         { organization_id: "team-1", user_id: "manager-1", role: "manager" },
         { organization_id: "team-1", user_id: "manager-2", role: "manager" },
-        { organization_id: "team-1", user_id: "employee-1", role: "employee" },
+        { organization_id: "team-1", user_id: "member-1", role: "member" },
       ];
       const remainingMemberships = memberships.filter(
         (membership) =>
@@ -567,7 +561,7 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
 
       expect(remainingMemberships).toEqual([
         { organization_id: "team-1", user_id: "manager-2", role: "manager" },
-        { organization_id: "team-1", user_id: "employee-1", role: "employee" },
+        { organization_id: "team-1", user_id: "member-1", role: "member" },
       ]);
       expect(scope).toEqual({
         organization_id: "team-1",

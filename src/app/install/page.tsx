@@ -15,7 +15,7 @@ export default async function InstallPage(props: {
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2">
             <ArrowLeft className="h-4 w-4 text-muted-foreground" />
-            <div className="h-7 w-7 rounded-lg bg-primary text-primary-foreground flex items-center justify-center font-bold text-sm">
+            <div className="h-7 w-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm">
               T
             </div>
             <span className="font-semibold text-base tracking-tight">TrackMe</span>
@@ -38,9 +38,9 @@ export default async function InstallPage(props: {
           <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-950 dark:text-emerald-200 flex items-start gap-3 shadow-sm">
             <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
             <div className="space-y-1">
-              <p className="font-semibold text-sm">Account Registered — Pending Manager Approval</p>
+              <p className="font-semibold text-sm">Account created. Waiting for approval</p>
               <p className="text-xs text-emerald-800/90 dark:text-emerald-300">
-                Your account was created with status <strong>Pending</strong>. Your manager will approve your access in the supervisory dashboard. Follow the instructions below to install the extension now so you are ready to clock in immediately upon approval.
+                 Your manager needs to approve your access. Follow the instructions below to install the extension now so you are ready to clock in immediately upon approval.
               </p>
             </div>
           </div>
@@ -48,13 +48,13 @@ export default async function InstallPage(props: {
 
         <div className="space-y-3 text-center sm:text-left">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
-            <Sparkles className="h-3.5 w-3.5" /> Manifest V3 Ready
+            <Sparkles className="h-3.5 w-3.5" /> Quick setup
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight">
             Install the TrackMe Browser Extension
           </h1>
           <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
-            The TrackMe telemetry collector operates directly inside your web browser. Follow the simple steps below to load the extension in your preferred browser.
+            The TrackMe extension runs inside your browser and tracks your activity during a shift. Follow the steps below to add it to your browser.
           </p>
         </div>
 
@@ -65,7 +65,7 @@ export default async function InstallPage(props: {
                 <Globe className="h-6 w-6" />
               </div>
               <CardTitle className="text-lg">Google Chrome</CardTitle>
-              <CardDescription>Targeted for Chrome 120+ (Manifest V3)</CardDescription>
+              <CardDescription>Chrome 120 or newer</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4 text-xs text-muted-foreground flex-1">
               <ol className="list-decimal pl-4 space-y-2.5">
@@ -94,7 +94,7 @@ export default async function InstallPage(props: {
                 <Compass className="h-6 w-6" />
               </div>
               <CardTitle className="text-lg">Mozilla Firefox</CardTitle>
-              <CardDescription>Targeted for Firefox 120+ with native storage</CardDescription>
+              <CardDescription>Firefox 120 or newer</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4 text-xs text-muted-foreground flex-1">
               <ol className="list-decimal pl-4 space-y-2.5">
@@ -108,7 +108,7 @@ export default async function InstallPage(props: {
                   Navigate to <code className="px-1.5 py-0.5 rounded bg-muted font-mono text-foreground">/extension</code> and select <code className="px-1.5 py-0.5 rounded bg-muted font-mono text-foreground">manifest.json</code>.
                 </li>
                 <li>
-                  The TrackMe telemetry worker will activate immediately in your toolbar.
+                  TrackMe will appear in your toolbar right away.
                 </li>
               </ol>
             </CardContent>
@@ -137,7 +137,7 @@ export default async function InstallPage(props: {
                   Select the <code className="px-1.5 py-0.5 rounded bg-muted font-mono text-foreground">/extension</code> folder from your project.
                 </li>
                 <li>
-                  Brave Shields won&apos;t block local telemetry ticks to your hub.
+                  Brave Shields won&apos;t block TrackMe from saving your activity.
                 </li>
               </ol>
             </CardContent>

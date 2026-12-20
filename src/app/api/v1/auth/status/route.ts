@@ -1,57 +1,70 @@
-import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { resolveUserSystemRole } from '@/lib/auth-rbac'
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { resolveUserSystemRole } from "@/lib/auth-rbac";
+import {
+  decideTracking,
+  getRequestUser,
+  type AccountStatus,
+} from "@/lib/tracking-access";
 
 export async function OPTIONS() {
-  return new NextResponse(null, { status: 204 })
+  return new NextResponse(null, { status: 204 });
 }
 
-export async function GET() {
+/**
+ * Server-verified account state for the dashboard and the extension.
+ * `status` is one of: unauthenticated, pending, approved, rejected, no_team,
+ * not_allowed. `canTrack` is the only flag the extension needs to gate tracking.
+ */
+export async function GET(request: Request) {
   try {
-    const supabase = await createClient()
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
+    const supabase = await createClient();
+    const user = await getRequestUser(supabase, request);
 
-    if (authError || !user) {
-      return NextResponse.json({ authenticated: false }, { status: 200 })
+    if (!user) {
+      const status: AccountStatus = "unauthenticated";
+      return NextResponse.json(
+        { authenticated: false, status, canTrack: false },
+        { status: 200 },
+      );
     }
 
-    const [roleData, profileResult, memberResult] = await Promise.all([
-      resolveUserSystemRole(supabase, user),
-      supabase
-        .from('profiles')
-        .select('full_name, email, username')
-        .eq('id', user.id)
-        .maybeSingle(),
-      supabase
-        .from('organization_members')
-        .select('organization_id, role, approval_status, organization:organizations(name)')
-        .eq('user_id', user.id)
-        .limit(1)
-        .maybeSingle(),
-    ])
+    const roleData = await resolveUserSystemRole(supabase, user);
+    const decision = decideTracking(roleData);
 
-    const profile = profileResult.data
-    const member = memberResult.data
-    const orgName = (member?.organization as unknown as { name?: string })?.name || null
+    const [profileResult, orgResult] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("full_name, username")
+        .eq("id", user.id)
+        .maybeSingle(),
+      roleData.organizationId
+        ? supabase
+            .from("organizations")
+            .select("name")
+            .eq("id", roleData.organizationId)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
 
     return NextResponse.json({
       authenticated: true,
+      status: decision.status,
+      canTrack: decision.canTrack,
       userId: user.id,
       email: user.email,
-      fullName: profile?.full_name || user.email?.split('@')[0],
-      username: profile?.username || null,
-      organizationId: roleData.organizationId || member?.organization_id || null,
-      organizationName: orgName,
+      fullName:
+        profileResult.data?.full_name || user.email?.split("@")[0] || null,
+      username: profileResult.data?.username || null,
+      organizationId: decision.organizationId,
+      organizationName: orgResult.data?.name || null,
       role: roleData.role,
       approvalStatus: roleData.approvalStatus,
-    })
-  } catch (err: unknown) {
+    });
+  } catch {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal Server Error' },
-      { status: 500 }
-    )
+      { error: "Could not check your account right now." },
+      { status: 500 },
+    );
   }
 }

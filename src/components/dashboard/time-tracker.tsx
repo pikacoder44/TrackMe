@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useTransition, useOptimistic } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import { ChevronRight, Clock, Coffee, Play, Square } from "lucide-react";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -163,73 +164,119 @@ export function TimeTracker({
     });
   }
 
+  const isWorking = currentSession?.status === "active";
+  const isOnBreak = currentSession?.status === "paused";
+  const stateLabel = isWorking
+    ? "Working"
+    : isOnBreak
+      ? "On break"
+      : "Ready to start";
+  const projectName = currentSession?.project_id
+    ? projects.find((project) => project.id === currentSession.project_id)
+        ?.name
+    : null;
+
   return (
-    <Card className="mx-auto w-full max-w-xl rounded-2xl border-slate-200/80 bg-white shadow-sm">
+    <Card className="animate-rise mx-auto w-full max-w-xl rounded-3xl border-slate-200/80 bg-white shadow-sm">
       <CardHeader className="px-6 pt-6 sm:px-8 sm:pt-8">
         <div className="flex items-center justify-between gap-4">
           <CardTitle className="text-xl font-semibold text-slate-900">
             Your shift
           </CardTitle>
-          <Link
-            href="/member/history"
-            className="shrink-0 text-sm font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline"
+          <StatusBadge
+            tone={isWorking ? "success" : isOnBreak ? "warning" : "neutral"}
+            dot
+            live={isWorking}
           >
-            Work history
-          </Link>
+            {stateLabel}
+          </StatusBadge>
         </div>
       </CardHeader>
       <CardContent className="space-y-6 px-6 pb-6 sm:px-8 sm:pb-8">
         {error && (
-          <div className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+          <div
+            role="alert"
+            className="animate-rise rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800"
+          >
             {error}
           </div>
         )}
 
-        <div className="flex min-h-44 flex-col items-center justify-center rounded-xl bg-slate-50 px-6 py-8">
+        <div
+          className={`flex min-h-44 flex-col items-center justify-center rounded-2xl px-6 py-8 transition-colors duration-500 ${
+            isWorking
+              ? "bg-emerald-50/70 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:ring-emerald-500/20"
+              : isOnBreak
+                ? "bg-amber-50/70 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:ring-amber-500/20"
+                : "bg-slate-50 ring-1 ring-slate-200/70 dark:ring-slate-800"
+          }`}
+        >
           <span className="mb-2 text-sm font-medium text-slate-500">
-            Time on shift
+            {isOnBreak ? "Shift paused" : "Time on shift"}
           </span>
-          <span className="font-mono text-5xl font-semibold tabular-nums tracking-tight text-slate-950 sm:text-6xl">
+          <span
+            role="timer"
+            aria-live="off"
+            className="font-mono text-5xl font-semibold tabular-nums tracking-tight text-slate-950 sm:text-6xl"
+          >
             {formatTime(elapsedSeconds)}
           </span>
+          {currentSession && (
+            <span className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
+              <Clock aria-hidden="true" className="size-3.5" />
+              Started{" "}
+              {new Date(currentSession.started_at).toLocaleTimeString([], {
+                hour: "numeric",
+                minute: "2-digit",
+              })}
+              {projectName ? ` · ${projectName}` : ""}
+            </span>
+          )}
         </div>
 
         {currentSession ? (
           <div className="space-y-3">
-            <Button
-              className="h-12 w-full rounded-xl text-base font-semibold"
-              onClick={handleClockOut}
-              disabled={isPending}
-            >
-              {isPending ? "Clocking out..." : "Clock Out"}
-            </Button>
-            {currentSession.status === "active" ? (
+            {isWorking ? (
               <Button
                 variant="outline"
-                className="h-11 w-full rounded-xl border-slate-200"
+                className="h-12 w-full rounded-xl border-slate-200 text-base font-semibold"
                 onClick={handlePause}
                 disabled={isPending}
               >
+                <Coffee aria-hidden="true" />
                 Take a Break
               </Button>
             ) : (
               <Button
-                variant="outline"
-                className="h-11 w-full rounded-xl border-slate-200"
+                className="h-12 w-full rounded-xl text-base font-semibold"
                 onClick={handleResume}
                 disabled={isPending}
               >
+                <Play aria-hidden="true" />
                 Resume Work
               </Button>
             )}
+            <Button
+              variant="outline"
+              className="h-11 w-full rounded-xl border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10"
+              onClick={handleClockOut}
+              disabled={isPending}
+            >
+              <Square aria-hidden="true" />
+              {isPending ? "Clocking out..." : "Clock Out"}
+            </Button>
           </div>
         ) : (
           <form onSubmit={handleClockIn} className="space-y-4">
-            <details>
-              <summary className="cursor-pointer rounded-lg py-2 text-sm font-medium text-slate-500 marker:text-slate-400 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
+            <details className="group rounded-xl">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg py-2 text-sm font-medium text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 [&::-webkit-details-marker]:hidden">
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-4 transition-transform duration-200 group-open:rotate-90"
+                />
                 Add project or note
               </summary>
-              <div className="grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2">
+              <div className="animate-fade grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label
                     htmlFor="projectId"
@@ -240,7 +287,7 @@ export function TimeTracker({
                   <select
                     id="projectId"
                     name="projectId"
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700"
                   >
                     <option value="">No project</option>
                     {projects.map((project) => (
@@ -271,6 +318,7 @@ export function TimeTracker({
               className="h-12 w-full rounded-xl text-base font-semibold"
               disabled={isPending}
             >
+              <Play aria-hidden="true" />
               {isPending ? "Clocking in..." : "Clock In"}
             </Button>
           </form>

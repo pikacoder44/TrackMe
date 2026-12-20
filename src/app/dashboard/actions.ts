@@ -221,27 +221,11 @@ export async function approveEmployee(memberId: string) {
     return { error: "Unauthorized: manager permissions required" };
   }
 
-  const [updateMemberRes, updateProfileRes] = await Promise.all([
-    supabase
-      .from("organization_members")
-      .update({
-        approval_status: "approved",
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", memberId),
-    supabase
-      .from("profiles")
-      .update({
-        approval_status: "approved",
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", targetMember.user_id),
-  ]);
-
-  if (updateMemberRes.error)
-    return { error: formatSupabaseError(updateMemberRes.error) };
-  if (updateProfileRes.error)
-    return { error: formatSupabaseError(updateProfileRes.error) };
+  const { error } = await supabase.rpc("manager_set_member_approval", {
+    p_membership_id: memberId,
+    p_approval_status: "approved",
+  });
+  if (error) return { error: formatSupabaseError(error) };
 
   revalidatePath("/manager/members", "page");
   return { success: true };
@@ -279,27 +263,11 @@ export async function rejectEmployee(memberId: string) {
     return { error: "Unauthorized: manager permissions required" };
   }
 
-  const [updateMemberRes, updateProfileRes] = await Promise.all([
-    supabase
-      .from("organization_members")
-      .update({
-        approval_status: "rejected",
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", memberId),
-    supabase
-      .from("profiles")
-      .update({
-        approval_status: "rejected",
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", targetMember.user_id),
-  ]);
-
-  if (updateMemberRes.error)
-    return { error: formatSupabaseError(updateMemberRes.error) };
-  if (updateProfileRes.error)
-    return { error: formatSupabaseError(updateProfileRes.error) };
+  const { error } = await supabase.rpc("manager_set_member_approval", {
+    p_membership_id: memberId,
+    p_approval_status: "rejected",
+  });
+  if (error) return { error: formatSupabaseError(error) };
 
   revalidatePath("/manager/members", "page");
   return { success: true };

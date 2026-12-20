@@ -53,11 +53,9 @@ export async function proxy(request: NextRequest) {
     await createMiddlewareClient(request);
 
   if (user && (pathname === "/login" || pathname === "/register")) {
-    const { role, approvalStatus } = await resolveUserSystemRole(
-      supabase,
-      user,
-    );
-    const destination = getRoleHome(role, approvalStatus);
+    const { role, approvalStatus, isPendingSignup } =
+      await resolveUserSystemRole(supabase, user);
+    const destination = getRoleHome(role, approvalStatus, isPendingSignup);
     return NextResponse.redirect(new URL(destination, request.url));
   }
 
@@ -66,46 +64,87 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
 
-    const { role, approvalStatus } = await resolveUserSystemRole(
-      supabase,
-      user,
-    );
+    const { role, approvalStatus, isPendingSignup } =
+      await resolveUserSystemRole(supabase, user);
     if (role !== "super_admin") {
-      const destination = getRoleHome(role, approvalStatus);
+      const destination = getRoleHome(role, approvalStatus, isPendingSignup);
       return NextResponse.redirect(new URL(destination, request.url));
     }
   }
 
   if (pathname === "/dashboard") {
     if (!user) return NextResponse.redirect(new URL("/login", request.url));
-    const { role, approvalStatus } = await resolveUserSystemRole(supabase, user);
-    if (role === "super_admin") return NextResponse.redirect(new URL("/admin", request.url));
-    if (role === "manager") return NextResponse.redirect(new URL(approvalStatus === "approved" ? "/manager" : "/pending", request.url));
+    const { role, approvalStatus, isPendingSignup } =
+      await resolveUserSystemRole(supabase, user);
+    if (isPendingSignup)
+      return NextResponse.redirect(new URL("/pending", request.url));
+    if (role === "super_admin")
+      return NextResponse.redirect(new URL("/admin", request.url));
+    if (role === "manager")
+      return NextResponse.redirect(
+        new URL(
+          approvalStatus === "approved" ? "/manager" : "/pending",
+          request.url,
+        ),
+      );
     return NextResponse.redirect(new URL("/member", request.url));
   }
 
   if (pathname.startsWith("/manager")) {
     if (!user) return NextResponse.redirect(new URL("/login", request.url));
-    const { role, approvalStatus } = await resolveUserSystemRole(supabase, user);
-    if (role !== "manager") return NextResponse.redirect(new URL(role === "super_admin" ? "/admin" : "/member", request.url));
-    if (approvalStatus !== "approved") return NextResponse.redirect(new URL("/pending", request.url));
+    const { role, approvalStatus, isPendingSignup } =
+      await resolveUserSystemRole(supabase, user);
+    if (role !== "manager")
+      return NextResponse.redirect(
+        new URL(role === "super_admin" ? "/admin" : "/member", request.url),
+      );
+    if (isPendingSignup || approvalStatus !== "approved")
+      return NextResponse.redirect(new URL("/pending", request.url));
   }
 
   if (pathname.startsWith("/member")) {
     if (!user) return NextResponse.redirect(new URL("/login", request.url));
-    const { role, approvalStatus } = await resolveUserSystemRole(supabase, user);
+    const { role, approvalStatus, isPendingSignup } =
+      await resolveUserSystemRole(supabase, user);
     if (role !== "member") {
-      const destination = role === "super_admin" ? "/admin" : approvalStatus === "approved" ? "/manager" : "/pending";
+      const destination =
+        role === "super_admin"
+          ? "/admin"
+          : approvalStatus === "approved"
+            ? "/manager"
+            : "/pending";
       return NextResponse.redirect(new URL(destination, request.url));
+    }
+    if (isPendingSignup || approvalStatus !== "approved") {
+      return NextResponse.redirect(new URL("/pending", request.url));
     }
   }
 
   if (pathname.startsWith("/pending")) {
     if (!user) return NextResponse.redirect(new URL("/login", request.url));
-    const { role, approvalStatus } = await resolveUserSystemRole(supabase, user);
-    if (role !== "manager" || approvalStatus === "approved") {
-      const destination = role === "super_admin" ? "/admin" : role === "manager" ? "/manager" : "/member";
-      return NextResponse.redirect(new URL(destination, request.url));
+    const { role, approvalStatus, isPendingSignup } =
+      await resolveUserSystemRole(supabase, user);
+    if (role === "super_admin") {
+      return NextResponse.redirect(new URL("/admin", request.url));
+    }
+    if (role === "member") {
+      if (!isPendingSignup && approvalStatus === "approved") {
+        return NextResponse.redirect(new URL("/member", request.url));
+      }
+    } else if (role !== "manager") {
+      return NextResponse.redirect(new URL("/login", request.url));
+    } else if (!isPendingSignup && approvalStatus === "approved") {
+      const { data: assignment } = await supabase
+        .from("organization_members")
+        .select("id")
+        .eq("user_id", user.id)
+        .eq("role", "manager")
+        .eq("approval_status", "approved")
+        .limit(1)
+        .maybeSingle();
+      if (assignment) {
+        return NextResponse.redirect(new URL("/manager", request.url));
+      }
     }
   }
 

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
@@ -16,6 +17,10 @@ import {
   WeeklyChart,
   DailyMetric,
 } from "@/components/dashboard/analytics/weekly-chart";
+import { Clock, ClipboardCheck, Users } from "lucide-react";
+import { PageHeader } from "@/components/ui/page-header";
+import { StatCard } from "@/components/ui/stat-card";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   ExportCsvButton,
   CSVEntry,
@@ -44,14 +49,13 @@ export default async function AnalyticsPage() {
   if (!orgId) {
     return (
       <div className="mx-auto max-w-5xl space-y-8">
-        <h2 className="text-2xl font-bold tracking-tight">Analytics</h2>
+        <PageHeader title="Reports" />
         <Card>
-          <CardHeader>
-            <CardTitle>No team assigned</CardTitle>
-            <CardDescription>
-              Ask an admin to assign you to a team.
-            </CardDescription>
-          </CardHeader>
+          <EmptyState
+            icon={Users}
+            title="No team assigned"
+            description="Ask an admin to assign you to a team."
+          />
         </Card>
       </div>
     );
@@ -148,62 +152,56 @@ export default async function AnalyticsPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Team Activity
-          </h1>
-        </div>
-        <ExportCsvButton
-          entries={csvExportEntries}
-          filename="trackme-analytics.csv"
-          label="Export Report (CSV)"
+      <PageHeader
+        title="Team Activity"
+        description="Hours logged by your team, across projects and days."
+        actions={
+          <ExportCsvButton
+            entries={csvExportEntries}
+            filename="trackme-analytics.csv"
+            label="Export Report (CSV)"
+          />
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard
+          index={1}
+          icon={Clock}
+          label="Total hours logged"
+          value={`${totalHours}h`}
+          hint={`${entries.length} work ${entries.length === 1 ? "entry" : "entries"}`}
+        />
+        <StatCard
+          index={2}
+          icon={Users}
+          tone="success"
+          label="Team members"
+          value={memberCount || 0}
+        />
+        <StatCard
+          index={3}
+          icon={ClipboardCheck}
+          tone={(pendingCount || 0) > 0 ? "warning" : "success"}
+          label="Waiting for review"
+          value={pendingCount || 0}
+          hint={
+            (pendingCount || 0) > 0 ? (
+              <Link
+                href="/manager/members"
+                className="font-medium text-indigo-600 hover:underline"
+              >
+                Review now
+              </Link>
+            ) : (
+              "All caught up"
+            )
+          }
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="text-xs font-semibold uppercase tracking-wider">
-              Total Hours Logged
-            </CardDescription>
-            <CardTitle className="text-2xl font-bold">{totalHours}h</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">
-              {entries.length} work entries
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="text-xs font-semibold uppercase tracking-wider">
-              Active Team Members
-            </CardDescription>
-            <CardTitle className="text-2xl font-bold">
-              {memberCount || 0}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="text-xs font-semibold uppercase tracking-wider">
-              Pending Approvals
-            </CardDescription>
-            <CardTitle className="text-2xl font-bold">
-              {pendingCount || 0}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">Waiting for review</p>
-          </CardContent>
-        </Card>
-      </div>
-
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
+        <Card style={{ "--i": 4 } as React.CSSProperties} className="animate-rise shadow-sm">
           <CardHeader>
             <CardTitle className="text-base">Hours per Project</CardTitle>
             <CardDescription>Work time by project</CardDescription>
@@ -213,7 +211,7 @@ export default async function AnalyticsPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card style={{ "--i": 5 } as React.CSSProperties} className="animate-rise shadow-sm">
           <CardHeader>
             <CardTitle className="text-base">Weekly Activity Trend</CardTitle>
             <CardDescription>Hours worked over the last 7 days</CardDescription>

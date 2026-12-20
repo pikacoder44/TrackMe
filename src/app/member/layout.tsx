@@ -15,6 +15,7 @@ export default async function MemberLayout({
   if (!user) redirect("/login");
 
   const roleData = await resolveUserSystemRole(supabase, user);
+  if (roleData.isPendingSignup) redirect("/pending");
   if (roleData.role !== "member")
     redirect(
       roleData.role === "super_admin"

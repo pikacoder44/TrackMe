@@ -1,3 +1,7 @@
+import { Clock } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { StatusBadge } from "@/components/ui/status-badge";
+
 interface TodayShift {
   id: string;
   status: string;
@@ -29,15 +33,41 @@ function formatDuration(startedAt: string, endedAt: string) {
 }
 
 export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
+  const completedMinutes = shifts.reduce(
+    (total, shift) =>
+      shift.ended_at
+        ? total +
+          Math.max(
+            0,
+            Math.floor(
+              (new Date(shift.ended_at).getTime() -
+                new Date(shift.started_at).getTime()) /
+                60_000,
+            ),
+          )
+        : total,
+    0,
+  );
+  const summary =
+    completedMinutes > 0
+      ? `${Math.floor(completedMinutes / 60)}h ${completedMinutes % 60}m done`
+      : null;
+
   return (
-    <section className="mx-auto w-full max-w-xl space-y-3">
+    <section
+      style={{ "--i": 2 } as React.CSSProperties}
+      className="animate-rise mx-auto w-full max-w-xl space-y-3"
+    >
       <div className="flex items-baseline justify-between">
         <h2 className="text-lg font-semibold text-slate-900">
           Today&apos;s shifts
         </h2>
-        <span className="text-sm text-slate-500">{shifts.length}</span>
+        <span className="text-sm tabular-nums text-slate-500">
+          {summary ? `${summary} · ` : ""}
+          {shifts.length} {shifts.length === 1 ? "shift" : "shifts"}
+        </span>
       </div>
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800">
         {shifts.length > 0 ? (
           <ul className="divide-y divide-slate-100">
             {shifts.map((shift) => {
@@ -52,7 +82,7 @@ export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
               return (
                 <li
                   key={shift.id}
-                  className="flex items-center justify-between gap-4 px-5 py-4 sm:px-6"
+                  className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-slate-50 sm:px-6"
                 >
                   <div className="min-w-0">
                     <p className="tabular-nums text-sm font-medium text-slate-900">
@@ -66,25 +96,24 @@ export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
                       </p>
                     )}
                   </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${
-                      isActive
-                        ? "bg-emerald-50 text-emerald-700"
-                        : isPaused
-                          ? "bg-amber-50 text-amber-700"
-                          : "bg-slate-100 text-slate-600"
-                    }`}
+                  <StatusBadge
+                    tone={isActive ? "success" : isPaused ? "warning" : "neutral"}
+                    dot
+                    live={isActive}
                   >
                     {statusLabel}
-                  </span>
+                  </StatusBadge>
                 </li>
               );
             })}
           </ul>
         ) : (
-          <p className="px-6 py-6 text-sm text-slate-500">
-            No shifts yet today.
-          </p>
+          <EmptyState
+            icon={Clock}
+            title="No shifts yet today"
+            description="Clock in above to start your first shift."
+            className="py-8"
+          />
         )}
       </div>
     </section>

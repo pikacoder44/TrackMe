@@ -1,67 +1,32 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { resolveUserSystemRole } from "@/lib/auth-rbac";
+import { getTrackingAccess } from "@/lib/tracking-access";
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204 });
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const roleData = await resolveUserSystemRole(supabase, user);
-    if (
-      roleData.role === "super_admin" ||
-      (roleData.role === "manager" && roleData.approvalStatus !== "approved")
-    ) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const { data: membership, error: memberError } = await supabase
-      .from("organization_members")
-      .select("organization_id, approval_status")
-      .eq("user_id", user.id)
-      .limit(1)
-      .maybeSingle();
-
-    if (memberError || !membership) {
-      return NextResponse.json(
-        { error: "No organization membership found" },
-        { status: 403 },
-      );
-    }
-
-    if (membership.approval_status === "pending") {
+    const access = await getTrackingAccess(supabase, request);
+    if (!access.ok) {
       return NextResponse.json(
         {
           error:
-            "Account Pending Manager Approval. Your manager must approve your access before you can clock in.",
-          approval_status: "pending",
+            access.decision.status === "pending"
+              ? "Your account is waiting for manager approval."
+              : access.decision.status === "rejected"
+                ? "Your request was not approved."
+                : access.httpStatus === 401
+                  ? "Unauthorized"
+                  : "Forbidden",
+          approval_status: access.decision.status,
         },
-        { status: 403 },
+        { status: access.httpStatus },
       );
     }
-
-    if (membership.approval_status === "rejected") {
-      return NextResponse.json(
-        {
-          error: "Account access was rejected by your organization manager.",
-          approval_status: "rejected",
-        },
-        { status: 403 },
-      );
-    }
-
-    const organizationId = membership.organization_id;
+    const { user, organizationId } = access;
 
     // Complete any stale open sessions before starting a new one
     await supabase

@@ -6,6 +6,7 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { TeamCodeForm } from "./team-code-form";
 
 interface OrgWithDetails {
@@ -40,9 +41,7 @@ export default async function SettingsPage() {
   if (!isManager || !org) {
     return (
       <div className="max-w-3xl mx-auto space-y-6">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Team Settings</h2>
-        </div>
+        <PageHeader title="Team Settings" />
         <Card className="border-destructive/20 bg-destructive/5">
           <CardHeader>
             <CardTitle className="text-destructive text-base">
@@ -58,10 +57,11 @@ export default async function SettingsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Team Settings</h2>
-      </div>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <PageHeader
+        title="Team Settings"
+        description={`Manage how people join ${org.name}.`}
+      />
 
       <TeamCodeForm
         organizationId={org.id}

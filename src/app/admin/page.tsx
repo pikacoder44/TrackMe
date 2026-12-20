@@ -72,7 +72,7 @@ export default async function AdminDashboardPage() {
       .from("profiles")
       .select("id, full_name, username, email, created_at")
       .eq("role", "manager")
-      .eq("approval_status", "pending")
+      .or("approval_status.eq.pending,is_pending_signup.eq.true")
       .order("created_at", { ascending: false }),
   ]);
 

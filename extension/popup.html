@@ -73,18 +73,6 @@
             spellcheck="false"
           />
         </div>
-        <div class="form-group">
-          <label for="input-auth-token"
-            >Auth Bearer Token
-            <span class="label-hint">(Optional JWT token)</span></label
-          >
-          <input
-            type="password"
-            id="input-auth-token"
-            placeholder="Optional Supabase JWT token"
-            spellcheck="false"
-          />
-        </div>
         <div class="settings-actions">
           <button id="btn-test-connection" class="btn btn-secondary btn-sm">
             Test Connection
@@ -98,33 +86,24 @@
       <!-- Login View (When Not Authenticated) -->
       <div id="view-auth" class="auth-card hidden">
         <div class="auth-header">
-          <div class="auth-title">Sign In to TrackMe</div>
+          <div class="auth-title">Connect to TrackMe</div>
           <div class="auth-desc">
-            Authenticate against supervisory server to sync attendance &
-            telemetry.
+            Sign in on the TrackMe website, open the Extension page, and enter
+            the code you get there. No separate password needed.
           </div>
         </div>
         <form id="form-login" class="auth-form">
           <div class="auth-input-group">
-            <label for="login-username">Username or Work Email</label>
+            <label for="pair-code">Connection code</label>
             <input
               type="text"
-              id="login-username"
+              id="pair-code"
               class="auth-input"
-              placeholder="alex.chen or email"
+              placeholder="ABCD-2345"
               required
-              autocomplete="username"
-            />
-          </div>
-          <div class="auth-input-group">
-            <label for="login-password">Password</label>
-            <input
-              type="password"
-              id="login-password"
-              class="auth-input"
-              placeholder="••••••••"
-              required
-              autocomplete="current-password"
+              maxlength="9"
+              autocomplete="off"
+              spellcheck="false"
             />
           </div>
           <button
@@ -133,16 +112,16 @@
             class="btn btn-primary btn-md"
             style="margin-top: 4px"
           >
-            <span>Sign In</span>
+            <span>Connect</span>
           </button>
         </form>
         <div class="auth-footer">
-          <span>Need an account?</span>
+          <span>Need a code?</span>
           <a
-            href="https://track-me-wine.vercel.app/register"
+            href="https://track-me-wine.vercel.app/extension"
             target="_blank"
             class="auth-link"
-            >Register</a
+            >Open TrackMe</a
           >
         </div>
       </div>

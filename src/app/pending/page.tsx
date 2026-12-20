@@ -10,11 +10,14 @@ export default async function PendingPage() {
   } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const { role, approvalStatus } = await resolveUserSystemRole(supabase, user);
-  if (role !== "manager") return null;
+  const { role, approvalStatus, isPendingSignup } = await resolveUserSystemRole(
+    supabase,
+    user,
+  );
+  if (role !== "manager" && role !== "member") return null;
 
   let isWaitingForTeam = false;
-  if (approvalStatus === "approved") {
+  if (role === "manager" && approvalStatus === "approved") {
     const { data: assignment } = await supabase
       .from("organization_members")
       .select("id")
@@ -31,16 +34,22 @@ export default async function PendingPage() {
       <div className="w-full max-w-md space-y-5 rounded-2xl border border-slate-200/80 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <span className="text-sm font-semibold text-slate-500">TrackMe</span>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-          {approvalStatus === "rejected"
-            ? "Request declined"
-            : isWaitingForTeam
-              ? "Waiting for your team"
-              : "Awaiting approval"}
+          {isPendingSignup
+            ? "Account pending review"
+            : approvalStatus === "rejected"
+              ? "Request declined"
+              : isWaitingForTeam
+                ? "Waiting for your team"
+                : "Awaiting approval"}
         </h1>
         <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">
-          {approvalStatus === "rejected"
-            ? "Your request was not approved. Contact your team administrator for help."
-            : "Your account is pending approval and team assignment by an administrator"}
+          {isPendingSignup
+            ? "Your account is pending review. You will be able to continue once it has been approved."
+            : approvalStatus === "rejected"
+              ? "Your request was not approved. Contact your team administrator for help."
+              : role === "member"
+                ? "Your team manager needs to approve your account before you can start a shift."
+                : "Your account is pending approval and team assignment by an administrator"}
         </p>
         <form action={logout}>
           <Button

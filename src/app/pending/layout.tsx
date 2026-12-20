@@ -13,10 +13,17 @@ export default async function PendingLayout({
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { role, approvalStatus } = await resolveUserSystemRole(supabase, user);
-  if (role !== "manager")
-    redirect(role === "super_admin" ? "/admin" : "/member");
-  if (approvalStatus === "approved") {
+  const { role, approvalStatus, isPendingSignup } = await resolveUserSystemRole(
+    supabase,
+    user,
+  );
+  if (role === "super_admin") redirect("/admin");
+  if (role === "member") {
+    if (!isPendingSignup && approvalStatus === "approved") redirect("/member");
+    return <>{children}</>;
+  }
+  if (role !== "manager") redirect("/login");
+  if (!isPendingSignup && approvalStatus === "approved") {
     const { data: assignment } = await supabase
       .from("organization_members")
       .select("id")

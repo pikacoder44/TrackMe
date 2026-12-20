@@ -6,6 +6,11 @@ import {
   CardDescription,
   CardContent,
 } from "@/components/ui/card";
+import { CheckCircle2 } from "lucide-react";
+import { Avatar } from "@/components/ui/avatar";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { ApprovalActionButtons } from "@/components/dashboard/approval-action-buttons";
 
 function formatSeconds(seconds: number | null) {
@@ -38,11 +43,7 @@ export default async function ApprovalsPage() {
   if (!isManager) {
     return (
       <div className="mx-auto max-w-4xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Work approvals
-          </h1>
-        </div>
+        <PageHeader title="Work approvals" />
         <Card className="border-destructive/20 bg-destructive/5">
           <CardHeader>
             <CardTitle className="text-destructive text-base">
@@ -77,13 +78,15 @@ export default async function ApprovalsPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-          Work approvals
-        </h1>
-      </div>
+      <PageHeader
+        title="Work approvals"
+        description="Review hours your team submitted for approval."
+      />
 
-      <Card className="border-slate-200/80 bg-white shadow-sm">
+      <Card
+        style={{ "--i": 1 } as React.CSSProperties}
+        className="animate-rise border-slate-200/80 bg-white shadow-sm"
+      >
         <CardHeader className="px-6 pt-6 sm:px-8">
           <CardTitle className="text-lg font-semibold text-slate-900">
             Pending entries
@@ -94,11 +97,13 @@ export default async function ApprovalsPage() {
         </CardHeader>
         <CardContent className="px-6 pb-6 sm:px-8">
           {!pendingEntries || pendingEntries.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-6 text-center">
-              Nothing to review.
-            </p>
+            <EmptyState
+              icon={CheckCircle2}
+              title="You're all caught up"
+              description="New hours from your team will show up here for review."
+            />
           ) : (
-            <div className="divide-y">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {pendingEntries.map((entry) => {
                 const project = Array.isArray(entry.project)
                   ? entry.project[0]
@@ -111,22 +116,31 @@ export default async function ApprovalsPage() {
                     key={entry.id}
                     className="flex flex-col justify-between gap-4 py-5 text-sm sm:flex-row sm:items-center"
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-slate-900">
-                          {member?.full_name || member?.email || "Team member"}
-                        </span>
-                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">
-                          {project?.name || "General"}
-                        </span>
+                    <div className="flex min-w-0 items-start gap-3">
+                      <Avatar
+                        name={
+                          member?.full_name || member?.email || "Team member"
+                        }
+                      />
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-slate-900">
+                            {member?.full_name ||
+                              member?.email ||
+                              "Team member"}
+                          </span>
+                          <StatusBadge tone="brand">
+                            {project?.name || "General"}
+                          </StatusBadge>
+                        </div>
+                        <p className="text-sm text-slate-600">
+                          {entry.description || "No description"}
+                        </p>
+                        <p className="text-xs tabular-nums text-slate-500">
+                          {new Date(entry.started_at).toLocaleDateString()} ·{" "}
+                          {formatSeconds(entry.duration_seconds)}
+                        </p>
                       </div>
-                      <p className="text-sm text-slate-600">
-                        {entry.description || "No description"}
-                      </p>
-                      <p className="text-xs tabular-nums text-slate-500">
-                        {new Date(entry.started_at).toLocaleDateString()} ·
-                        {formatSeconds(entry.duration_seconds)}
-                      </p>
                     </div>
 
                     <ApprovalActionButtons

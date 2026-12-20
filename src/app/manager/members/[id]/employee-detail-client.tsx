@@ -16,6 +16,8 @@ import {
   type ManagerActivityEvent,
   type EmployeeStatus,
 } from "@/app/manager/dashboard-client";
+import { Avatar } from "@/components/ui/avatar";
+import { StatusBadge } from "@/components/ui/status-badge";
 import {
   ArrowLeft,
   Sparkles,
@@ -104,7 +106,7 @@ export function EmployeeDetailClient({
       <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">
           <Link
-            href="/manager/members"
+            href="/manager"
             className="inline-flex items-center gap-2 rounded-lg py-2 text-sm font-medium text-slate-600 transition-colors hover:text-slate-950"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -113,40 +115,35 @@ export function EmployeeDetailClient({
           <nav className="hidden items-center gap-2 text-sm text-slate-500 sm:flex">
             <span>{organizationName}</span>
             <span>/</span>
-            <span>Members</span>
+            <span>Overview</span>
             <span>/</span>
             <span className="font-medium text-slate-900">{employee.name}</span>
           </nav>
         </div>
       </div>
 
-      <div className="space-y-6 rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8">
+      <div className="animate-rise space-y-6 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold uppercase text-slate-700">
-              {employee.name.slice(0, 2)}
-            </div>
+            <Avatar name={employee.name} size="lg" />
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">
                   {employee.name}
                 </h1>
-                <span className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-muted text-muted-foreground">
-                  {employee.role === "member" ? "Member" : employee.role}
-                </span>
-                <span
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full shadow-2xs"
-                  style={{
-                    background: statusConfig.bg,
-                    color: statusConfig.text,
-                  }}
+                <StatusBadge
+                  dot
+                  live={employee.status === "active"}
+                  tone={
+                    employee.status === "active"
+                      ? "success"
+                      : employee.status === "paused"
+                        ? "warning"
+                        : "neutral"
+                  }
                 >
-                  <span
-                    className={`w-2 h-2 rounded-full ${employee.status === "active" ? "animate-pulse" : ""}`}
-                    style={{ background: statusConfig.dot }}
-                  />
                   {statusConfig.label}
-                </span>
+                </StatusBadge>
               </div>
               <p className="mt-1 text-sm text-slate-500">{employee.email}</p>
             </div>
@@ -207,7 +204,7 @@ export function EmployeeDetailClient({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white md:grid-cols-3 md:divide-x md:divide-y-0">
+      <div style={{ "--i": 1 } as React.CSSProperties} className="animate-rise grid grid-cols-1 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm md:grid-cols-3 md:divide-x md:divide-y-0">
         <div className="p-5 sm:p-6">
           <p className="text-sm font-medium text-slate-500">Working time</p>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-slate-900">
@@ -229,7 +226,7 @@ export function EmployeeDetailClient({
         </div>
       </div>
 
-      <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8">
+      <div style={{ "--i": 2 } as React.CSSProperties} className="animate-rise space-y-4 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-4">
           <div>
             <h3 className="text-lg font-semibold tracking-tight text-slate-900">

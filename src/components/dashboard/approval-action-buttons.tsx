@@ -43,7 +43,7 @@ export function ApprovalActionButtons({
       </Button>
       <Button
         size="sm"
-        className="h-9 rounded-lg bg-slate-900 px-4 text-sm text-white hover:bg-slate-700"
+        className="h-9 rounded-lg px-4 text-sm"
         disabled={isPending}
         onClick={handleApprove}
       >

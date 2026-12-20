@@ -19,9 +19,9 @@ function subscribe(onStoreChange: () => void) {
 
   try {
     const savedTheme = localStorage.getItem("theme");
-    applyTheme(savedTheme === "light" ? "light" : "dark");
+    applyTheme(savedTheme === "dark" ? "dark" : "light");
   } catch {
-    applyTheme("dark");
+    applyTheme("light");
   }
 
   return () => observer.disconnect();
@@ -32,7 +32,7 @@ function getSnapshot(): Theme {
 }
 
 function getServerSnapshot(): Theme {
-  return "dark";
+  return "light";
 }
 
 export function ThemeToggle() {

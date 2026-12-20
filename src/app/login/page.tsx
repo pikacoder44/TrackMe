@@ -29,26 +29,39 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
-      <Card className="w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div className="relative flex min-h-screen items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-0 bg-[radial-gradient(ellipse_60%_40%_at_50%_0%,rgba(99,102,241,0.10),transparent)]"
+      />
+      <Card className="animate-rise relative w-full max-w-md rounded-2xl shadow-lg shadow-slate-900/5 border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <CardHeader className="space-y-2 px-6 pt-8 sm:px-8">
           <div className="flex items-center justify-between">
             <Link
               href="/"
-              className="text-sm font-semibold text-slate-500 transition-colors duration-150 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-300"
+              className="group flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100"
             >
+              <span className="inline-flex size-7 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white transition-transform duration-200 group-hover:rotate-6">
+                T
+              </span>
               TrackMe
             </Link>
             <ThemeToggle />
           </div>
           <h1 className="pt-2 text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-            Sign in
+            Welcome back
           </h1>
+          <p className="text-sm text-slate-500">
+            Sign in to start your shift or check on your team.
+          </p>
         </CardHeader>
         <form onSubmit={handleSubmit}>
           <CardContent className="space-y-5 px-6 sm:px-8">
             {error && (
-              <div className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 dark:bg-rose-950 dark:text-rose-200">
+              <div
+                role="alert"
+                className="animate-rise rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 dark:bg-rose-950 dark:text-rose-200"
+              >
                 {error}
               </div>
             )}
@@ -94,7 +107,7 @@ export default function LoginPage() {
           <CardFooter className="flex flex-col gap-5 rounded-b-2xl border-t-0 bg-white px-6 pb-8 pt-4 sm:px-8 dark:bg-slate-900">
             <Button
               type="submit"
-              className="h-12 w-full rounded-xl border-2 border-slate-950 bg-indigo-600 text-base font-extrabold text-white shadow-[3px_3px_0px_#0f172a] transition-[background-color,transform] duration-200 delay-300 ease-out hover:scale-[1.02] hover:bg-indigo-500 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none motion-reduce:hover:scale-100 dark:border-slate-500 dark:bg-indigo-500 dark:shadow-[3px_3px_0px_#334155] dark:hover:bg-indigo-400"
+              className="h-12 w-full rounded-xl text-base font-semibold"
               disabled={isPending}
             >
               {isPending ? "Signing in..." : "Sign in"}
@@ -105,7 +118,7 @@ export default function LoginPage() {
                 Invited to a team?{" "}
                 <Link
                   href="/register"
-                  className="font-medium text-slate-800 underline-offset-4 transition-colors duration-150 hover:text-sky-600 hover:underline dark:text-slate-200 dark:hover:text-sky-300"
+                  className="font-medium text-slate-800 underline-offset-4 transition-colors duration-150 hover:text-indigo-600 hover:underline dark:text-slate-200 dark:hover:text-indigo-300"
                 >
                   Join with Team Code or Link
                 </Link>
@@ -113,7 +126,7 @@ export default function LoginPage() {
               <p>
                 <Link
                   href="/register"
-                  className="font-medium text-slate-800 underline-offset-4 transition-colors duration-150 hover:text-emerald-600 hover:underline dark:text-slate-200 dark:hover:text-emerald-300"
+                  className="font-medium text-slate-800 underline-offset-4 transition-colors duration-150 hover:text-indigo-600 hover:underline dark:text-slate-200 dark:hover:text-indigo-300"
                 >
                   New manager? Register for an account
                 </Link>
@@ -121,7 +134,7 @@ export default function LoginPage() {
               <p>
                 <Link
                   href="/"
-                  className="text-slate-500 underline-offset-4 transition-colors duration-150 hover:text-rose-600 hover:underline dark:text-slate-400 dark:hover:text-rose-300"
+                  className="text-slate-500 underline-offset-4 transition-colors duration-150 hover:text-slate-900 hover:underline dark:text-slate-400 dark:hover:text-slate-200"
                 >
                   Back to Home
                 </Link>

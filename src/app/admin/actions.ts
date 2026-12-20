@@ -314,7 +314,7 @@ export async function approveManagerAction(managerId: string) {
 
     const { error } = await adminClient
       .from("profiles")
-      .update({ approval_status: "approved" })
+      .update({ approval_status: "approved", is_pending_signup: false })
       .eq("id", managerId)
       .eq("role", "manager");
 
@@ -341,7 +341,7 @@ export async function rejectManagerAction(managerId: string) {
 
     const { error } = await adminClient
       .from("profiles")
-      .update({ approval_status: "rejected" })
+      .update({ approval_status: "rejected", is_pending_signup: false })
       .eq("id", managerId)
       .eq("role", "manager");
 

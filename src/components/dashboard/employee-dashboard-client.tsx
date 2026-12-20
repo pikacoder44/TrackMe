@@ -82,7 +82,10 @@ export function EmployeeDashboardClient({
         projects={projects}
       />
       {children}
-      <details className="mx-auto w-full max-w-xl">
+      <details
+        style={{ "--i": 3 } as React.CSSProperties}
+        className="animate-rise mx-auto w-full max-w-xl"
+      >
         <summary className="cursor-pointer rounded-lg px-1 py-2 text-sm font-medium text-slate-600 marker:text-slate-400 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
           App activity details
         </summary>

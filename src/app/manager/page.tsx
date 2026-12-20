@@ -18,11 +18,16 @@ interface MemberWithProfile {
   role: string;
   approval_status: string | null;
   created_at: string;
-  profile: {
-    full_name: string | null;
-    email: string;
-    username: string | null;
-  } | null;
+}
+
+interface MemberProfile {
+  id: string;
+  email: string;
+  full_name: string | null;
+  username: string | null;
+  role: string;
+  approval_status: string;
+  created_at: string;
 }
 
 interface WorkSession {
@@ -38,6 +43,17 @@ const REMINDER_STYLES = {
   3: "border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-300",
 } as const;
 
+function logQueryError(query: string, error: unknown) {
+  if (!error) return;
+  const err = error as { code?: string; message?: string; details?: string; hint?: string };
+  console.error(`[manager dashboard] ${query} failed:`, {
+    code: err.code,
+    message: err.message,
+    details: err.details,
+    hint: err.hint,
+  });
+}
+
 export default async function ManagerDashboardPage() {
   const supabase = await createClient();
   const {
@@ -51,26 +67,39 @@ export default async function ManagerDashboardPage() {
   }
   if (roleData.approvalStatus !== "approved") redirect("/pending");
 
-  const { data: approvedAssignment } = await supabase
-    .from("organization_members")
-    .select("organization_id")
-    .eq("user_id", user.id)
-    .eq("role", "manager")
-    .eq("approval_status", "approved")
-    .limit(1)
-    .maybeSingle();
-  if (!approvedAssignment) redirect("/pending");
+  const { data: managerAssignments, error: managerAssignmentsError } =
+    await supabase
+      .from("organization_members")
+      .select("organization_id")
+      .eq("user_id", user.id)
+      .eq("role", "manager")
+      .eq("approval_status", "approved");
+  if (managerAssignmentsError) {
+    logQueryError("approved manager organizations", managerAssignmentsError);
+    throw managerAssignmentsError;
+  }
 
-  const organizationId = approvedAssignment.organization_id;
+  const managerOrganizationIds = [
+    ...new Set(
+      (managerAssignments || []).map(
+        (assignment) => assignment.organization_id,
+      ),
+    ),
+  ];
+  if (managerOrganizationIds.length === 0) redirect("/pending");
+
+  const organizationId = managerOrganizationIds[0];
   const todayStart = new Date(
     `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`,
   ).toISOString();
   const [
     orgResult,
     membersResult,
+    pendingMemberRequestsResult,
     sessionsResult,
     todayReportResult,
     remindersResult,
+    todaySessionsResult,
   ] = await Promise.all([
     supabase
       .from("organizations")
@@ -79,10 +108,14 @@ export default async function ManagerDashboardPage() {
       .maybeSingle(),
     supabase
       .from("organization_members")
-      .select(
-        "id, user_id, role, approval_status, created_at, profile:profiles(full_name, email, username)",
-      )
-      .eq("organization_id", organizationId),
+      .select("id, user_id, role, approval_status, created_at")
+      .eq("organization_id", organizationId)
+      .eq("role", "member"),
+    supabase
+      .from("organization_members")
+      .select("id, user_id, role, approval_status, created_at")
+      .in("organization_id", managerOrganizationIds)
+      .eq("role", "member"),
     supabase
       .from("work_sessions")
       .select("id, user_id, status, started_at")
@@ -103,10 +136,83 @@ export default async function ManagerDashboardPage() {
       .eq("organization_id", organizationId)
       .gte("notified_at", todayStart)
       .order("notified_at", { ascending: true }),
+    supabase
+      .from("work_sessions")
+      .select("started_at, ended_at")
+      .eq("organization_id", organizationId)
+      .gte("started_at", todayStart)
+      .not("ended_at", "is", null),
   ]);
+
+  logQueryError("organization", orgResult.error);
+  logQueryError("team members", membersResult.error);
+  logQueryError(
+    "pending member memberships",
+    pendingMemberRequestsResult.error,
+  );
+  logQueryError("work sessions", sessionsResult.error);
+  logQueryError("daily report", todayReportResult.error);
+  logQueryError("manager reminders", remindersResult.error);
+  logQueryError("today's finished shifts", todaySessionsResult.error);
+
+  const completedTodaySeconds = (todaySessionsResult.data || []).reduce(
+    (total, shift) =>
+      total +
+      Math.max(
+        0,
+        Math.floor(
+          (Date.parse(shift.ended_at as string) -
+            Date.parse(shift.started_at as string)) /
+            1000,
+        ),
+      ),
+    0,
+  );
 
   const allMembers = (membersResult.data ||
     []) as unknown as MemberWithProfile[];
+  const pendingRequestRows = (pendingMemberRequestsResult.data ||
+    []) as unknown as MemberWithProfile[];
+  const memberProfileIds = [
+    ...new Set(allMembers.map((member) => member.user_id)),
+  ];
+  const pendingProfileIds = [
+    ...new Set(pendingRequestRows.map((member) => member.user_id)),
+  ];
+  const [memberProfilesResult, pendingProfilesResult] = await Promise.all([
+    memberProfileIds.length
+      ? supabase
+          .from("profiles")
+          .select(
+            "id, email, full_name, username, role, approval_status, created_at",
+          )
+          .in("id", memberProfileIds)
+      : Promise.resolve({ data: [], error: null }),
+    pendingProfileIds.length
+      ? supabase
+          .from("profiles")
+          .select(
+            "id, email, full_name, username, role, approval_status, created_at",
+          )
+          .in("id", pendingProfileIds)
+          .eq("role", "member")
+          .eq("approval_status", "pending")
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  logQueryError("member profiles", memberProfilesResult.error);
+  logQueryError("pending member profiles", pendingProfilesResult.error);
+  const memberProfilesById = new Map(
+    ((memberProfilesResult.data || []) as MemberProfile[]).map((profile) => [
+      profile.id,
+      profile,
+    ]),
+  );
+  const pendingProfilesById = new Map(
+    ((pendingProfilesResult.data || []) as MemberProfile[]).map((profile) => [
+      profile.id,
+      profile,
+    ]),
+  );
   const activeSessions = (sessionsResult.data || []) as WorkSession[];
   const activeSessionIds = activeSessions.map((session) => session.id);
 
@@ -127,28 +233,31 @@ export default async function ManagerDashboardPage() {
         .order("recorded_at", { ascending: false })
         .limit(100)
     : { data: [] };
+  if ("error" in eventsResult) {
+    logQueryError("activity events", eventsResult.error);
+  }
 
-  const pendingMembers: PendingMember[] = allMembers
-    .filter((member) => member.role === "member")
-    .filter((member) => member.approval_status === "pending")
+  const pendingMembers: PendingMember[] = pendingRequestRows
+    .filter((member) => pendingProfilesById.has(member.user_id))
     .map((member) => ({
       id: member.id,
       userId: member.user_id,
       fullName:
-        member.profile?.full_name ||
-        member.profile?.email?.split("@")[0] ||
+        pendingProfilesById.get(member.user_id)?.full_name ||
+        pendingProfilesById.get(member.user_id)?.email.split("@")[0] ||
         "Unknown",
       username:
-        member.profile?.username ||
-        member.profile?.email?.split("@")[0] ||
+        pendingProfilesById.get(member.user_id)?.username ||
+        pendingProfilesById.get(member.user_id)?.email.split("@")[0] ||
         "unknown",
-      email: member.profile?.email || "",
-      createdAt: member.created_at,
+      email: pendingProfilesById.get(member.user_id)?.email || "",
+      createdAt:
+        pendingProfilesById.get(member.user_id)?.created_at ||
+        member.created_at,
     }));
 
   const approvedMembers = allMembers.filter(
     (member) =>
-      member.role === "member" &&
       member.approval_status !== "pending" &&
       member.approval_status !== "rejected",
   );
@@ -193,10 +302,10 @@ export default async function ManagerDashboardPage() {
     return {
       userId: member.user_id,
       name:
-        member.profile?.full_name ||
-        member.profile?.email?.split("@")[0] ||
+        memberProfilesById.get(member.user_id)?.full_name ||
+        memberProfilesById.get(member.user_id)?.email.split("@")[0] ||
         "Unknown",
-      email: member.profile?.email || "",
+      email: memberProfilesById.get(member.user_id)?.email || "",
       role: member.role,
       status: session
         ? session.status === "paused"
@@ -244,14 +353,25 @@ export default async function ManagerDashboardPage() {
         organizationName={orgResult.data?.name || "Team"}
         organizationId={organizationId}
         employeeStatuses={employeeStatuses}
-        rawEvents={rawEvents}
         currentUserRole="manager"
+        completedTodaySeconds={completedTodaySeconds}
+        pendingRequestCount={pendingMembers.length}
+        reportUploaded={Boolean(todayReport)}
       />
-      <PendingApprovals pendingMembers={pendingMembers} />
-      <DailyReportUploader
-        organizationId={organizationId}
-        todayReport={todayReport}
-      />
+      <div id="approvals" className="mx-auto max-w-6xl scroll-mt-24">
+        <PendingApprovals
+          pendingMembers={pendingMembers}
+          loadError={Boolean(
+            pendingMemberRequestsResult.error || pendingProfilesResult.error,
+          )}
+        />
+      </div>
+      <div id="report" className="mx-auto max-w-6xl scroll-mt-24">
+        <DailyReportUploader
+          organizationId={organizationId}
+          todayReport={todayReport}
+        />
+      </div>
     </div>
   );
 }

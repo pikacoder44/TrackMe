@@ -18,15 +18,16 @@ let organizationName = null;
 let employeeProfile = null;
 let serverUrl = DEFAULT_SERVER_URL;
 let authToken = "";
+let refreshToken = "";
 let timerInterval = null;
-let approvalStatus = "approved";
+// unknown | pending | approved | rejected | no_team | not_allowed
+let approvalStatus = "unknown";
 
 // DOM Elements
 const viewAuth = document.getElementById("view-auth");
 const viewAuthenticated = document.getElementById("view-authenticated");
 const formLogin = document.getElementById("form-login");
-const loginUsername = document.getElementById("login-username");
-const loginPassword = document.getElementById("login-password");
+const pairCodeInput = document.getElementById("pair-code");
 const btnDoLogin = document.getElementById("btn-do-login");
 const btnSignOut = document.getElementById("btn-sign-out");
 
@@ -59,7 +60,6 @@ const btnClockOutBreak = document.getElementById("btn-clock-out-break");
 const btnToggleSettings = document.getElementById("btn-toggle-settings");
 const settingsPanel = document.getElementById("settings-panel");
 const inputServerUrl = document.getElementById("input-server-url");
-const inputAuthToken = document.getElementById("input-auth-token");
 const btnSaveSettings = document.getElementById("btn-save-settings");
 const btnTestConnection = document.getElementById("btn-test-connection");
 
@@ -120,6 +120,44 @@ function stopTimer() {
   }
 }
 
+// Trade the stored refresh token for a new access token (same Supabase account).
+async function refreshAccessToken() {
+  if (!refreshToken) return false;
+  try {
+    const res = await fetch(`${serverUrl}/api/v1/extension/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    authToken = data.accessToken;
+    refreshToken = data.refreshToken;
+    await chrome.storage.local.set({
+      authToken,
+      refreshToken,
+      tokenExpiresAt: data.expiresAt || null,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Authenticated request: one silent refresh on 401, then give up.
+async function authedFetch(path, options = {}) {
+  const send = () =>
+    fetch(`${serverUrl}${path}`, {
+      ...options,
+      headers: { ...getHeaders(), ...(options.headers || {}) },
+    });
+  let res = await send();
+  if (res.status === 401 && (await refreshAccessToken())) {
+    res = await send();
+  }
+  return res;
+}
+
 // Fetch headers helper
 function getHeaders() {
   const headers = {
@@ -153,9 +191,10 @@ function renderUI() {
       "Organization Roster";
     badgeRole.textContent = employeeProfile.role || "employee";
 
-    if (approvalStatus === "pending") {
+    if (approvalStatus !== "approved") {
       badgeApproval.className = "approval-badge approval-pending";
-      badgeApproval.textContent = "Pending Approval";
+      badgeApproval.textContent =
+        approvalStatus === "rejected" ? "Not approved" : "Pending Approval";
     } else {
       badgeApproval.className = "approval-badge approval-approved";
       badgeApproval.textContent = "Approved";
@@ -165,10 +204,11 @@ function renderUI() {
   // Reset status classes
   statusBadge.className = "status-badge";
 
-  if (approvalStatus === "pending") {
+  if (approvalStatus !== "approved") {
     statusBadge.classList.add("status-pending");
-    statusText.textContent = "Pending Approval";
-    sessionTimeLabel.textContent = "Account Locked";
+    statusText.textContent =
+      approvalStatus === "rejected" ? "Not approved" : "Pending Approval";
+    sessionTimeLabel.textContent = "Tracking is off";
 
     viewPending.classList.remove("hidden");
     viewClockedOut.classList.add("hidden");
@@ -226,6 +266,7 @@ async function loadState() {
     [
       "serverUrl",
       "authToken",
+      "refreshToken",
       "userProfile",
       "sessionStatus",
       "approvalStatus",
@@ -240,16 +281,16 @@ async function loadState() {
     async (items) => {
       serverUrl = items.serverUrl || DEFAULT_SERVER_URL;
       authToken = items.authToken || "";
+      refreshToken = items.refreshToken || "";
       employeeProfile = items.userProfile || null;
       currentStatus = items.sessionStatus || "offline";
-      approvalStatus = items.approvalStatus || "approved";
+      approvalStatus = items.approvalStatus || "unknown";
       sessionId = items.sessionId || null;
       organizationId = items.organizationId || null;
       organizationName = items.organizationName || null;
       sessionStartedAt = items.sessionStartedAt || null;
 
       inputServerUrl.value = serverUrl;
-      inputAuthToken.value = authToken;
 
       queueCount.textContent = Array.isArray(items.eventQueue)
         ? items.eventQueue.length
@@ -265,15 +306,13 @@ async function loadState() {
           "Active Page";
       }
 
-      // Check with server if authenticated
+      // Ask the server for the verified account state.
       try {
-        const res = await fetch(`${serverUrl}/api/v1/auth/status`, {
-          method: "GET",
-          headers: getHeaders(),
-          credentials: "include",
-        });
+        const res = authToken
+          ? await authedFetch("/api/v1/auth/status")
+          : null;
 
-        if (res.ok) {
+        if (res && res.ok) {
           const data = await res.json();
           if (data.authenticated) {
             isAuthenticated = true;
@@ -283,11 +322,10 @@ async function loadState() {
               fullName: data.fullName,
               username: data.username,
               role: data.role,
-              approvalStatus: data.approvalStatus,
             };
-            organizationId = data.organizationId || organizationId;
-            organizationName = data.organizationName || organizationName;
-            approvalStatus = data.approvalStatus || "approved";
+            organizationId = data.organizationId || null;
+            organizationName = data.organizationName || null;
+            approvalStatus = data.status || "unknown";
 
             await chrome.storage.local.set({
               userProfile: employeeProfile,
@@ -296,20 +334,17 @@ async function loadState() {
               approvalStatus,
             });
           } else {
-            // If token expired or not logged in
-            if (authToken) {
-              isAuthenticated = false;
-            } else {
-              isAuthenticated = false;
-            }
+            // Signed out or the connection was revoked.
+            await clearConnection();
           }
+        } else if (res && res.status === 401) {
+          await clearConnection();
         } else {
-          // If server error, fallback to cached state if token exists
-          isAuthenticated = Boolean(authToken || employeeProfile);
+          // Server error or offline: keep what we last verified.
+          isAuthenticated = Boolean(authToken && employeeProfile);
         }
       } catch {
-        // Offline fallback
-        isAuthenticated = Boolean(authToken || employeeProfile);
+        isAuthenticated = Boolean(authToken && employeeProfile);
       }
 
       renderUI();
@@ -317,78 +352,75 @@ async function loadState() {
   );
 }
 
-// Login Handler
-async function handleLogin(e) {
-  e.preventDefault();
-  const usernameOrEmail = loginUsername.value.trim();
-  const password = loginPassword.value.trim();
+// Clear the stored connection (never stores a password).
+async function clearConnection() {
+  authToken = "";
+  refreshToken = "";
+  employeeProfile = null;
+  isAuthenticated = false;
+  approvalStatus = "unknown";
+  currentStatus = "offline";
+  sessionId = null;
+  sessionStartedAt = null;
+  await chrome.storage.local.set({
+    authToken: "",
+    refreshToken: "",
+    userProfile: null,
+    approvalStatus: "unknown",
+    sessionId: null,
+    sessionStartedAt: null,
+    sessionStatus: "offline",
+  });
+}
 
-  if (!usernameOrEmail || !password) {
-    showAlert("Please enter your credentials.", "error");
+// Pairing Handler: trade the one-time code from the website for a session
+async function handlePair(e) {
+  e.preventDefault();
+  const code = pairCodeInput.value.trim();
+
+  if (!code) {
+    showAlert("Enter the code from the TrackMe website.", "error");
     return;
   }
 
   btnDoLogin.disabled = true;
-  btnDoLogin.textContent = "Authenticating...";
+  btnDoLogin.textContent = "Connecting...";
 
   try {
-    const res = await fetch(`${serverUrl}/api/v1/auth/login`, {
+    const res = await fetch(`${serverUrl}/api/v1/extension/pair/exchange`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ usernameOrEmail, password }),
+      body: JSON.stringify({ code }),
     });
-
     const data = await res.json().catch(() => ({}));
-
-    if (!res.ok || !data.success) {
-      throw new Error(data.error || "Login failed. Please verify credentials.");
+    if (!res.ok || !data.accessToken) {
+      throw new Error(data.error || "Could not connect. Please try again.");
     }
 
-    authToken = data.token;
-    employeeProfile = data.user;
-    organizationId = data.user.organizationId;
-    organizationName = data.user.organizationName;
-    approvalStatus = data.user.approvalStatus || "approved";
-    isAuthenticated = true;
-
+    authToken = data.accessToken;
+    refreshToken = data.refreshToken;
     await chrome.storage.local.set({
       authToken,
-      userProfile: employeeProfile,
-      organizationId,
-      organizationName,
-      approvalStatus,
+      refreshToken,
+      tokenExpiresAt: data.expiresAt || null,
     });
+    pairCodeInput.value = "";
 
-    showAlert("Signed in successfully!", "success", 3000);
-    renderUI();
+    showAlert("Connected.", "success", 3000);
+    loadState();
   } catch (err) {
     showAlert(err.message, "error");
   } finally {
     btnDoLogin.disabled = false;
-    btnDoLogin.textContent = "Sign In";
+    btnDoLogin.textContent = "Connect";
   }
 }
 
 // Sign Out Handler
 async function handleSignOut() {
   stopTimer();
-  authToken = "";
-  employeeProfile = null;
-  isAuthenticated = false;
-  currentStatus = "offline";
-  sessionId = null;
-  sessionStartedAt = null;
-
-  await chrome.storage.local.set({
-    authToken: "",
-    userProfile: null,
-    sessionId: null,
-    sessionStartedAt: null,
-    sessionStatus: "offline",
-  });
-
-  showAlert("Signed out of extension.", "info", 2500);
+  await clearConnection();
+  showAlert("Disconnected from TrackMe.", "info", 2500);
   renderUI();
 }
 
@@ -398,10 +430,8 @@ async function handleClockIn() {
   btnClockIn.textContent = "Clocking In...";
 
   try {
-    const res = await fetch(`${serverUrl}/api/v1/sessions/clock-in`, {
+    const res = await authedFetch("/api/v1/sessions/clock-in", {
       method: "POST",
-      headers: getHeaders(),
-      credentials: "include",
     });
 
     if (!res.ok) {
@@ -411,12 +441,17 @@ async function handleClockIn() {
         throw new Error("Session expired. Please sign in again.");
       }
       const data = await res.json().catch(() => ({}));
-      if (res.status === 403 && data.approval_status === "pending") {
-        approvalStatus = "pending";
-        await chrome.storage.local.set({ approvalStatus: "pending" });
+      if (
+        res.status === 403 &&
+        ["pending", "rejected", "no_team", "not_allowed"].includes(
+          data.approval_status,
+        )
+      ) {
+        approvalStatus = data.approval_status;
+        await chrome.storage.local.set({ approvalStatus });
         renderUI();
         throw new Error(
-          "Account Pending Manager Approval. Your manager must approve your access before you can clock in.",
+          data.error || "Tracking is off until your account is approved.",
         );
       }
       throw new Error(data.error || `Server responded with ${res.status}`);
@@ -467,10 +502,8 @@ async function handleStartBreak() {
   btnStartBreak.disabled = true;
 
   try {
-    const res = await fetch(`${serverUrl}/api/v1/sessions/break`, {
+    const res = await authedFetch("/api/v1/sessions/break", {
       method: "POST",
-      headers: getHeaders(),
-      credentials: "include",
       body: JSON.stringify({
         session_id: sessionId,
         organization_id: organizationId,
@@ -499,10 +532,8 @@ async function handleEndBreak() {
   btnEndBreak.disabled = true;
 
   try {
-    const res = await fetch(`${serverUrl}/api/v1/sessions/break`, {
+    const res = await authedFetch("/api/v1/sessions/break", {
       method: "POST",
-      headers: getHeaders(),
-      credentials: "include",
       body: JSON.stringify({
         session_id: sessionId,
         organization_id: organizationId,
@@ -543,10 +574,8 @@ async function handleClockOut() {
       chrome.runtime.sendMessage({ type: "FLUSH_AND_RESET" }, () => resolve());
     });
 
-    const res = await fetch(`${serverUrl}/api/v1/sessions/clock-out`, {
+    const res = await authedFetch("/api/v1/sessions/clock-out", {
       method: "POST",
-      headers: getHeaders(),
-      credentials: "include",
       body: JSON.stringify({ session_id: sessionId }),
     });
 
@@ -596,15 +625,9 @@ function handleSyncNow() {
 // Save Settings
 async function handleSaveSettings() {
   const urlVal = inputServerUrl.value.trim() || DEFAULT_SERVER_URL;
-  const tokenVal = inputAuthToken.value.trim();
 
   serverUrl = urlVal;
-  authToken = tokenVal;
-
-  await chrome.storage.local.set({
-    serverUrl,
-    authToken,
-  });
+  await chrome.storage.local.set({ serverUrl });
 
   settingsPanel.classList.add("hidden");
   showAlert("Settings saved successfully.", "success", 2500);
@@ -617,22 +640,19 @@ async function handleTestConnection() {
   btnTestConnection.textContent = "Testing...";
 
   const testUrl = inputServerUrl.value.trim() || DEFAULT_SERVER_URL;
-  const token = inputAuthToken.value.trim();
-
   const headers = {};
-  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
 
   try {
     const res = await fetch(`${testUrl}/api/v1/auth/status`, {
       method: "GET",
       headers,
-      credentials: "include",
     });
 
     if (res.ok) {
       const data = await res.json();
       showAlert(
-        `Connected to ${testUrl} (${data.authenticated ? "Authenticated as " + data.email : "Ready - Not Logged In"})`,
+        `Connected to ${testUrl} (${data.authenticated ? "Signed in" : "Not connected yet"})`,
         "success",
       );
     } else {
@@ -648,7 +668,7 @@ async function handleTestConnection() {
 
 // Event Listeners
 if (formLogin) {
-  formLogin.addEventListener("submit", handleLogin);
+  formLogin.addEventListener("submit", handlePair);
 }
 
 if (btnSignOut) {
@@ -680,6 +700,10 @@ if (btnCheckApproval) {
       btnCheckApproval.disabled = false;
       btnCheckApproval.textContent = "Check Approval Status";
       if (res && res.success) {
+        if (res.approvalStatus === "unauthenticated") {
+          loadState();
+          return;
+        }
         approvalStatus = res.approvalStatus;
         renderUI();
         if (approvalStatus === "approved") {
@@ -708,6 +732,9 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     isAuthenticated = Boolean(authToken);
     renderUI();
   }
+  if (changes.refreshToken) {
+    refreshToken = changes.refreshToken.newValue || "";
+  }
   if (changes.userProfile) {
     employeeProfile = changes.userProfile.newValue || null;
     renderUI();
@@ -717,7 +744,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     renderUI();
   }
   if (changes.approvalStatus) {
-    approvalStatus = changes.approvalStatus.newValue || "approved";
+    approvalStatus = changes.approvalStatus.newValue || "unknown";
     renderUI();
   }
   if (changes.eventQueue) {

@@ -32,6 +32,96 @@ function setStorage(items) {
   });
 }
 
+// ---- Account connection -------------------------------------------------
+// The extension uses the same Supabase account as the website, connected with
+// a one-time code. It stores only session tokens, never a password.
+const STATUS_CHECK_INTERVAL_MS = 60 * 1000;
+
+async function refreshAccessToken(serverUrl) {
+  const { refreshToken } = await getStorage(["refreshToken"]);
+  if (!refreshToken) return false;
+  try {
+    const res = await fetch(`${serverUrl}/api/v1/extension/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    await setStorage({
+      authToken: data.accessToken,
+      refreshToken: data.refreshToken,
+      tokenExpiresAt: data.expiresAt || null,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Authenticated request with one silent token refresh on 401.
+async function authedFetch(serverUrl, path, options = {}) {
+  const send = async () => {
+    const { authToken } = await getStorage(["authToken"]);
+    const headers = { "Content-Type": "application/json" };
+    if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+    return fetch(`${serverUrl}${path}`, { ...options, headers });
+  };
+  let res = await send();
+  if (res.status === 401 && (await refreshAccessToken(serverUrl))) {
+    res = await send();
+  }
+  return res;
+}
+
+// Ask the server for the verified account state and store it. Approval
+// changes made on the website show up here without reinstalling anything.
+async function verifyAccount() {
+  const storage = await getStorage(["serverUrl", "authToken"]);
+  if (!storage.authToken) return { status: "unauthenticated" };
+  const serverUrl = storage.serverUrl || DEFAULT_SERVER_URL;
+  try {
+    const res = await authedFetch(serverUrl, "/api/v1/auth/status");
+    if (res.status === 401) {
+      await setStorage({
+        authToken: "",
+        refreshToken: "",
+        approvalStatus: "unknown",
+      });
+      return { status: "unauthenticated" };
+    }
+    if (!res.ok) return { status: null };
+    const data = await res.json();
+    if (!data.authenticated) {
+      await setStorage({
+        authToken: "",
+        refreshToken: "",
+        approvalStatus: "unknown",
+      });
+      return { status: "unauthenticated" };
+    }
+    await setStorage({
+      approvalStatus: data.status || "unknown",
+      organizationId: data.canTrack ? data.organizationId : null,
+      organizationName: data.organizationName || null,
+      lastStatusCheck: Date.now(),
+    });
+    return { status: data.status, canTrack: data.canTrack === true };
+  } catch {
+    return { status: null }; // offline: keep the last verified state
+  }
+}
+
+async function verifyAccountIfDue() {
+  const { lastStatusCheck, authToken } = await getStorage([
+    "lastStatusCheck",
+    "authToken",
+  ]);
+  if (!authToken) return;
+  if (Date.now() - (lastStatusCheck || 0) < STATUS_CHECK_INTERVAL_MS) return;
+  await verifyAccount();
+}
+
 // Generate unique UUID v4 for idempotency
 function generateUUID() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
@@ -157,9 +247,11 @@ async function captureTick(reason = "tick") {
     "sessionId",
     "organizationId",
     "eventQueue",
+    "approvalStatus",
   ]);
 
   if (
+    storage.approvalStatus !== "approved" ||
     storage.sessionStatus !== "active" ||
     !storage.sessionId ||
     !storage.organizationId
@@ -222,36 +314,36 @@ async function syncEvents() {
     "serverUrl",
     "sessionId",
     "organizationId",
-    "authToken",
+    "approvalStatus",
     "eventQueue",
   ]);
 
   const queue = Array.isArray(storage.eventQueue) ? storage.eventQueue : [];
-  if (queue.length === 0 || !storage.sessionId || !storage.organizationId) {
+  if (queue.length === 0 || !storage.sessionId) {
     return { synced: 0, pending: queue.length };
+  }
+  // Events stay buffered until the server confirms the account is approved.
+  if (storage.approvalStatus !== "approved") {
+    return { success: false, error: "Tracking is off until approved." };
   }
 
   const serverUrl = storage.serverUrl || DEFAULT_SERVER_URL;
   const batch = queue.slice(0, 50); // Send in batches of 50
 
-  const headers = {
-    "Content-Type": "application/json",
-  };
-  if (storage.authToken) {
-    headers["Authorization"] = `Bearer ${storage.authToken}`;
-  }
-
   try {
-    const res = await fetch(`${serverUrl}/api/v1/events/sync`, {
+    // The server derives the team from the verified account, not from us.
+    const res = await authedFetch(serverUrl, "/api/v1/events/sync", {
       method: "POST",
-      headers,
-      credentials: "include",
       body: JSON.stringify({
         session_id: storage.sessionId,
-        organization_id: storage.organizationId,
         events: batch,
       }),
     });
+
+    if (res.status === 401 || res.status === 403) {
+      await verifyAccount();
+      return { success: false, error: "Account not authorized." };
+    }
 
     if (!res.ok) {
       const errorText = await res.text();
@@ -331,6 +423,7 @@ initialize();
 if (chrome.alarms) {
   chrome.alarms.onAlarm.addListener(async (alarm) => {
     if (alarm.name === SYNC_ALARM_NAME) {
+      await verifyAccountIfDue();
       const storage = await getStorage(["sessionStatus"]);
       if (storage.sessionStatus === "active") {
         await captureTick("periodic_alarm");
@@ -391,7 +484,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     ]).then((data) => {
       sendResponse({
         sessionStatus: data.sessionStatus || "offline",
-        approvalStatus: data.approvalStatus || "approved",
+        approvalStatus: data.approvalStatus || "unknown",
         sessionId: data.sessionId || null,
         organizationId: data.organizationId || null,
         sessionStartedAt: data.sessionStartedAt || null,
@@ -409,43 +502,22 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   }
 
   if (request.type === "CHECK_APPROVAL") {
-    (async () => {
-      const storage = await getStorage(["serverUrl", "authToken"]);
-      const sUrl = storage.serverUrl || DEFAULT_SERVER_URL;
-      const headers = { "Content-Type": "application/json" };
-      if (storage.authToken) {
-        headers["Authorization"] = `Bearer ${storage.authToken}`;
-      }
-      try {
-        const res = await fetch(`${sUrl}/api/v1/auth/status`, {
-          method: "GET",
-          headers,
-          credentials: "include",
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const approvalStatus =
-            data.approvalStatus ||
-            (data.authenticated ? "approved" : "unknown");
-          await setStorage({
-            approvalStatus,
-            organizationId: data.organizationId || null,
-          });
-          sendResponse({
-            success: true,
-            approvalStatus,
-            authenticated: data.authenticated,
-          });
-        } else {
+    verifyAccount()
+      .then((result) => {
+        if (result.status === null) {
           sendResponse({
             success: false,
-            error: `Server responded with ${res.status}`,
+            error: "Could not reach the server. Try again.",
           });
+          return;
         }
-      } catch (err) {
-        sendResponse({ success: false, error: err.message });
-      }
-    })();
+        sendResponse({
+          success: true,
+          approvalStatus: result.status,
+          authenticated: result.status !== "unauthenticated",
+        });
+      })
+      .catch((err) => sendResponse({ success: false, error: err.message }));
     return true;
   }
 

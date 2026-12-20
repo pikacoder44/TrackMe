@@ -1,5 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
+import { CalendarDays, CheckCircle2, Clock, History } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
+import { StatCard } from "@/components/ui/stat-card";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import { ManualTimeDialog } from "@/components/dashboard/manual-time-dialog";
 import {
   ExportCsvButton,
@@ -69,50 +74,109 @@ export default async function TimesheetsPage() {
     };
   });
 
+  const allEntries = timeEntries || [];
+  const weekStart = new Date();
+  weekStart.setDate(weekStart.getDate() - 6);
+  weekStart.setHours(0, 0, 0, 0);
+  const weekEntries = allEntries.filter(
+    (entry) => new Date(entry.started_at) >= weekStart,
+  );
+  const weekSeconds = weekEntries.reduce(
+    (total, entry) => total + (entry.duration_seconds || 0),
+    0,
+  );
+  const workedDays = new Set(
+    weekEntries.map((entry) => new Date(entry.started_at).toDateString()),
+  ).size;
+  const needsReview = allEntries.filter(
+    (entry) => entry.approval_status === "pending",
+  ).length;
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-          Work history
-        </h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <ExportCsvButton
-            entries={csvExportEntries}
-            filename="my-timesheets.csv"
-          />
-          {currentOrg && (
-            <ManualTimeDialog
-              organizationId={currentOrg}
-              projects={projects || []}
+      <PageHeader
+        title="Work history"
+        description="Your past shifts and hours."
+        actions={
+          <>
+            <ExportCsvButton
+              entries={csvExportEntries}
+              filename="my-timesheets.csv"
             />
-          )}
-        </div>
-      </div>
+            {currentOrg && (
+              <ManualTimeDialog
+                organizationId={currentOrg}
+                projects={projects || []}
+              />
+            )}
+          </>
+        }
+      />
 
-      <Card className="rounded-2xl border-slate-200/80 bg-white shadow-sm">
+      <section
+        aria-label="Last 7 days"
+        className="grid gap-4 sm:grid-cols-3"
+      >
+        <StatCard
+          index={1}
+          icon={Clock}
+          label="Last 7 days"
+          value={formatSeconds(weekSeconds)}
+          hint={
+            workedDays > 0
+              ? `Across ${workedDays} ${workedDays === 1 ? "day" : "days"}`
+              : "No shifts yet this week"
+          }
+        />
+        <StatCard
+          index={2}
+          icon={CalendarDays}
+          tone="success"
+          label="Daily average"
+          value={formatSeconds(
+            workedDays > 0 ? Math.round(weekSeconds / workedDays) : 0,
+          )}
+          hint="On days you worked"
+        />
+        <StatCard
+          index={3}
+          icon={CheckCircle2}
+          tone={needsReview > 0 ? "warning" : "neutral"}
+          label="Needs review"
+          value={needsReview}
+          hint={needsReview > 0 ? "Waiting on your manager" : "All caught up"}
+        />
+      </section>
+
+      <Card
+        style={{ "--i": 4 } as React.CSSProperties}
+        className="animate-rise rounded-2xl border-slate-200/80 bg-white shadow-sm"
+      >
         <CardContent className="p-0">
           {!timeEntries || timeEntries.length === 0 ? (
-            <p className="px-6 py-10 text-center text-sm text-slate-500">
-              No work history yet.
-            </p>
+            <EmptyState
+              icon={History}
+              title="No work history yet"
+              description="Your shifts show up here after you clock out."
+            />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-160 text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                   <tr>
-                    <th className="px-6 py-4" scope="col">
+                    <th className="px-6 py-3.5" scope="col">
                       Date
                     </th>
-                    <th className="px-6 py-4" scope="col">
+                    <th className="px-6 py-3.5" scope="col">
                       Start–End
                     </th>
-                    <th className="px-6 py-4 text-right" scope="col">
+                    <th className="px-6 py-3.5 text-right" scope="col">
                       Total hours
                     </th>
-                    <th className="px-6 py-4" scope="col">
+                    <th className="px-6 py-3.5" scope="col">
                       Work
                     </th>
-                    <th className="px-6 py-4" scope="col">
+                    <th className="px-6 py-3.5" scope="col">
                       Status
                     </th>
                   </tr>
@@ -130,7 +194,7 @@ export default async function TimesheetsPage() {
                           : "Needs review";
 
                     return (
-                      <tr key={entry.id} className="hover:bg-slate-50/70">
+                      <tr key={entry.id} className="transition-colors hover:bg-slate-50/80">
                         <td className="whitespace-nowrap px-6 py-4 text-slate-600">
                           {new Date(entry.started_at).toLocaleDateString()}
                         </td>
@@ -153,9 +217,17 @@ export default async function TimesheetsPage() {
                           )}
                         </td>
                         <td className="whitespace-nowrap px-6 py-4">
-                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                          <StatusBadge
+                            tone={
+                              entry.approval_status === "approved"
+                                ? "success"
+                                : entry.approval_status === "rejected"
+                                  ? "danger"
+                                  : "warning"
+                            }
+                          >
                             {statusLabel}
-                          </span>
+                          </StatusBadge>
                         </td>
                       </tr>
                     );

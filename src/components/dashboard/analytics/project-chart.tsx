@@ -1,14 +1,17 @@
 'use client'
 
 import {
-  BarChart,
   Bar,
+  BarChart,
+  CartesianGrid,
+  LabelList,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
 } from 'recharts'
+import { FolderKanban } from 'lucide-react'
+import { EmptyState } from '@/components/ui/empty-state'
 
 export interface ProjectMetric {
   name: string
@@ -19,46 +22,69 @@ interface ProjectChartProps {
   data: ProjectMetric[]
 }
 
+const MAX_BARS = 8
+
 export function ProjectChart({ data }: ProjectChartProps) {
   if (!data || data.length === 0) {
     return (
-      <div className="h-64 flex items-center justify-center text-sm text-muted-foreground border border-dashed rounded-lg">
-        No project data recorded yet
-      </div>
+      <EmptyState
+        icon={FolderKanban}
+        title="No project time yet"
+        description="Hours by project appear once your team logs work."
+        className="h-72"
+      />
     )
   }
 
+  const ranked = [...data].sort((a, b) => b.hours - a.hours).slice(0, MAX_BARS)
+
   return (
-    <div className="h-72 w-full">
+    <div className="w-full" style={{ height: Math.max(220, ranked.length * 44 + 40) }}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
-          <CartesianGrid strokeDasharray="3 3" opacity={0.2} vertical={false} />
-          <XAxis
-            dataKey="name"
-            tick={{ fontSize: 12 }}
-            interval={0}
-            angle={-15}
-            textAnchor="end"
-            stroke="currentColor"
-            className="text-muted-foreground"
-          />
+        <BarChart
+          data={ranked}
+          layout="vertical"
+          margin={{ top: 4, right: 40, left: 0, bottom: 0 }}
+        >
+          <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" horizontal={false} />
+          <XAxis type="number" hide />
           <YAxis
-            tick={{ fontSize: 12 }}
-            stroke="currentColor"
-            className="text-muted-foreground"
-            unit="h"
+            type="category"
+            dataKey="name"
+            width={110}
+            tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
+            tickFormatter={(value: string) =>
+              value.length > 14 ? `${value.slice(0, 13)}…` : value
+            }
+            axisLine={false}
+            tickLine={false}
           />
           <Tooltip
+            cursor={{ fill: 'var(--muted)', opacity: 0.5 }}
             contentStyle={{
               backgroundColor: 'var(--popover)',
               borderColor: 'var(--border)',
-              borderRadius: '8px',
+              borderRadius: '12px',
               color: 'var(--popover-foreground)',
               fontSize: '12px',
+              boxShadow: '0 8px 24px -12px rgb(15 23 42 / 0.3)',
             }}
-            formatter={(value) => [`${value} hrs`, 'Logged Time']}
+            formatter={(value) => [`${value} hrs`, 'Logged time']}
           />
-          <Bar dataKey="hours" fill="currentColor" className="fill-primary" radius={[4, 4, 0, 0]} />
+          <Bar
+            dataKey="hours"
+            fill="var(--chart-1)"
+            radius={[0, 6, 6, 0]}
+            barSize={22}
+            animationDuration={700}
+          >
+            <LabelList
+              dataKey="hours"
+              position="right"
+              formatter={(value) => `${value}h`}
+              style={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
+            />
+          </Bar>
         </BarChart>
       </ResponsiveContainer>
     </div>
