@@ -225,6 +225,8 @@ export async function POST(request: NextRequest) {
         status: "success",
         received: events.length,
         synced: data?.length ?? events.length,
+        // false means the session id was not one of the caller's own sessions
+        session_verified: safeSessionId !== null,
       });
     } catch (insertErr: unknown) {
       console.error(

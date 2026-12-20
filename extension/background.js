@@ -243,6 +243,7 @@ function getActiveTab() {
 
 // Record a telemetry tick into chrome.storage.local queue
 async function captureTick(reason = "tick") {
+  await reconcileSessionIfDue();
   const storage = await getStorage([
     "sessionStatus",
     "sessionId",
@@ -275,6 +276,7 @@ async function captureTick(reason = "tick") {
 
   const tick = {
     idempotency_key: generateUUID(),
+    session_id: storage.sessionId,
     timestamp: new Date().toISOString(),
     is_active: isActive,
     event_type: eventType,
@@ -301,6 +303,19 @@ async function captureTick(reason = "tick") {
   syncEngine.schedule();
 }
 
+// Short, readable reason from a failed response (never shown raw to people;
+// kept in storage for diagnosis).
+async function describeFailure(res) {
+  let message = res.statusText || "";
+  try {
+    const body = await res.json();
+    if (body && typeof body.error === "string") message = body.error;
+  } catch {
+    // body was not JSON
+  }
+  return `${res.status} ${message}`.trim().slice(0, 160);
+}
+
 // Upload one batch. Called by the sync engine; it decides when and retries.
 async function sendBatch(sessionId, batch) {
   const { serverUrl } = await getStorage(["serverUrl"]);
@@ -315,15 +330,21 @@ async function sendBatch(sessionId, batch) {
         body: JSON.stringify({ session_id: sessionId, events: batch }),
       },
     );
-  } catch {
-    return { ok: false, kind: "offline" };
+  } catch (err) {
+    return {
+      ok: false,
+      kind: "offline",
+      detail: err instanceof Error ? err.message : "Network error",
+    };
   }
   if (res.ok) return { ok: true };
+  const detail = await describeFailure(res);
+  console.warn("[TrackMe] sync failed:", detail);
   if (res.status === 401 || res.status === 403) {
     await verifyAccount();
-    return { ok: false, kind: "auth" };
+    return { ok: false, kind: "auth", detail };
   }
-  return { ok: false, kind: "retry" };
+  return { ok: false, kind: "retry", detail };
 }
 
 const syncEngine = self.TrackMeSync.createSyncEngine({
@@ -331,6 +352,70 @@ const syncEngine = self.TrackMeSync.createSyncEngine({
   setStorage,
   send: sendBatch,
 });
+
+// ---- Follow the shift started on the web dashboard -----------------------
+// The server is the source of truth for the open shift. Without this the
+// extension only knew about shifts it started itself.
+async function fetchCurrentSession() {
+  const { serverUrl } = await getStorage(["serverUrl"]);
+  try {
+    const res = await authedFetch(
+      serverUrl || DEFAULT_SERVER_URL,
+      "/api/v1/sessions/current",
+    );
+    if (res.status === 401 || res.status === 403) {
+      await verifyAccount();
+      return { ok: false, kind: "auth" };
+    }
+    if (!res.ok) return { ok: false, kind: "error" };
+    const data = await res.json();
+    return { ok: true, session: data.session || null };
+  } catch {
+    return { ok: false, kind: "offline" };
+  }
+}
+
+const reconcileSession = self.TrackMeSync.createSessionReconciler({
+  getStorage,
+  setStorage,
+  fetchCurrent: fetchCurrentSession,
+});
+
+let _lastReconcileAt = 0;
+let _reconciling = null;
+const RECONCILE_IDLE_MS = 10 * 1000; // looking for a shift started elsewhere
+const RECONCILE_ACTIVE_MS = 30 * 1000; // noticing clock out / break elsewhere
+
+// Check the server's open shift, at most once per interval, and start
+// tracking right away if one was just found.
+async function reconcileSessionNow({ capture = true } = {}) {
+  if (_reconciling) return _reconciling;
+  _reconciling = (async () => {
+    const { authToken, approvalStatus } = await getStorage([
+      "authToken",
+      "approvalStatus",
+    ]);
+    if (!authToken || approvalStatus !== "approved") return;
+    _lastReconcileAt = Date.now();
+    const outcome = await reconcileSession();
+    // Callers that record a tick themselves pass capture:false so one moment
+    // never counts as two ticks.
+    if (capture && outcome.startedTracking) {
+      await captureTick("session_discovered");
+    }
+  })().finally(() => {
+    _reconciling = null;
+  });
+  return _reconciling;
+}
+
+async function reconcileSessionIfDue() {
+  const { sessionStatus } = await getStorage(["sessionStatus"]);
+  const interval =
+    sessionStatus === "active" ? RECONCILE_ACTIVE_MS : RECONCILE_IDLE_MS;
+  if (Date.now() - _lastReconcileAt < interval) return;
+  await reconcileSessionNow({ capture: false });
+}
 
 // Wait until everything queued has been uploaded (used before clock out).
 async function flushAllEvents() {
@@ -360,6 +445,7 @@ if (chrome.alarms) {
   chrome.alarms.onAlarm.addListener(async (alarm) => {
     if (alarm.name === SYNC_ALARM_NAME) {
       await verifyAccountIfDue();
+      await reconcileSessionNow({ capture: false });
       const storage = await getStorage(["sessionStatus"]);
       if (storage.sessionStatus === "active") {
         await captureTick("periodic_alarm");
@@ -382,11 +468,10 @@ self.addEventListener("online", () => syncEngine.wake());
 
 // Active Tab Listeners
 if (chrome.tabs) {
+  // captureTick checks the shift itself (and looks for one started on the
+  // web dashboard), so these handlers always call it.
   chrome.tabs.onActivated.addListener(async () => {
-    const storage = await getStorage(["sessionStatus"]);
-    if (storage.sessionStatus === "active") {
-      await captureTick("tab_switch");
-    }
+    await captureTick("tab_switch");
   });
 
   chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
@@ -394,10 +479,7 @@ if (chrome.tabs) {
       tab.active &&
       (changeInfo.status === "complete" || changeInfo.title || changeInfo.url)
     ) {
-      const storage = await getStorage(["sessionStatus"]);
-      if (storage.sessionStatus === "active") {
-        await captureTick("tab_updated");
-      }
+      await captureTick("tab_updated");
     }
   });
 }
@@ -405,10 +487,7 @@ if (chrome.tabs) {
 // Idle state change listener
 if (chrome.idle) {
   chrome.idle.onStateChanged.addListener(async () => {
-    const storage = await getStorage(["sessionStatus"]);
-    if (storage.sessionStatus === "active") {
-      await captureTick("idle_state_changed");
-    }
+    await captureTick("idle_state_changed");
   });
 }
 
@@ -471,8 +550,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.type === "POPUP_OPENED") {
     // Not a manual sync: just lets a suspended worker resume its own queue.
     syncEngine.wake();
-    sendResponse({ success: true });
-    return false;
+    reconcileSessionNow()
+      .catch(() => {})
+      .then(() => sendResponse({ success: true }));
+    return true;
   }
 
   if (request.type === "CAPTURE_TICK") {

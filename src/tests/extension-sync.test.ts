@@ -224,3 +224,29 @@ describe("automatic extension sync", () => {
     ]);
   });
 });
+
+describe("per-session batching", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("uploads each event under the shift it was recorded in, in order", async () => {
+    const t = setup({ sessionId: "s2" });
+    const tag = (n: number, session?: string) => ({ ...ev(n), session_id: session });
+    for (const e of [tag(1, "s1"), tag(2, "s1"), tag(3, "s2"), tag(4)]) {
+      await t.engine.appendEvent(e as QueuedEvent);
+    }
+    await t.engine.drain();
+    expect(t.send.mock.calls.map((c) => [c[0], c[1].map((e) => e.idempotency_key)])).toEqual([
+      ["s1", ["key-1", "key-2"]],
+      ["s2", ["key-3", "key-4"]], // untagged legacy event falls back to the current shift
+    ]);
+  });
+
+  it("keeps the server's real error for diagnosis", async () => {
+    const t = setup();
+    t.respond({ ok: false, kind: "retry", detail: "500 Database error" } as never);
+    await t.engine.appendEvent(ev(1));
+    await t.engine.drain();
+    expect(t.store.lastSyncError).toBe("500 Database error");
+  });
+});

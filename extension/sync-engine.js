@@ -107,28 +107,39 @@
           await setState("success");
           return "idle";
         }
-        if (!s.sessionId || s.approvalStatus !== "approved") {
+        // Each event remembers the shift it was recorded in, so a late upload
+        // (offline, or after clock out) still lands on the right shift.
+        const batchSession = queue[0].session_id || s.sessionId;
+        if (!batchSession || s.approvalStatus !== "approved") {
           await setState("queued");
           return "blocked";
         }
 
         await setState("syncing");
-        const batch = queue.slice(0, BATCH_SIZE);
+        const batch = [];
+        for (const e of queue) {
+          if ((e.session_id || s.sessionId) !== batchSession) break;
+          batch.push(e);
+          if (batch.length === BATCH_SIZE) break;
+        }
         let result;
         try {
-          result = await deps.send(s.sessionId, batch);
+          result = await deps.send(batchSession, batch);
         } catch {
           result = { ok: false, kind: "offline" };
         }
 
         if (!result.ok) {
           if (result.kind === "auth") {
-            await setState("queued");
+            await setState("queued", { lastSyncError: result.detail || null });
             return "blocked";
           }
           failures++;
           await setState(result.kind === "offline" ? "offline" : "error", {
-            lastSyncError: result.kind === "offline" ? "Offline" : "Server unavailable",
+            // Keep the server's real answer for diagnosis (status + message).
+            lastSyncError:
+              result.detail ||
+              (result.kind === "offline" ? "Offline" : "Server unavailable"),
           });
           return "retry";
         }
@@ -207,7 +218,71 @@
     };
   }
 
-  const api = { createSyncEngine, SYNC_MIN_INTERVAL_MS, BATCH_SIZE, MAX_QUEUE_SIZE, backoffDelay };
+  const OPEN = ["active", "paused"];
+
+  /**
+   * Decide how the extension's stored shift must change to match the server's
+   * open shift (null when none). Returns a storage patch, or null if in sync.
+   */
+  function planSessionState(local, server) {
+    if (!server) {
+      if (local.sessionId || OPEN.includes(local.sessionStatus)) {
+        return { sessionStatus: "offline", sessionId: null, sessionStartedAt: null };
+      }
+      return null;
+    }
+    const status = server.status === "paused" ? "paused" : "active";
+    if (
+      local.sessionId === server.sessionId &&
+      local.sessionStatus === status &&
+      local.organizationId === server.organizationId &&
+      local.sessionStartedAt === server.startedAt
+    ) {
+      return null;
+    }
+    return {
+      sessionId: server.sessionId,
+      organizationId: server.organizationId,
+      sessionStartedAt: server.startedAt,
+      sessionStatus: status,
+    };
+  }
+
+  /**
+   * Follows the server's open shift, so a clock in/out/break done on the web
+   * dashboard reaches the extension. deps.fetchCurrent() resolves to
+   * { ok: true, session } | { ok: false, kind: "auth" | "offline" | "error" }.
+   * Resolves to { changed, startedTracking }.
+   */
+  function createSessionReconciler(deps) {
+    const KEYS = ["sessionId", "sessionStatus", "organizationId", "sessionStartedAt"];
+    return async function reconcile() {
+      const before = await deps.getStorage(KEYS);
+      const result = await deps.fetchCurrent();
+      if (!result.ok) return { changed: false, startedTracking: false, result };
+
+      // The popup may have clocked in/out while we were waiting. Its newer
+      // state wins over this (older) answer.
+      const after = await deps.getStorage(KEYS);
+      if (after.sessionId !== before.sessionId) {
+        return { changed: false, startedTracking: false, result };
+      }
+
+      const patch = planSessionState(after, result.session);
+      if (!patch) return { changed: false, startedTracking: false, result };
+      await deps.setStorage(patch);
+      return {
+        changed: true,
+        startedTracking:
+          patch.sessionStatus === "active" && after.sessionStatus !== "active",
+        result,
+      };
+    };
+  }
+
+  const api = {
+    planSessionState,
+    createSessionReconciler, createSyncEngine, SYNC_MIN_INTERVAL_MS, BATCH_SIZE, MAX_QUEUE_SIZE, backoffDelay };
   root.TrackMeSync = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof self !== "undefined" ? self : globalThis);

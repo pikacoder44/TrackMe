@@ -690,6 +690,19 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     employeeProfile = changes.userProfile.newValue || null;
     renderUI();
   }
+  if (changes.sessionId) {
+    sessionId = changes.sessionId.newValue || null;
+  }
+  if (changes.organizationId) {
+    organizationId = changes.organizationId.newValue || null;
+  }
+  if (changes.sessionStartedAt) {
+    sessionStartedAt = changes.sessionStartedAt.newValue || null;
+  }
+  if (changes.lastSyncError) {
+    // Short reason on hover, for support; the visible text stays plain.
+    syncStatus.title = changes.lastSyncError.newValue || "";
+  }
   if (changes.sessionStatus) {
     currentStatus = changes.sessionStatus.newValue || "offline";
     renderUI();
