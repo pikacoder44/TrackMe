@@ -51,6 +51,9 @@ export default async function PendingPage() {
                 ? "Your team manager needs to approve your account before you can start a shift."
                 : "Your account is pending approval and team assignment by an administrator"}
         </p>
+        <p className="text-xs text-slate-500">
+          Signed in as {user.email} ({role === "manager" ? "Manager" : "Employee"})
+        </p>
         <form action={logout}>
           <Button
             variant="outline"
@@ -58,7 +61,7 @@ export default async function PendingPage() {
             type="submit"
             className="h-11 w-full rounded-xl border-slate-200 text-sm dark:border-slate-700 dark:hover:bg-slate-800"
           >
-            Sign out
+            Sign out to use another account
           </Button>
         </form>
       </div>

@@ -188,7 +188,8 @@ function renderUI() {
     employeeOrgEl.textContent =
       organizationName ||
       employeeProfile.organizationName ||
-      "Organization Roster";
+      employeeProfile.email ||
+      "Team";
     badgeRole.textContent = employeeProfile.role || "employee";
 
     if (approvalStatus !== "approved") {

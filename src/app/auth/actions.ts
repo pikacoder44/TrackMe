@@ -5,6 +5,12 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getRoleHome, resolveUserSystemRole } from "@/lib/auth-rbac";
 import { formatSupabaseError } from "@/lib/supabase/error-utils";
+import {
+  isExistingUserSignup,
+  normalizeUsername,
+  parseRegistrationRole,
+  validateRegistrationInput,
+} from "@/lib/registration";
 
 function logSupabaseError(context: string, error: unknown) {
   const cause =
@@ -103,12 +109,11 @@ export async function register(formData: FormData) {
   const teamCode = ((formData.get("teamCode") as string) || "")
     .trim()
     .toUpperCase();
-  const submittedRole = formData.get("role");
+  const role = parseRegistrationRole(formData.get("role"));
 
-  if (submittedRole !== "member" && submittedRole !== "manager") {
+  if (!role) {
     return { error: "Choose Employee or Manager to continue." };
   }
-  const role = submittedRole;
 
   if (!email || !password) {
     return { error: "Email and password are required" };
@@ -118,25 +123,30 @@ export async function register(formData: FormData) {
     return { error: "Password must be at least 6 characters" };
   }
 
-  if (role === "manager" && teamCode) {
-    return {
-      error: "Managers do not use a team code. Choose Employee to join a team.",
-    };
-  }
-  if (role === "member" && !teamCode) {
-    return { error: "Enter a Team Code to join as an employee." };
-  }
+  const inputError = validateRegistrationInput({ role, teamCode });
+  if (inputError) return { error: inputError };
 
   const fullName = `${firstName} ${lastName}`.trim() || email.split("@")[0];
-  const cleanUsername =
-    username ||
-    email
-      .split("@")[0]
-      .toLowerCase()
-      .replace(/[^a-z0-9._-]/g, "");
+  const cleanUsername = normalizeUsername(username, email);
 
   try {
     const supabase = await createClient();
+
+    // Usernames are unique. Refuse a taken one instead of letting the database
+    // quietly rename it, which would make "log in as <username>" open a
+    // different account than the person expects.
+    const lookupClient = createAdminClient();
+    if (lookupClient && cleanUsername) {
+      const { data: takenUsername } = await lookupClient
+        .from("profiles")
+        .select("id")
+        .eq("username", cleanUsername)
+        .limit(1)
+        .maybeSingle();
+      if (takenUsername) {
+        return { error: "That username is taken. Choose another one." };
+      }
+    }
 
     // Managers self-register for Super Admin approval, without a team code.
     if (role === "manager") {
@@ -195,6 +205,9 @@ export async function register(formData: FormData) {
             return { error: formatSupabaseError(signUpError) };
           }
           return { error: "Failed to create manager account." };
+        }
+        if (isExistingUserSignup(signUpData.user)) {
+          return { error: "An account with this email already exists." };
         }
         newUserId = signUpData.user.id;
       }
@@ -291,6 +304,9 @@ export async function register(formData: FormData) {
       return { error: "Failed to register account" };
     }
 
+    if (isExistingUserSignup(signUpData.user)) {
+      return { error: "An account with this email already exists." };
+    }
     const userId = signUpData.user.id;
 
     const { error: joinRpcError } = await supabase.rpc(
