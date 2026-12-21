@@ -48,8 +48,11 @@ export default async function AnalyticsPage() {
   const orgId = memberships?.[0]?.organization_id;
   if (!orgId) {
     return (
-      <div className="mx-auto max-w-5xl space-y-8">
-        <PageHeader title="Reports" />
+      <div className="max-w-6xl space-y-8">
+        <PageHeader
+          title="Team activity"
+          breadcrumbs={[{ label: "Team overview", href: "/manager" }, { label: "Activity" }]}
+        />
         <Card>
           <EmptyState
             icon={Users}
@@ -151,9 +154,10 @@ export default async function AnalyticsPage() {
   });
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8">
+    <div className="max-w-6xl space-y-8">
       <PageHeader
-        title="Team Activity"
+        title="Team activity"
+        breadcrumbs={[{ label: "Team overview", href: "/manager" }, { label: "Activity" }]}
         description="Hours logged by your team, across projects and days."
         actions={
           <ExportCsvButton
@@ -176,6 +180,7 @@ export default async function AnalyticsPage() {
           index={2}
           icon={Users}
           tone="success"
+          href="/manager#team-members"
           label="Team members"
           value={memberCount || 0}
         />
@@ -183,13 +188,14 @@ export default async function AnalyticsPage() {
           index={3}
           icon={ClipboardCheck}
           tone={(pendingCount || 0) > 0 ? "warning" : "success"}
+          href="/manager/members"
           label="Waiting for review"
           value={pendingCount || 0}
           hint={
             (pendingCount || 0) > 0 ? (
               <Link
                 href="/manager/members"
-                className="font-medium text-indigo-600 hover:underline"
+                className="relative z-10 font-medium text-indigo-600 hover:underline"
               >
                 Review now
               </Link>

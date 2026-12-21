@@ -174,12 +174,12 @@ export function TeamCodeForm({
       )}
 
       <Card id="invites" className="border-slate-200/80 bg-white shadow-sm">
-        <CardHeader className="px-6 pt-6 sm:px-8">
-          <CardTitle className="text-lg font-semibold text-slate-900">
+        <CardHeader className="px-5 pt-5">
+          <CardTitle className="text-base font-semibold text-slate-900">
             Invite a member
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-5 px-6 pb-6 sm:px-8">
+        <CardContent className="space-y-5 px-5 pb-5">
           <div className="space-y-2 rounded-xl bg-slate-50 p-4">
             <span className="text-xs uppercase font-semibold text-muted-foreground tracking-wider">
               Join link
@@ -240,12 +240,12 @@ export function TeamCodeForm({
       </Card>
 
       <Card className="border-slate-200/80 bg-white shadow-sm">
-        <CardHeader className="px-6 pt-6 sm:px-8">
-          <CardTitle className="text-lg font-semibold text-slate-900">
+        <CardHeader className="px-5 pt-5">
+          <CardTitle className="text-base font-semibold text-slate-900">
             Member approvals
           </CardTitle>
         </CardHeader>
-        <CardContent className="px-6 pb-6 sm:px-8">
+        <CardContent className="px-5 pb-5">
           <div className="flex items-start justify-between gap-4 rounded-xl bg-slate-50 p-4">
             <div className="space-y-1">
               <div className="font-semibold text-sm text-foreground flex items-center gap-2">
@@ -274,19 +274,19 @@ export function TeamCodeForm({
                 aria-label="Require approval for new members"
                 className="sr-only peer"
               />
-              <div className="w-11 h-6 bg-muted peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary border border-border"></div>
+              <div className="w-11 h-6 bg-muted peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600 peer-checked:border-indigo-600 border border-border"></div>
             </label>
           </div>
         </CardContent>
       </Card>
 
       <Card className="border-slate-200/80 bg-white shadow-sm">
-        <CardHeader className="px-6 pt-6 sm:px-8">
-          <CardTitle className="text-lg font-semibold text-slate-900">
+        <CardHeader className="px-5 pt-5">
+          <CardTitle className="text-base font-semibold text-slate-900">
             Team code
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-5 px-6 pb-6 sm:px-8">
+        <CardContent className="space-y-5 px-5 pb-5">
           <div className="flex flex-col justify-between gap-4 rounded-xl bg-slate-50 p-4 sm:flex-row sm:items-center">
             <div className="space-y-1">
               <span className="text-xs uppercase font-medium text-muted-foreground tracking-wider">

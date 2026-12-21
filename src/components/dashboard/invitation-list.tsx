@@ -26,7 +26,7 @@ export function InvitationList({
   return (
     <section
       aria-labelledby="team-invitations"
-      className="mb-6 space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm"
+      className="mb-6 space-y-3 rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm"
     >
       <h2 id="team-invitations" className="text-sm font-semibold text-slate-900">
         Team invitations

@@ -29,7 +29,7 @@ export function ExtensionConnect() {
   }
 
   return (
-    <div className="mt-6 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-5 dark:border-slate-800 dark:bg-slate-900">
+    <div className="mt-6 rounded-xl border border-slate-200/80 bg-slate-50/60 p-5 dark:border-slate-800 dark:bg-slate-900">
       <h2 className="text-lg font-semibold">Connect your extension</h2>
       <p className="mt-1 text-sm text-slate-600">
         Get a code, then enter it in the extension. It works once for 5 minutes.

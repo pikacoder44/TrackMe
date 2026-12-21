@@ -340,3 +340,35 @@
     transform: none;
   }
 }
+
+/* Final dark-mode contrast fixes for accent text and form controls. */
+@layer utilities {
+  .dark .text-indigo-600,
+  .dark .text-indigo-700 {
+    color: #a5b4fc;
+  }
+  .dark .hover\:text-indigo-700:hover {
+    color: #c7d2fe;
+  }
+  .dark select,
+  .dark input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
+    background-color: #0f172a;
+    color: #f1f5f9;
+  }
+  .dark input::file-selector-button {
+    background-color: #1e293b;
+    color: #e2e8f0;
+  }
+  .dark .bg-slate-50\/70 {
+    background-color: rgb(15 23 42 / 0.7);
+  }
+  .dark .bg-slate-50\/50 {
+    background-color: rgb(15 23 42 / 0.5);
+  }
+  .dark .border-slate-100 {
+    border-color: #1e293b;
+  }
+  .dark .divide-slate-100 > :not(:last-child) {
+    border-color: #1e293b;
+  }
+}

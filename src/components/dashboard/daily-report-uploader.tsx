@@ -1,15 +1,10 @@
 "use client";
 
 import { useState, useTransition, useRef } from "react";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/card";
+import { Panel } from "@/components/ui/panel";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
-import { FileCheck, CheckCircle2, Download, Clock } from "lucide-react";
+import { FileCheck, Download } from "lucide-react";
 import { uploadDailyReportAction } from "@/app/dashboard/actions";
 
 interface DailyReportUploaderProps {
@@ -75,37 +70,18 @@ export function DailyReportUploader({
   };
 
   return (
-    <Card className="border-slate-200/80 bg-white shadow-sm">
-      <CardHeader className="px-6 pt-6 sm:px-8">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div>
-              <CardTitle className="text-lg font-semibold text-slate-900">
-                Daily report
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Upload today&apos;s team progress report.
-              </CardDescription>
-            </div>
-          </div>
-
-          <div>
-            {uploadedReport ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                Report Uploaded Today
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
-                <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                Due today
-              </span>
-            )}
-          </div>
-        </div>
-      </CardHeader>
-
-      <CardContent className="space-y-4 px-6 pb-6 sm:px-8">
+    <Panel
+      title="Daily report"
+      description="Upload today's team progress report."
+      action={
+        uploadedReport ? (
+          <StatusBadge tone="success" dot>Uploaded</StatusBadge>
+        ) : (
+          <StatusBadge tone="warning" dot>Due today</StatusBadge>
+        )
+      }
+    >
+      <div className="space-y-4">
         {message && (
           <div
             className={`flex items-center justify-between gap-4 rounded-xl px-4 py-3 text-sm font-medium ${
@@ -156,7 +132,7 @@ export function DailyReportUploader({
 
         <form
           onSubmit={handleSubmit}
-          className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
+          className="flex flex-col items-stretch gap-3"
         >
           <div className="flex-1">
             <input
@@ -167,7 +143,7 @@ export function DailyReportUploader({
               name="reportFile"
               accept=".docx,.doc,.pdf,.xlsx,.csv"
               onChange={handleFileChange}
-              className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200"
+              className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200 dark:file:bg-slate-800 dark:file:text-slate-200"
               required
             />
           </div>
@@ -175,7 +151,7 @@ export function DailyReportUploader({
           <Button
             type="submit"
             size="sm"
-            className="h-10 shrink-0 rounded-xl px-4 text-sm font-semibold"
+            className="h-9 w-full rounded-lg px-4 text-sm font-semibold"
             disabled={isPending || !selectedFile}
           >
             {isPending
@@ -185,7 +161,7 @@ export function DailyReportUploader({
                 : "Upload report"}
           </Button>
         </form>
-      </CardContent>
-    </Card>
+      </div>
+    </Panel>
   );
 }

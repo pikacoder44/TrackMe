@@ -10,13 +10,7 @@ import {
   YAxis,
 } from "recharts";
 import { BarChart3, TrendingDown, TrendingUp, Minus } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { TeamActivitySummary } from "@/lib/team-activity";
 
@@ -46,7 +40,7 @@ function TrendBadge({ summary }: { summary: TeamActivitySummary }) {
         : `${Math.abs(changePercent)}% ${trend === "up" ? "more" : "less"}`;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${tone}`}
+      className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium sm:inline-flex ${tone}`}
     >
       <Icon aria-hidden="true" className="size-3.5" />
       {text} than the previous 7 days
@@ -58,23 +52,15 @@ export function TeamActivityChart({ summary }: { summary: TeamActivitySummary })
   const hasData = summary.totalSeconds > 0;
 
   return (
-    <Card className="shadow-sm">
-      <CardHeader>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <CardTitle className="text-base">Team activity</CardTitle>
-            <CardDescription>
-              Time worked per day, last 7 days
-              {hasData ? ` · ${formatDuration(summary.totalSeconds)} total` : ""}
-            </CardDescription>
-          </div>
-          <TrendBadge summary={summary} />
-        </div>
-      </CardHeader>
-      <CardContent>
+    <Panel
+      index={6}
+      title="Team activity"
+      description={`Time worked per day, last 7 days${hasData ? ` · ${formatDuration(summary.totalSeconds)} total` : ""}`}
+      action={<TrendBadge summary={summary} />}
+    >
         {hasData ? (
           <div
-            className="h-64 w-full"
+            className="h-60 w-full"
             role="img"
             aria-label={`Team time worked per day. ${summary.days
               .map((d) => `${d.fullLabel}: ${formatDuration(d.seconds)}`)
@@ -87,7 +73,7 @@ export function TeamActivityChart({ summary }: { summary: TeamActivitySummary })
               >
                 <defs>
                   <linearGradient id="teamActivity" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.35} />
+                    <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.15} />
                     <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
                   </linearGradient>
                 </defs>
@@ -131,7 +117,7 @@ export function TeamActivityChart({ summary }: { summary: TeamActivitySummary })
                   type="monotone"
                   dataKey="hours"
                   stroke="var(--chart-1)"
-                  strokeWidth={2.5}
+                  strokeWidth={2}
                   fill="url(#teamActivity)"
                   dot={{ r: 3, fill: "var(--chart-1)", strokeWidth: 0 }}
                   activeDot={{ r: 5 }}
@@ -148,7 +134,6 @@ export function TeamActivityChart({ summary }: { summary: TeamActivitySummary })
             className="h-64"
           />
         )}
-      </CardContent>
-    </Card>
+    </Panel>
   );
 }

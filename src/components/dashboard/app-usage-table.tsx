@@ -115,8 +115,8 @@ export function AppUsageTable({
   ];
 
   return (
-    <Card className="w-full">
-      <CardHeader className="pb-4">
+    <Card className="w-full gap-3 border-0 bg-transparent px-0 py-4 shadow-none">
+      <CardHeader className="px-0 pb-2">
         <div className="flex items-start justify-between">
           <div>
             <CardTitle className="text-base">App &amp; Website Usage</CardTitle>
@@ -146,25 +146,25 @@ export function AppUsageTable({
               label: "Total Tracked",
               value: formatDurationHHMMSS(totalTrackedSeconds),
               icon: Clock,
-              color: "text-blue-500",
+              color: "text-slate-400",
             },
             {
               label: "Active Working",
               value: formatDurationHHMMSS(activeSeconds),
               icon: Activity,
-              color: "text-emerald-500",
+              color: "text-slate-400",
             },
             {
               label: "Idle / Break %",
               value: `${idlePct}%`,
               icon: Coffee,
-              color: "text-amber-500",
+              color: "text-slate-400",
             },
             {
               label: "Productivity",
               value: `${productivityScore}%`,
               icon: TrendingUp,
-              color: "text-violet-500",
+              color: "text-slate-400",
             },
           ].map(({ label, value, icon: Icon, color }) => (
             <div
@@ -173,10 +173,10 @@ export function AppUsageTable({
             >
               <Icon className={`w-4 h-4 shrink-0 ${color}`} />
               <div className="min-w-0">
-                <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wide truncate">
+                <p className="text-[11px] text-muted-foreground font-medium  truncate">
                   {label}
                 </p>
-                <p className="text-lg font-bold font-mono leading-none mt-0.5">
+                <p className="text-base font-semibold font-mono leading-none mt-0.5">
                   {value}
                 </p>
               </div>
@@ -185,7 +185,7 @@ export function AppUsageTable({
         </div>
       </CardHeader>
 
-      <CardContent className="pt-0 space-y-4">
+      <CardContent className="space-y-4 px-0 pt-0">
         <div className="flex flex-wrap gap-1.5">
           {filters.map((f) => (
             <button
@@ -217,22 +217,22 @@ export function AppUsageTable({
                 <table className="w-full text-sm min-w-[560px]">
                   <thead>
                     <tr className="border-b">
-                      <th className="text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground pb-2 px-2">
+                      <th className="text-left text-xs font-medium text-muted-foreground pb-2 px-2">
                         App / Website
                       </th>
-                      <th className="text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground pb-2 px-2">
+                      <th className="text-left text-xs font-medium text-muted-foreground pb-2 px-2">
                         Category
                       </th>
-                      <th className="text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground pb-2 px-2">
+                      <th className="text-left text-xs font-medium text-muted-foreground pb-2 px-2">
                         Productivity
                       </th>
-                      <th className="text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground pb-2 px-2">
+                      <th className="text-right text-xs font-medium text-muted-foreground pb-2 px-2">
                         Activity %
                       </th>
-                      <th className="text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground pb-2 px-2">
+                      <th className="text-right text-xs font-medium text-muted-foreground pb-2 px-2">
                         Inactive %
                       </th>
-                      <th className="text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground pb-2 px-2">
+                      <th className="text-right text-xs font-medium text-muted-foreground pb-2 px-2">
                         Time
                       </th>
                     </tr>

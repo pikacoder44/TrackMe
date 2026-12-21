@@ -17,8 +17,8 @@ import {
 } from "@/app/manager/dashboard-client";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import {
-  ArrowLeft,
   Sparkles,
   Coffee,
   Monitor,
@@ -64,33 +64,35 @@ export function EmployeeDetailClient({
   const statusConfig = STATUS_CONFIG[employee.status];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8 pb-12">
+    <div className="max-w-6xl space-y-8 pb-12">
       <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-3">
+        <Breadcrumbs
+          className="mb-0"
+          items={[
+            { label: "Team overview", href: "/manager" },
+            { label: employee.name },
+          ]}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="hidden text-sm text-slate-500 md:inline">
+            {organizationName}
+          </span>
           <Link
-            href="/manager"
-            className="inline-flex items-center gap-2 rounded-lg py-2 text-sm font-medium text-slate-600 transition-colors hover:text-slate-950"
+            href="/manager/members"
+            className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Back to Team Overview
+            Approvals
           </Link>
-          <nav className="hidden items-center gap-2 text-sm text-slate-500 sm:flex">
-            <span>{organizationName}</span>
-            <span>/</span>
-            <span>Overview</span>
-            <span>/</span>
-            <span className="font-medium text-slate-900">{employee.name}</span>
-          </nav>
         </div>
       </div>
 
-      <div className="animate-rise space-y-6 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
+      <div className="animate-rise space-y-6 rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
             <Avatar name={employee.name} size="lg" />
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-2xl font-bold tracking-tight text-foreground">
+                <h1 className="text-xl font-semibold tracking-tight text-slate-900">
                   {employee.name}
                 </h1>
                 <StatusBadge
@@ -166,7 +168,7 @@ export function EmployeeDetailClient({
         </div>
       </div>
 
-      <div style={{ "--i": 1 } as React.CSSProperties} className="animate-rise grid grid-cols-1 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm md:grid-cols-3 md:divide-x md:divide-y-0">
+      <div style={{ "--i": 1 } as React.CSSProperties} className="animate-rise grid grid-cols-1 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm md:grid-cols-3 md:divide-x md:divide-y-0">
         <div className="p-5 sm:p-6">
           <p className="text-sm font-medium text-slate-500">Working time</p>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-slate-900">
@@ -188,7 +190,7 @@ export function EmployeeDetailClient({
         </div>
       </div>
 
-      <div style={{ "--i": 2 } as React.CSSProperties} className="animate-rise space-y-4 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
+      <div style={{ "--i": 2 } as React.CSSProperties} className="animate-rise space-y-4 rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-4">
           <div>
             <h3 className="text-lg font-semibold tracking-tight text-slate-900">
@@ -218,22 +220,22 @@ export function EmployeeDetailClient({
             <table className="w-full text-xs">
               <thead className="bg-muted/40 border-b">
                 <tr>
-                  <th className="text-left font-semibold uppercase tracking-wider text-muted-foreground py-3 px-4">
+                  <th className="text-left font-semibold text-muted-foreground py-3 px-4">
                     Domain / App Name
                   </th>
-                  <th className="text-left font-semibold uppercase tracking-wider text-muted-foreground py-3 px-4">
+                  <th className="text-left font-semibold text-muted-foreground py-3 px-4">
                     Category
                   </th>
-                  <th className="text-left font-semibold uppercase tracking-wider text-muted-foreground py-3 px-4">
+                  <th className="text-left font-semibold text-muted-foreground py-3 px-4">
                     Productivity Tag
                   </th>
-                  <th className="text-right font-semibold uppercase tracking-wider text-muted-foreground py-3 px-4">
+                  <th className="text-right font-semibold text-muted-foreground py-3 px-4">
                     Activity Level %
                   </th>
-                  <th className="text-right font-semibold uppercase tracking-wider text-muted-foreground py-3 px-4">
+                  <th className="text-right font-semibold text-muted-foreground py-3 px-4">
                     Inactive %
                   </th>
-                  <th className="text-right font-semibold uppercase tracking-wider text-muted-foreground py-3 px-4">
+                  <th className="text-right font-semibold text-muted-foreground py-3 px-4">
                     Total Duration (HH:MM:SS)
                   </th>
                 </tr>
@@ -303,7 +305,7 @@ export function EmployeeDetailClient({
         )}
       </div>
 
-      <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8">
+      <div className="space-y-4 rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6">
         <div className="flex items-center justify-between border-b pb-4">
           <div>
             <h3 className="text-lg font-semibold tracking-tight text-slate-900">

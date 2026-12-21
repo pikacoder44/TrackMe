@@ -382,24 +382,27 @@ export default async function ManagerDashboardPage() {
         completedTodaySeconds={completedTodaySeconds}
         pendingRequestCount={pendingMembers.length}
         reportUploaded={Boolean(todayReport)}
+        below={<TeamActivityChart summary={teamActivity} />}
+        aside={
+          <>
+            <div id="approvals" className="scroll-mt-20">
+              <PendingApprovals
+                pendingMembers={pendingMembers}
+                loadError={Boolean(
+                  pendingMemberRequestsResult.error ||
+                    pendingProfilesResult.error,
+                )}
+              />
+            </div>
+            <div id="report" className="scroll-mt-20">
+              <DailyReportUploader
+                organizationId={organizationId}
+                todayReport={todayReport}
+              />
+            </div>
+          </>
+        }
       />
-      <div className="mx-auto max-w-6xl">
-        <TeamActivityChart summary={teamActivity} />
-      </div>
-      <div id="approvals" className="mx-auto max-w-6xl scroll-mt-24">
-        <PendingApprovals
-          pendingMembers={pendingMembers}
-          loadError={Boolean(
-            pendingMemberRequestsResult.error || pendingProfilesResult.error,
-          )}
-        />
-      </div>
-      <div id="report" className="mx-auto max-w-6xl scroll-mt-24">
-        <DailyReportUploader
-          organizationId={organizationId}
-          todayReport={todayReport}
-        />
-      </div>
     </div>
   );
 }

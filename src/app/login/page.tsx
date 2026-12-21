@@ -34,11 +34,7 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 -z-0 bg-[radial-gradient(ellipse_60%_40%_at_50%_0%,rgba(99,102,241,0.10),transparent)]"
-      />
-      <Card className="animate-rise relative w-full max-w-md rounded-2xl shadow-lg shadow-slate-900/5 border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <Card className="animate-rise relative w-full max-w-md rounded-xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <CardHeader className="space-y-2 px-6 pt-8 sm:px-8">
           <div className="flex items-center justify-between">
             <Link
@@ -85,7 +81,7 @@ export default function LoginPage() {
                   autoCorrect="off"
                   placeholder="Username or email"
                   required
-                  className="h-11 rounded-xl border-slate-200 px-3 transition-colors duration-150 hover:border-indigo-400 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
+                  className="h-10 rounded-lg border-slate-200 px-3 transition-colors duration-150 hover:border-indigo-400 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
                 />
               </div>
             </div>
@@ -103,7 +99,7 @@ export default function LoginPage() {
                   type="password"
                   placeholder="••••••••"
                   required
-                  className="h-11 rounded-xl border-slate-200 px-3 transition-colors duration-150 hover:border-indigo-400 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
+                  className="h-10 rounded-lg border-slate-200 px-3 transition-colors duration-150 hover:border-indigo-400 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
                 />
               </div>
             </div>
@@ -111,7 +107,7 @@ export default function LoginPage() {
           <CardFooter className="flex flex-col gap-5 rounded-b-2xl border-t-0 bg-white px-6 pb-8 pt-4 sm:px-8 dark:bg-slate-900">
             <Button
               type="submit"
-              className="h-12 w-full rounded-xl text-base font-semibold"
+              className="h-10 w-full rounded-lg text-sm font-semibold"
               disabled={isPending}
             >
               {isPending ? "Signing in..." : "Sign in"}

@@ -26,6 +26,7 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
 import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -126,10 +127,10 @@ function TeamRow({
   return (
     <>
       <tr className="align-middle transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/70">
-        <td className="px-5 py-4 sm:px-6">
+        <td className="px-5 py-3">
           <div className="flex items-center gap-3">
             <span
-              className="size-3 shrink-0 rounded-full ring-4 ring-slate-100 dark:ring-slate-800"
+              className="size-2.5 shrink-0 rounded-full"
               style={{ backgroundColor: team.color }}
             />
             <span className="font-semibold text-slate-900 dark:text-slate-100">
@@ -137,7 +138,7 @@ function TeamRow({
             </span>
           </div>
         </td>
-        <td className="px-5 py-4 text-slate-600 dark:text-slate-300 sm:px-6">
+        <td className="px-5 py-3 text-slate-600 dark:text-slate-300">
           {team.managers.length > 0 ? (
             <div className="flex items-center gap-2">
               <span className="flex -space-x-2">
@@ -160,7 +161,7 @@ function TeamRow({
             <StatusBadge tone="warning">Needs a manager</StatusBadge>
           )}
         </td>
-        <td className="px-5 py-4 sm:px-6">
+        <td className="px-5 py-3">
           {team.managers.length === 0 ? (
             <span className="text-slate-400">—</span>
           ) : team.managers.every((manager) => manager.hasUploadedToday) ? (
@@ -177,13 +178,13 @@ function TeamRow({
             </StatusBadge>
           )}
         </td>
-        <td className="px-5 py-4 text-right sm:px-6">
+        <td className="px-5 py-3 text-right">
           <button
             type="button"
             aria-label={`${isOpen ? "Collapse" : "Expand"} ${team.name}`}
             aria-expanded={isOpen}
             title={`${isOpen ? "Collapse" : "Expand"} ${team.name}`}
-            className="inline-flex size-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-indigo-300"
+            className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-indigo-300"
             onClick={() => setIsOpen((open) => !open)}
           >
             <ChevronDown
@@ -200,7 +201,7 @@ function TeamRow({
             className={`grid overflow-hidden transition-all duration-200 ease-out ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
           >
             <div className="min-h-0 overflow-hidden" inert={!isOpen}>
-              <div className="space-y-5 border-t border-slate-200 bg-slate-100/90 px-5 py-5 text-slate-900 dark:border-slate-800 dark:bg-slate-950/80 dark:text-slate-100 sm:px-6">
+              <div className="space-y-5 border-t border-slate-200 bg-slate-50 px-5 py-4 text-slate-900 dark:border-slate-800 dark:bg-slate-950/80 dark:text-slate-100 sm:px-6">
                 <section className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h3 className="font-semibold">Managers</h3>
@@ -249,7 +250,7 @@ function TeamRow({
                                   download={report.fileName}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950"
+                                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950"
                                 >
                                   <Download
                                     aria-hidden="true"
@@ -261,7 +262,7 @@ function TeamRow({
                                 <Button
                                   type="button"
                                   size="sm"
-                                  className="h-9 rounded-lg bg-sky-600 px-3 text-white transition-colors hover:bg-sky-500 active:scale-[0.98] disabled:bg-slate-400 dark:bg-sky-500 dark:hover:bg-sky-400"
+                                  className="h-9 rounded-lg px-3"
                                   disabled={isPending || reminderLimitReached}
                                   onClick={() => onRemind(manager, team)}
                                 >
@@ -485,7 +486,7 @@ export function AdminDashboardClient({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {message && (
         <div
           role={message.type === "error" ? "alert" : "status"}
@@ -528,11 +529,12 @@ export function AdminDashboardClient({
 
       <section
         aria-label="Workspace health"
-        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
       >
         <StatCard
           index={1}
           icon={Layers}
+          href="#teams"
           label="Teams"
           value={teams.length}
           hint={
@@ -553,6 +555,7 @@ export function AdminDashboardClient({
           index={3}
           icon={UserCheck}
           tone={pendingManagers.length > 0 ? "warning" : "neutral"}
+          href={pendingManagers.length > 0 ? "#manager-requests" : "#teams"}
           label="Waiting for approval"
           value={pendingManagers.length}
           hint={
@@ -588,78 +591,16 @@ export function AdminDashboardClient({
         />
       </section>
 
-      {pendingManagers.length > 0 && (
-        <section
-          aria-label="Manager requests"
-          style={{ "--i": 5 } as React.CSSProperties}
-          className="animate-rise space-y-3"
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <Panel
+          id="teams"
+          className="min-w-0"
+          index={5}
+          flush
+          title="Teams"
+          description={`${teams.length} ${teams.length === 1 ? "team" : "teams"} in this workspace`}
         >
-          <div className="flex items-center gap-2">
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-              Manager requests
-            </h2>
-            <StatusBadge tone="warning">
-              {pendingManagers.length} waiting
-            </StatusBadge>
-          </div>
-          <div className="overflow-hidden rounded-2xl border border-amber-200/70 bg-white shadow-sm dark:border-amber-500/20 dark:bg-slate-900">
-            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-              {pendingManagers.map((mgr) => (
-                <li
-                  key={mgr.id}
-                  className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center sm:px-6"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <Avatar name={mgr.fullName} />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-900">
-                        {mgr.fullName}
-                      </p>
-                      <p className="flex items-center gap-1.5 truncate text-sm text-slate-500">
-                        <Mail aria-hidden="true" className="size-3.5 shrink-0" />
-                        {mgr.email}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Button
-                      size="sm"
-                      className="h-9 rounded-lg bg-emerald-600 px-4 text-sm text-white transition-colors hover:bg-emerald-500"
-                      disabled={isPending}
-                      onClick={() =>
-                        handleApproveManager(mgr.id, mgr.fullName)
-                      }
-                    >
-                      Approve
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-9 rounded-lg border-rose-200 px-4 text-sm text-rose-700 transition-colors hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/50"
-                      disabled={isPending}
-                      onClick={() =>
-                        handleRejectManager(mgr.id, mgr.fullName)
-                      }
-                    >
-                      Decline
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-      )}
-
-      <section
-        style={{ "--i": 6 } as React.CSSProperties}
-        className="animate-rise space-y-3"
-      >
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-          Teams
-        </h2>
-        {teams.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          {teams.length === 0 ? (
             <EmptyState
               icon={UserPlus}
               title="No teams yet"
@@ -667,73 +608,190 @@ export function AdminDashboardClient({
               action={
                 <Button
                   onClick={() => setShowNewTeamModal(true)}
-                  className="h-10 rounded-xl px-4 text-sm font-semibold"
+                  className="h-9 rounded-lg px-4 text-sm font-semibold"
                 >
                   Create team
                 </Button>
               }
             />
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <table className="w-full min-w-160 text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
-                <tr>
-                  <th className="px-5 py-4 sm:px-6" scope="col">
-                    Team
-                  </th>
-                  <th className="px-5 py-4 sm:px-6" scope="col">
-                    Managers
-                  </th>
-                  <th className="px-5 py-4 sm:px-6" scope="col">
-                    Today&apos;s report
-                  </th>
-                  <th className="px-5 py-4 text-right sm:px-6" scope="col">
-                    <span className="sr-only">Expand team</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {teams.map((team) => (
-                  <TeamRow
-                    key={team.id}
-                    team={team}
-                    reminderCounts={localReminderCounts}
-                    isPending={isPending}
-                    onAssign={(selectedTeam) => {
-                      setAssigningTeam(selectedTeam);
-                      setAssignManagerInput("");
-                    }}
-                    onRemind={(manager, selectedTeam) =>
-                      handleNotifyManager(
-                        manager.userId,
-                        selectedTeam.id,
-                        manager.fullName,
-                        manager.reminderCount,
-                      )
-                    }
-                    onUnassign={handleUnassignManager}
-                  />
+          ) : (
+            <div className="relative overflow-x-auto">
+              <table className="w-full min-w-136 text-left text-sm">
+                <thead className="border-b border-slate-100 bg-slate-50/70 text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+                  <tr>
+                    <th className="px-5 py-2.5 font-medium" scope="col">
+                      Team
+                    </th>
+                    <th className="px-5 py-2.5 font-medium" scope="col">
+                      Managers
+                    </th>
+                    <th className="px-5 py-2.5 font-medium" scope="col">
+                      Today&apos;s report
+                    </th>
+                    <th className="px-5 py-2.5 text-right" scope="col">
+                      <span className="sr-only">Expand team</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {teams.map((team) => (
+                    <TeamRow
+                      key={team.id}
+                      team={team}
+                      reminderCounts={localReminderCounts}
+                      isPending={isPending}
+                      onAssign={(selectedTeam) => {
+                        setAssigningTeam(selectedTeam);
+                        setAssignManagerInput("");
+                      }}
+                      onRemind={(manager, selectedTeam) =>
+                        handleNotifyManager(
+                          manager.userId,
+                          selectedTeam.id,
+                          manager.fullName,
+                          manager.reminderCount,
+                        )
+                      }
+                      onUnassign={handleUnassignManager}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+
+        <div className="grid min-w-0 items-start gap-6 md:grid-cols-2 xl:grid-cols-1">
+          <Panel
+            id="manager-requests"
+            index={6}
+            flush
+            title="Manager requests"
+            action={
+              <StatusBadge tone={pendingManagers.length > 0 ? "warning" : "neutral"}>
+                {pendingManagers.length} waiting
+              </StatusBadge>
+            }
+          >
+            {pendingManagers.length === 0 ? (
+              <EmptyState
+                icon={UserCheck}
+                title="No requests waiting"
+                description="Managers who register show up here for your decision."
+                className="py-8"
+              />
+            ) : (
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {pendingManagers.map((mgr) => (
+                  <li key={mgr.id} className="space-y-3 px-4 py-3.5 sm:px-5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar name={mgr.fullName} size="sm" />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-slate-900">
+                          {mgr.fullName}
+                        </p>
+                        <p className="flex items-center gap-1.5 truncate text-xs text-slate-500">
+                          <Mail aria-hidden="true" className="size-3 shrink-0" />
+                          {mgr.email}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        className="h-8 flex-1 rounded-lg px-4 text-sm"
+                        disabled={isPending}
+                        onClick={() => handleApproveManager(mgr.id, mgr.fullName)}
+                      >
+                        Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 flex-1 rounded-lg px-4 text-sm"
+                        disabled={isPending}
+                        onClick={() => handleRejectManager(mgr.id, mgr.fullName)}
+                      >
+                        Decline
+                      </Button>
+                    </div>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+              </ul>
+            )}
+          </Panel>
+
+          <Panel
+            id="reports"
+            index={7}
+            title="Today's reports"
+            description="Daily reports from team managers"
+          >
+            {reportsExpected === 0 ? (
+              <p className="text-sm text-slate-500">
+                Assign a manager to a team to start collecting reports.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <div className="flex items-baseline justify-between text-sm">
+                    <span className="font-medium tabular-nums text-slate-900">
+                      {reportsIn} of {reportsExpected} in
+                    </span>
+                    <span className="text-xs text-slate-500">
+                      {Math.round((reportsIn / reportsExpected) * 100)}%
+                    </span>
+                  </div>
+                  <div
+                    role="progressbar"
+                    aria-label="Reports in today"
+                    aria-valuemin={0}
+                    aria-valuemax={reportsExpected}
+                    aria-valuenow={reportsIn}
+                    className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+                  >
+                    <div
+                      className="h-full rounded-full bg-indigo-600"
+                      style={{ width: `${(reportsIn / reportsExpected) * 100}%` }}
+                    />
+                  </div>
+                </div>
+                <ul className="space-y-2">
+                  {teams
+                    .filter((team) => team.managers.length > 0)
+                    .map((team) => {
+                      const done = team.managers.filter((m) => m.hasUploadedToday).length;
+                      return (
+                        <li key={team.id} className="flex items-center justify-between gap-3 text-sm">
+                          <span className="truncate text-slate-700">{team.name}</span>
+                          <StatusBadge
+                            tone={done === team.managers.length ? "success" : done > 0 ? "warning" : "neutral"}
+                          >
+                            {done}/{team.managers.length}
+                          </StatusBadge>
+                        </li>
+                      );
+                    })}
+                </ul>
+              </div>
+            )}
+          </Panel>
+        </div>
+      </div>
 
       {showNewTeamModal && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Create a team"
-          className="animate-fade fixed inset-0 z-50 flex overflow-y-auto overscroll-contain bg-slate-950/55 p-4 backdrop-blur-sm"
+          className="animate-fade fixed inset-0 z-50 flex overflow-y-auto overscroll-contain bg-slate-950/40 p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowNewTeamModal(false);
           }}
         >
-          <Card className="animate-rise m-auto w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
-            <CardHeader className="px-6 pt-6 sm:px-8">
-              <CardTitle className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          <Card className="animate-rise m-auto w-full max-w-md rounded-xl border-slate-200/80 bg-white shadow-lg dark:border-slate-800 dark:bg-slate-900">
+            <CardHeader className="px-5 pt-5">
+              <CardTitle className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 Create a team
               </CardTitle>
             </CardHeader>
@@ -851,7 +909,7 @@ export function AdminDashboardClient({
           role="dialog"
           aria-modal="true"
           aria-label="Assign a manager"
-          className="animate-fade fixed inset-0 z-50 flex overflow-y-auto overscroll-contain bg-slate-950/55 p-4 backdrop-blur-sm"
+          className="animate-fade fixed inset-0 z-50 flex overflow-y-auto overscroll-contain bg-slate-950/40 p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setAssigningTeam(null);
@@ -859,9 +917,9 @@ export function AdminDashboardClient({
             }
           }}
         >
-          <Card className="animate-rise m-auto w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
-            <CardHeader className="px-6 pt-6 sm:px-8">
-              <CardTitle className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          <Card className="animate-rise m-auto w-full max-w-md rounded-xl border-slate-200/80 bg-white shadow-lg dark:border-slate-800 dark:bg-slate-900">
+            <CardHeader className="px-5 pt-5">
+              <CardTitle className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 Assign a manager
               </CardTitle>
               <CardDescription className="text-sm text-slate-500 dark:text-slate-400">

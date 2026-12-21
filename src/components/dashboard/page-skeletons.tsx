@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 function CardShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800">
+    <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800">
       {children}
     </div>
   );
@@ -33,7 +33,7 @@ function StatRowSkeleton({ count = 3 }: { count?: number }) {
 
 function ListSkeleton({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:divide-slate-800 dark:border-slate-800">
+    <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white dark:divide-slate-800 dark:border-slate-800">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-center gap-4 px-5 py-4">
           <Skeleton className="size-10 shrink-0 rounded-full" />
@@ -54,7 +54,7 @@ export function ListPageSkeleton() {
     <div
       role="status"
       aria-label="Loading"
-      className="mx-auto max-w-6xl space-y-8"
+      className="max-w-6xl space-y-8"
     >
       <HeaderSkeleton />
       <StatRowSkeleton />
@@ -69,7 +69,7 @@ export function ChartPageSkeleton() {
     <div
       role="status"
       aria-label="Loading"
-      className="mx-auto max-w-5xl space-y-8"
+      className="max-w-6xl space-y-8"
     >
       <HeaderSkeleton />
       <StatRowSkeleton />
@@ -109,7 +109,7 @@ export function TablePageSkeleton() {
     <div
       role="status"
       aria-label="Loading"
-      className="mx-auto max-w-5xl space-y-6"
+      className="max-w-6xl space-y-6"
     >
       <HeaderSkeleton />
       <StatRowSkeleton />

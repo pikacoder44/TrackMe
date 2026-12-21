@@ -57,7 +57,7 @@ function RegisterContent() {
           }
         }
       `}</style>
-      <Card className="w-full max-w-lg shadow-xl border-border/60 backdrop-blur-sm bg-card/95">
+      <Card className="w-full max-w-lg shadow-sm border-slate-200 bg-white">
         <CardHeader className="space-y-2">
           <div className="flex items-center justify-between">
             <Link href="/" className="flex items-center gap-2 group">
@@ -68,11 +68,11 @@ function RegisterContent() {
                 TrackMe
               </span>
             </Link>
-            <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase bg-muted px-2.5 py-1 rounded-full border">
+            <span className="text-xs font-medium text-slate-600 bg-muted px-2.5 py-1 rounded-full border">
               Registration
             </span>
           </div>
-          <CardTitle className="text-2xl font-bold tracking-tight pt-2">
+          <CardTitle className="text-xl font-semibold tracking-tight pt-2">
             Create Account
           </CardTitle>
           <CardDescription className="text-sm text-muted-foreground">
@@ -81,7 +81,7 @@ function RegisterContent() {
         </CardHeader>
 
         <form onSubmit={handleSubmit}>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-4 pb-4">
             <input type="hidden" name="role" value={registrationRole} />
 
             {error && (
@@ -136,7 +136,7 @@ function RegisterContent() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="teamCode"
-                    className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between"
+                    className="text-sm font-medium text-slate-700 dark:text-slate-300 flex items-center justify-between"
                   >
                     <span>Secret Team Code</span>
                     <span className="text-[10px] text-muted-foreground font-normal">
@@ -149,7 +149,7 @@ function RegisterContent() {
                       name="teamCode"
                       placeholder="e.g. TRACK-8821"
                       defaultValue={initialCode}
-                      className="pl-9 h-11 font-mono tracking-wider uppercase font-semibold transition-colors duration-150 hover:border-indigo-300 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
+                      className="pl-9 h-11 font-mono uppercase font-medium transition-colors duration-150 hover:border-indigo-300 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
                       required={registrationRole === "member"}
                       disabled={registrationRole !== "member"}
                     />
@@ -166,7 +166,7 @@ function RegisterContent() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="firstName"
-                  className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                  className="text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
                   First Name
                 </label>
@@ -181,7 +181,7 @@ function RegisterContent() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="lastName"
-                  className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                  className="text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
                   Last Name
                 </label>
@@ -198,7 +198,7 @@ function RegisterContent() {
             <div className="space-y-1.5">
               <label
                 htmlFor="email"
-                className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                className="text-sm font-medium text-slate-700 dark:text-slate-300"
               >
                 Work Email
               </label>
@@ -218,7 +218,7 @@ function RegisterContent() {
             <div className="space-y-1.5">
               <label
                 htmlFor="username"
-                className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                className="text-sm font-medium text-slate-700 dark:text-slate-300"
               >
                 Username
               </label>
@@ -240,7 +240,7 @@ function RegisterContent() {
             <div className="space-y-1.5">
               <label
                 htmlFor="password"
-                className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                className="text-sm font-medium text-slate-700 dark:text-slate-300"
               >
                 Password (min. 6 characters)
               </label>
@@ -262,7 +262,7 @@ function RegisterContent() {
           <CardFooter className="flex flex-col gap-4 pt-2">
             <Button
               type="submit"
-              className="h-11 w-full rounded-xl text-sm font-semibold"
+              className="h-10 w-full rounded-lg text-sm font-semibold"
               disabled={isPending}
             >
               {isPending ? "Creating Account..." : "Create Account"}
@@ -297,8 +297,7 @@ function RegisterContent() {
 
 export default function RegisterPage() {
   return (
-    <div className="flex min-h-screen items-start justify-center overflow-x-hidden bg-muted/20 p-4 py-8 sm:items-center sm:py-4">
-      <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(120,119,198,0.12),rgba(255,255,255,0))]" />
+    <div className="flex min-h-screen items-start justify-center overflow-x-hidden bg-slate-50 dark:bg-slate-950 p-4 py-8 sm:items-center sm:py-4">
       <Suspense
         fallback={
           <div className="text-sm text-muted-foreground">

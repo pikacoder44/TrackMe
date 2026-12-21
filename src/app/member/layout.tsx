@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
 import { InvitationsPanel } from "@/components/dashboard/invitations-panel";
-import { DashboardHeader } from "@/components/dashboard/dashboard-header";
+import { AppShell } from "@/components/dashboard/app-shell";
+import { SignOutButton } from "@/components/dashboard/sign-out-button";
 
 export default async function MemberLayout({
   children,
@@ -46,21 +47,29 @@ export default async function MemberLayout({
   } | null;
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <DashboardHeader
-        links={[
-          { href: "/member", label: "My Shift" },
-          { href: "/member/history", label: "Work History" },
-        ]}
-        teamName={organization?.name ?? "No team yet"}
-        userName={
-          profileResult.data?.full_name || user.email?.split("@")[0] || "Member"
-        }
-      />
-      <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <InvitationsPanel />
-        {children}
-      </main>
-    </div>
+    <AppShell
+      groups={[
+        {
+          title: "Work",
+          items: [
+            { href: "/member", label: "My Shift", icon: "shift" },
+            { href: "/member/history", label: "Work History", icon: "history" },
+          ],
+        },
+        {
+          title: "Tools",
+          items: [{ href: "/extension", label: "Extension", icon: "extension" }],
+        },
+      ]}
+      workspaceName={organization?.name ?? "No team yet"}
+      userName={
+        profileResult.data?.full_name || user.email?.split("@")[0] || "Member"
+      }
+      roleLabel="Member"
+      signOut={<SignOutButton />}
+    >
+      <InvitationsPanel />
+      {children}
+    </AppShell>
   );
 }

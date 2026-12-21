@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { Clock } from "lucide-react";
+import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 
@@ -54,20 +56,21 @@ export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
       : null;
 
   return (
-    <section
-      style={{ "--i": 2 } as React.CSSProperties}
-      className="animate-rise mx-auto w-full max-w-xl space-y-3"
+    <Panel
+      flush
+      index={2}
+      title="Today's shifts"
+      description={`${summary ? `${summary} · ` : ""}${shifts.length} ${shifts.length === 1 ? "shift" : "shifts"}`}
+      action={
+        <Link
+          href="/member/history"
+          className="text-xs font-medium text-indigo-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        >
+          Work history
+        </Link>
+      }
     >
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-lg font-semibold text-slate-900">
-          Today&apos;s shifts
-        </h2>
-        <span className="text-sm tabular-nums text-slate-500">
-          {summary ? `${summary} · ` : ""}
-          {shifts.length} {shifts.length === 1 ? "shift" : "shifts"}
-        </span>
-      </div>
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800">
+      <div>
         {shifts.length > 0 ? (
           <ul className="divide-y divide-slate-100">
             {shifts.map((shift) => {
@@ -82,7 +85,7 @@ export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
               return (
                 <li
                   key={shift.id}
-                  className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-slate-50 sm:px-6"
+                  className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-slate-50"
                 >
                   <div className="min-w-0">
                     <p className="tabular-nums text-sm font-medium text-slate-900">
@@ -116,6 +119,6 @@ export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
           />
         )}
       </div>
-    </section>
+    </Panel>
   );
 }

@@ -27,13 +27,12 @@ function ProductPreview() {
       className="animate-rise relative mx-auto w-full max-w-lg select-none"
       style={{ "--i": 3 } as React.CSSProperties}
     >
-      <div className="absolute -inset-6 -z-10 rounded-[2.5rem] bg-linear-to-br from-indigo-200/60 via-sky-100/40 to-transparent blur-2xl dark:from-indigo-500/20 dark:via-sky-500/10" />
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/10 dark:border-slate-800 dark:bg-slate-900">
+      <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center gap-1.5 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           <span className="size-2.5 rounded-full bg-slate-200 dark:bg-slate-700" />
           <span className="size-2.5 rounded-full bg-slate-200 dark:bg-slate-700" />
           <span className="size-2.5 rounded-full bg-slate-200 dark:bg-slate-700" />
-          <span className="ml-3 text-xs text-slate-400">Team overview · Example</span>
+          <span className="ml-3 text-xs text-slate-500">Team overview · Example</span>
         </div>
 
         <div className="grid grid-cols-3 gap-3 p-4">
@@ -189,7 +188,7 @@ export default async function HomePage() {
 
           <h1
             style={{ "--i": 1 } as React.CSSProperties}
-            className="animate-rise mt-5 max-w-xl text-4xl font-semibold leading-[1.1] tracking-tight sm:text-6xl"
+            className="animate-rise mt-5 max-w-xl text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl"
           >
             Know how your team&apos;s day is going.
           </h1>
@@ -233,7 +232,7 @@ export default async function HomePage() {
             <p className="mb-2 text-sm font-medium text-indigo-600 dark:text-indigo-300">
               One workspace, clear roles
             </p>
-            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
               Everyone sees what they need.
             </h2>
           </div>
@@ -242,7 +241,7 @@ export default async function HomePage() {
               <article
                 key={role.title}
                 style={{ "--i": index } as React.CSSProperties}
-                className="animate-rise lift rounded-2xl border border-slate-200/80 bg-slate-50/60 p-6 dark:border-slate-800 dark:bg-slate-900"
+                className="animate-rise lift rounded-xl border border-slate-200/80 bg-slate-50/60 p-6 dark:border-slate-800 dark:bg-slate-900"
               >
                 <span className="mb-4 inline-flex size-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
                   <role.icon aria-hidden="true" className="size-5" />
@@ -267,14 +266,14 @@ export default async function HomePage() {
 
       <section className="px-5 py-16 sm:px-8 sm:py-20">
         <div className="mx-auto max-w-6xl">
-          <h2 className="mb-10 text-3xl font-semibold tracking-tight sm:text-4xl">
+          <h2 className="mb-10 text-2xl font-semibold tracking-tight sm:text-3xl">
             Up and running in three steps.
           </h2>
           <ol className="grid gap-5 md:grid-cols-3">
             {steps.map((step, index) => (
               <li
                 key={step.title}
-                className="flex gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+                className="flex gap-4 rounded-xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
               >
                 <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-semibold text-white dark:bg-slate-100 dark:text-slate-900">
                   {index + 1}
@@ -289,7 +288,7 @@ export default async function HomePage() {
             ))}
           </ol>
 
-          <div className="mt-12 flex flex-col items-start justify-between gap-5 rounded-3xl bg-slate-900 p-8 text-white sm:flex-row sm:items-center sm:p-10 dark:bg-slate-800">
+          <div className="mt-12 flex flex-col items-start justify-between gap-5 rounded-xl bg-slate-900 p-8 text-white sm:flex-row sm:items-center sm:p-10 dark:bg-slate-800">
             <div>
               <h3 className="text-2xl font-semibold tracking-tight">
                 Track from your browser.

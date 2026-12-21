@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   data: {} as Record<string, unknown>,
 }));
 
+vi.mock("next/link", () => ({ default: () => null }));
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => { throw new Error(`redirect:${to}`); },
 }));

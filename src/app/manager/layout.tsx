@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
-import { DashboardHeader } from "@/components/dashboard/dashboard-header";
+import { AppShell } from "@/components/dashboard/app-shell";
+import { SignOutButton } from "@/components/dashboard/sign-out-button";
+import Link from "next/link";
+import { UserPlus } from "lucide-react";
 
 export default async function ManagerLayout({
   children,
@@ -44,24 +47,40 @@ export default async function ManagerLayout({
   } | null;
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      <DashboardHeader
-        links={[
-          { href: "/manager", label: "Overview" },
-          { href: "/manager/members", label: "Members" },
-          { href: "/manager/analytics", label: "Reports" },
-        ]}
-        action={{ href: "/manager/settings#invites", label: "Invite Member" }}
-        teamName={organization?.name ?? "No team yet"}
-        userName={
-          profileResult.data?.full_name ||
-          user.email?.split("@")[0] ||
-          "Manager"
-        }
-      />
-      <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        {children}
-      </main>
-    </div>
+    <AppShell
+      groups={[
+        {
+          title: "Team",
+          items: [
+            { href: "/manager", label: "Overview", icon: "overview", also: ["/manager/members/"] },
+            { href: "/manager/members", label: "Approvals", icon: "approvals", exact: true },
+            { href: "/manager/analytics", label: "Activity", icon: "activity" },
+          ],
+        },
+        {
+          title: "Manage",
+          items: [{ href: "/manager/settings", label: "Team settings", icon: "settings" }],
+        },
+      ]}
+      workspaceName={organization?.name ?? "No team yet"}
+      userName={
+        profileResult.data?.full_name ||
+        user.email?.split("@")[0] ||
+        "Manager"
+      }
+      roleLabel="Manager"
+      signOut={<SignOutButton />}
+      topAction={
+        <Link
+          href="/manager/settings#invites"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-sm font-medium text-white hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+        >
+          <UserPlus aria-hidden="true" className="size-4" />
+          <span className="hidden sm:inline">Invite Member</span>
+        </Link>
+      }
+    >
+      {children}
+    </AppShell>
   );
 }

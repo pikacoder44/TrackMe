@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
 import { logout } from "@/app/auth/actions";
@@ -35,7 +36,7 @@ export default async function PendingPage() {
       <div className="w-full max-w-md">
         {role === "member" && <InvitationsPanel />}
       </div>
-      <div className="w-full max-w-md space-y-5 rounded-2xl border border-slate-200/80 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div className="w-full max-w-md space-y-5 rounded-xl border border-slate-200/80 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <span className="text-sm font-semibold text-slate-500">TrackMe</span>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
           {isPendingSignup
@@ -58,12 +59,18 @@ export default async function PendingPage() {
         <p className="text-xs text-slate-500">
           Signed in as {user.email} ({role === "manager" ? "Manager" : "Employee"})
         </p>
+        <Link
+          href="/dashboard"
+          className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        >
+          Check again
+        </Link>
         <form action={logout}>
           <Button
             variant="outline"
             size="sm"
             type="submit"
-            className="h-11 w-full rounded-xl border-slate-200 text-sm dark:border-slate-700 dark:hover:bg-slate-800"
+            className="h-10 w-full rounded-lg border-slate-200 text-sm dark:border-slate-700 dark:hover:bg-slate-800"
           >
             Sign out to use another account
           </Button>

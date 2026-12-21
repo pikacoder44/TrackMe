@@ -5,7 +5,7 @@ import { CheckCircle2, UserCheck } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
 import { approveEmployee, rejectEmployee } from "@/app/dashboard/actions";
 
@@ -85,23 +85,19 @@ export function PendingApprovals({
   };
 
   return (
-    <Card className="animate-rise border-slate-200/80 bg-white shadow-sm">
-      <CardHeader className="px-6 pt-6 sm:px-8">
-        <div className="flex items-center justify-between gap-4">
-          <CardTitle className="text-lg font-semibold text-slate-900">
-            Member requests
-          </CardTitle>
-          <StatusBadge tone={members.length > 0 ? "warning" : "neutral"}>
-            {members.length} waiting
-          </StatusBadge>
-        </div>
-      </CardHeader>
-
-      <CardContent className="space-y-4 px-6 pb-6 sm:px-8">
+    <Panel
+      title="Member requests"
+      action={
+        <StatusBadge tone={members.length > 0 ? "warning" : "neutral"}>
+          {members.length} waiting
+        </StatusBadge>
+      }
+    >
+      <div className="space-y-4">
         {feedback && (
           <div
             role={feedback.type === "error" ? "alert" : "status"}
-            className={`animate-rise flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium ${
+            className={`animate-rise flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
               feedback.type === "success"
                 ? "bg-emerald-50 text-emerald-800"
                 : "bg-rose-50 text-rose-800"
@@ -131,10 +127,10 @@ export function PendingApprovals({
           {members.map((m) => (
             <li
               key={m.id}
-              className="flex flex-col justify-between gap-4 py-4 first:pt-0 sm:flex-row sm:items-center"
+              className="flex flex-col justify-between gap-3 py-3 first:pt-0 last:pb-0"
             >
               <div className="flex min-w-0 items-center gap-3">
-                <Avatar name={m.fullName} />
+                <Avatar name={m.fullName} size="sm" />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-slate-900">
                     {m.fullName}
@@ -143,10 +139,10 @@ export function PendingApprovals({
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex items-center gap-2">
                 <Button
                   size="sm"
-                  className="h-9 rounded-lg px-4 text-sm"
+                  className="h-8 flex-1 rounded-lg px-4 text-sm"
                   disabled={isPending}
                   onClick={() => handleApprove(m.id)}
                 >
@@ -155,7 +151,7 @@ export function PendingApprovals({
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-9 rounded-lg border-slate-200 px-4 text-sm text-slate-700 hover:bg-slate-50"
+                  className="h-8 flex-1 rounded-lg border-slate-200 px-4 text-sm text-slate-700 hover:bg-slate-50"
                   disabled={isPending}
                   onClick={() => handleReject(m.id)}
                 >
@@ -165,7 +161,7 @@ export function PendingApprovals({
             </li>
           ))}
         </ul>
-      </CardContent>
-    </Card>
+      </div>
+    </Panel>
   );
 }

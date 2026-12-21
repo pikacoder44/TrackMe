@@ -45,8 +45,11 @@ export default async function SettingsPage() {
 
   if (!isManager || !org) {
     return (
-      <div className="max-w-3xl mx-auto space-y-6">
-        <PageHeader title="Team Settings" />
+      <div className="max-w-3xl space-y-6">
+        <PageHeader
+          title="Team Settings"
+          breadcrumbs={[{ label: "Team overview", href: "/manager" }, { label: "Team settings" }]}
+        />
         <Card className="border-destructive/20 bg-destructive/5">
           <CardHeader>
             <CardTitle className="text-destructive text-base">
@@ -66,10 +69,11 @@ export default async function SettingsPage() {
   });
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="max-w-6xl space-y-6">
       <PageHeader
         title="Team Settings"
         description={`Manage how people join ${org.name}.`}
+        breadcrumbs={[{ label: "Team overview", href: "/manager" }, { label: "Team settings" }]}
       />
 
       <TeamCodeForm

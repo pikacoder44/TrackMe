@@ -27,7 +27,7 @@ TrackMe is a multi-team work tracking platform. It has three roles:
 ## UI Presentation
 
 - Use a light slate page background, white surfaces, subtle slate borders, rounded corners, and generous spacing across role dashboards.
-- Use a compact top navigation with no more than three route links, the user name, and sign out; avoid permanent sidebars.
+- Use the shared app shell (`src/components/dashboard/app-shell.tsx`): a persistent, collapsible left sidebar with grouped links, a compact top bar, and a drawer on mobile. Sidebar links come from each role layout; keep them few and only real routes.
 - Keep the primary task prominent and secondary tools available without competing for attention.
 
 ## Core Tables and RBAC

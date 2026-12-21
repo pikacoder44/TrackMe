@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
 import { TimeTracker } from "@/components/dashboard/time-tracker";
 import { AppUsageTable } from "@/components/dashboard/app-usage-table";
 import { createClient } from "@/lib/supabase/client";
@@ -138,34 +142,76 @@ export function EmployeeDashboardClient({
   const totalTracked = activeSeconds + idleSeconds;
 
   return (
-    <div className="space-y-8">
-      <TimeTracker
-        organizationId={organizationId}
-        activeSession={activeSession}
-        projects={projects}
+    <div className="space-y-6">
+      <PageHeader
+        title="My shift"
+        description={new Intl.DateTimeFormat(undefined, {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+        }).format(new Date())}
       />
-      {children}
-      <details
-        style={{ "--i": 3 } as React.CSSProperties}
-        className="animate-rise mx-auto w-full max-w-xl"
-      >
-        <summary className="cursor-pointer rounded-lg px-1 py-2 text-sm font-medium text-slate-600 marker:text-slate-400 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
-          App activity details
-        </summary>
-        <div className="mt-3">
-          {sessionId && connection === "reconnecting" && (
-            <p role="status" className="mb-2 text-xs text-slate-500">
-              Reconnecting. Activity will catch up shortly.
-            </p>
-          )}
-          <AppUsageTable
-            entries={entries}
-            totalTrackedSeconds={totalTracked}
-            activeSeconds={activeSeconds}
-            idleSeconds={idleSeconds}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 space-y-6">
+          <TimeTracker
+            organizationId={organizationId}
+            activeSession={activeSession}
+            projects={projects}
           />
+          <details
+            style={{ "--i": 3 } as React.CSSProperties}
+            className="animate-rise w-full rounded-xl border border-slate-200 bg-white px-4 dark:border-slate-800"
+          >
+            <summary className="cursor-pointer rounded-lg py-3 text-sm font-medium text-slate-600 marker:text-slate-400 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
+              App activity details
+            </summary>
+            <div className="mt-3">
+              {sessionId && connection === "reconnecting" && (
+                <p role="status" className="mb-2 text-xs text-slate-500">
+                  Reconnecting. Activity will catch up shortly.
+                </p>
+              )}
+              <AppUsageTable
+                entries={entries}
+                totalTrackedSeconds={totalTracked}
+                activeSeconds={activeSeconds}
+                idleSeconds={idleSeconds}
+              />
+            </div>
+          </details>
         </div>
-      </details>
+        <div className="min-w-0 space-y-6">
+          {children}
+          <Panel flush title="Quick links">
+            <ul className="divide-y divide-slate-100 p-1.5 text-sm dark:divide-slate-800">
+              <li>
+                <Link
+                  href="/member/history"
+                  className="flex items-center justify-between rounded-lg px-2 py-2 font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  Work history{" "}
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 text-slate-400"
+                  />
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/extension"
+                  className="flex items-center justify-between rounded-lg px-2 py-2 font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  Browser extension{" "}
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 text-slate-400"
+                  />
+                </Link>
+              </li>
+            </ul>
+          </Panel>
+        </div>
+      </div>
     </div>
   );
 }

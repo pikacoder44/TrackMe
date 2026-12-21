@@ -86,11 +86,11 @@ export default async function ExtensionPage() {
       </header>
 
       <section className="mx-auto max-w-4xl px-5 pb-12 pt-8 sm:px-8 sm:pt-12">
-        <div className="animate-rise rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-10">
+        <div className="animate-rise rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-10">
           <p className="mb-5 inline-flex rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1 text-sm font-medium text-indigo-700 dark:border-indigo-500/20 dark:bg-indigo-500/10 dark:text-indigo-300">
             Set it up once
           </p>
-          <h1 className="max-w-2xl text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
+          <h1 className="max-w-2xl text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
             Add TrackMe to your browser.
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">
@@ -128,7 +128,7 @@ export default async function ExtensionPage() {
             {setupSteps.map((step, index) => (
               <li
                 key={step.title}
-                className="animate-rise lift rounded-2xl border border-slate-200/80 bg-slate-50/60 p-5 dark:border-slate-800 dark:bg-slate-900"
+                className="animate-rise lift rounded-xl border border-slate-200/80 bg-slate-50/60 p-5 dark:border-slate-800 dark:bg-slate-900"
                 style={{ "--i": index } as React.CSSProperties}
               >
                 <div className="mb-4 flex items-center gap-3">

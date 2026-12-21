@@ -51,12 +51,12 @@ export function ManualTimeDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         render={
-          <Button size="sm" className="h-10 rounded-xl px-4">
+          <Button size="sm" className="h-10 rounded-lg px-4">
             Log time
           </Button>
         }
       />
-      <DialogContent className="rounded-2xl border-slate-200/80 bg-white p-6 sm:max-w-md sm:p-8">
+      <DialogContent className="rounded-xl border-slate-200/80 bg-white p-5 sm:max-w-md sm:p-6">
         <DialogHeader>
           <DialogTitle>Log work time</DialogTitle>
         </DialogHeader>
@@ -75,7 +75,7 @@ export function ManualTimeDialog({
             <select
               id="modal-projectId"
               name="projectId"
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+              className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
             >
               <option value="">No Project (General)</option>
               {projects.map((p) => (
@@ -90,7 +90,7 @@ export function ManualTimeDialog({
             <label htmlFor="durationHours" className="text-sm font-medium">
               Duration (Hours)
             </label>
-            <Input
+            <Input className="h-10 rounded-lg"
               id="durationHours"
               name="durationHours"
               type="number"
@@ -105,7 +105,7 @@ export function ManualTimeDialog({
             <label htmlFor="description" className="text-sm font-medium">
               Description
             </label>
-            <Input
+            <Input className="h-10 rounded-lg"
               id="description"
               name="description"
               placeholder="What did you work on?"
@@ -117,14 +117,14 @@ export function ManualTimeDialog({
             <Button
               type="button"
               variant="outline"
-              className="h-10 rounded-xl border-slate-200"
+              className="h-10 rounded-lg border-slate-200"
               onClick={() => setOpen(false)}
             >
               Cancel
             </Button>
             <Button
               type="submit"
-              className="h-10 rounded-xl px-4"
+              className="h-10 rounded-lg px-4"
               disabled={isPending}
             >
               {isPending ? "Logging..." : "Save Entry"}

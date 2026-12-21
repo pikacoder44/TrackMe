@@ -38,8 +38,8 @@ export default async function JoinPage({ params }: JoinPageProps) {
 
   if (!org) {
     return (
-      <div className="flex min-h-screen items-center justify-center p-4 bg-muted/20">
-        <Card className="w-full max-w-md shadow-xl border-border/60">
+      <div className="flex min-h-screen items-center justify-center p-4 bg-slate-50 dark:bg-slate-950">
+        <Card className="w-full max-w-md shadow-sm border-slate-200">
           <CardHeader className="space-y-2 text-center">
             <div className="mx-auto h-12 w-12 rounded-full bg-destructive/10 text-destructive flex items-center justify-center">
               <AlertCircle className="w-6 h-6" />
@@ -67,28 +67,27 @@ export default async function JoinPage({ params }: JoinPageProps) {
   } = await supabase.auth.getUser()
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4 bg-muted/20 relative overflow-hidden">
-      <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(120,119,198,0.12),rgba(255,255,255,0))]" />
+    <div className="flex min-h-screen items-center justify-center p-4 bg-slate-50 dark:bg-slate-950 relative overflow-hidden">
 
-      <Card className="w-full max-w-lg shadow-xl border-border/60 backdrop-blur-sm bg-card/95">
+      <Card className="w-full max-w-lg shadow-sm border-slate-200 bg-white">
         <CardHeader className="space-y-3 text-center">
           <div className="mx-auto h-12 w-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold">
             <Building2 className="w-6 h-6" />
           </div>
           <div className="space-y-1">
-            <span className="text-[11px] font-semibold tracking-wider uppercase text-muted-foreground bg-muted px-2.5 py-1 rounded-full border">
+            <span className="text-xs font-medium text-slate-600 bg-muted px-2.5 py-1 rounded-full border">
               Official Team Invitation
             </span>
-            <CardTitle className="text-2xl font-bold tracking-tight pt-1">
+            <CardTitle className="text-xl font-semibold tracking-tight pt-1">
               Join {org.name}
             </CardTitle>
             <CardDescription className="text-sm">
-              You were invited to track work sessions and synchronize telemetry with {org.name}.
+              You were invited to track your work with {org.name}.
             </CardDescription>
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-4 pb-4">
           <div className="p-4 rounded-xl bg-muted/40 border border-border/80 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted-foreground font-medium">Team Secret Code:</span>
@@ -111,7 +110,7 @@ export default async function JoinPage({ params }: JoinPageProps) {
           </div>
 
           <div className="text-xs text-muted-foreground leading-relaxed">
-            Joining allows your activity telemetry, idle states, and hours to be verified by your team supervisors.
+            Joining lets your team managers see your activity and review your hours.
           </div>
         </CardContent>
 

@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 export type Tone = "brand" | "success" | "warning" | "danger" | "neutral";
@@ -50,6 +51,8 @@ interface StatCardProps {
   tone?: Tone;
   /** Position in a grid, used to stagger the entrance animation. */
   index?: number;
+  /** Makes the whole card a link. Links inside `hint` need `relative z-10`. */
+  href?: string;
   className?: string;
 }
 
@@ -60,33 +63,50 @@ export function StatCard({
   icon: Icon,
   tone = "brand",
   index = 0,
+  href,
   className,
 }: StatCardProps) {
   return (
     <div
       style={{ "--i": index } as React.CSSProperties}
       className={cn(
-        "animate-rise lift rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800",
+        "animate-rise relative rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800",
+        href &&
+          "transition-colors focus-within:ring-2 focus-within:ring-indigo-500 hover:border-slate-300",
         className,
       )}
     >
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-slate-500">{label}</p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm font-medium text-slate-500">
+          {href ? (
+            <Link
+              href={href}
+              className="after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
+            >
+              {label}
+            </Link>
+          ) : (
+            label
+          )}
+        </p>
         {Icon && (
-          <span
+          <Icon
+            aria-hidden="true"
             className={cn(
-              "inline-flex size-9 shrink-0 items-center justify-center rounded-xl",
-              TONE_STYLES[tone].icon,
+              "size-4 shrink-0",
+              tone === "warning"
+                ? "text-amber-500"
+                : tone === "danger"
+                  ? "text-rose-500"
+                  : "text-slate-400",
             )}
-          >
-            <Icon aria-hidden="true" className="size-4.5" />
-          </span>
+          />
         )}
       </div>
-      <p className="mt-3 text-3xl font-semibold tabular-nums tracking-tight text-slate-900">
+      <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-slate-900">
         {value}
       </p>
-      {hint && <p className="mt-1.5 text-xs text-slate-500">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </div>
   );
 }

@@ -50,7 +50,7 @@ export default async function InstallPage(props: {
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
             <Sparkles className="h-3.5 w-3.5" /> Quick setup
           </div>
-          <h1 className="text-3xl font-extrabold tracking-tight">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             Install the TrackMe Browser Extension
           </h1>
           <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
@@ -61,7 +61,7 @@ export default async function InstallPage(props: {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <Card className="border-border/60 shadow-sm flex flex-col justify-between hover:border-primary/50 transition-colors">
             <CardHeader className="space-y-2">
-              <div className="h-10 w-10 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold">
+              <div className="h-10 w-10 rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300 flex items-center justify-center font-bold">
                 <Globe className="h-6 w-6" />
               </div>
               <CardTitle className="text-lg">Google Chrome</CardTitle>
@@ -90,7 +90,7 @@ export default async function InstallPage(props: {
 
           <Card className="border-border/60 shadow-sm flex flex-col justify-between hover:border-primary/50 transition-colors">
             <CardHeader className="space-y-2">
-              <div className="h-10 w-10 rounded-lg bg-orange-500/10 text-orange-600 dark:text-orange-400 flex items-center justify-center font-bold">
+              <div className="h-10 w-10 rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300 flex items-center justify-center font-bold">
                 <Compass className="h-6 w-6" />
               </div>
               <CardTitle className="text-lg">Mozilla Firefox</CardTitle>
@@ -116,7 +116,7 @@ export default async function InstallPage(props: {
 
           <Card className="border-border/60 shadow-sm flex flex-col justify-between hover:border-primary/50 transition-colors">
             <CardHeader className="space-y-2">
-              <div className="h-10 w-10 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
+              <div className="h-10 w-10 rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300 flex items-center justify-center font-bold">
                 <ShieldAlert className="h-6 w-6" />
               </div>
               <CardTitle className="text-lg">Brave Browser</CardTitle>

@@ -11,6 +11,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
+import Link from "next/link";
 import { ApprovalActionButtons } from "@/components/dashboard/approval-action-buttons";
 
 function formatSeconds(seconds: number | null) {
@@ -43,8 +44,11 @@ export default async function ApprovalsPage() {
 
   if (!isManager) {
     return (
-      <div className="mx-auto max-w-4xl space-y-6">
-        <PageHeader title="Work approvals" />
+      <div className="max-w-6xl space-y-6">
+        <PageHeader
+          title="Work approvals"
+          breadcrumbs={[{ label: "Team overview", href: "/manager" }, { label: "Approvals" }]}
+        />
         <Card className="border-destructive/20 bg-destructive/5">
           <CardHeader>
             <CardTitle className="text-destructive text-base">
@@ -65,6 +69,7 @@ export default async function ApprovalsPage() {
       `
       id,
       organization_id,
+      user_id,
       description,
       duration_seconds,
       started_at,
@@ -79,30 +84,47 @@ export default async function ApprovalsPage() {
     .order("started_at", { ascending: false });
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="max-w-6xl space-y-6">
       <PageHeader
         title="Work approvals"
         description="Review hours your team submitted for approval."
+        breadcrumbs={[{ label: "Team overview", href: "/manager" }, { label: "Approvals" }]}
+        actions={
+          <Link
+            href="/manager/analytics"
+            className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            View team activity
+          </Link>
+        }
       />
 
       <Card
         style={{ "--i": 1 } as React.CSSProperties}
         className="animate-rise border-slate-200/80 bg-white shadow-sm"
       >
-        <CardHeader className="px-6 pt-6 sm:px-8">
-          <CardTitle className="text-lg font-semibold text-slate-900">
+        <CardHeader className="px-5 pt-5">
+          <CardTitle className="text-base font-semibold text-slate-900">
             Pending entries
           </CardTitle>
           <CardDescription className="text-slate-500">
             {pendingEntries?.length || 0} waiting for review
           </CardDescription>
         </CardHeader>
-        <CardContent className="px-6 pb-6 sm:px-8">
+        <CardContent className="px-5 pb-5">
           {!pendingEntries || pendingEntries.length === 0 ? (
             <EmptyState
               icon={CheckCircle2}
               title="You're all caught up"
               description="New hours from your team will show up here for review."
+              action={
+                <Link
+                  href="/manager"
+                  className="inline-flex h-9 items-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-500"
+                >
+                  Back to team overview
+                </Link>
+              }
             />
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -126,11 +148,14 @@ export default async function ApprovalsPage() {
                       />
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-slate-900">
+                          <Link
+                            href={`/manager/members/${entry.user_id}`}
+                            className="font-medium text-slate-900 hover:text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          >
                             {member?.full_name ||
                               member?.email ||
                               "Team member"}
-                          </span>
+                          </Link>
                           <StatusBadge tone="brand">
                             {project?.name || "General"}
                           </StatusBadge>

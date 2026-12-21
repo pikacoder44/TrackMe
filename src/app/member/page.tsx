@@ -27,7 +27,7 @@ export default async function MemberDashboardPage() {
   } else {
     if (!roleData.organizationId) {
       return (
-        <Card className="mx-auto w-full max-w-xl rounded-3xl border-slate-200/80 bg-white shadow-sm">
+        <Card className="mx-auto w-full max-w-xl rounded-xl border-slate-200/80 bg-white shadow-sm">
           <EmptyState
             icon={Users}
             title="No team yet"

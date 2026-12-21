@@ -220,10 +220,10 @@ export function TimeTracker({
     : null;
 
   return (
-    <Card className="animate-rise mx-auto w-full max-w-xl rounded-3xl border-slate-200/80 bg-white shadow-sm">
-      <CardHeader className="px-6 pt-6 sm:px-8 sm:pt-8">
+    <Card className="animate-rise w-full gap-0 rounded-xl border-slate-200 bg-white py-0 shadow-none">
+      <CardHeader className="border-b border-slate-100 px-5 py-4 sm:px-6 dark:border-slate-800">
         <div className="flex items-center justify-between gap-4">
-          <CardTitle className="text-xl font-semibold text-slate-900">
+          <CardTitle className="text-sm font-semibold text-slate-900">
             Your shift
           </CardTitle>
           <StatusBadge
@@ -235,7 +235,7 @@ export function TimeTracker({
           </StatusBadge>
         </div>
       </CardHeader>
-      <CardContent className="space-y-6 px-6 pb-6 sm:px-8 sm:pb-8">
+      <CardContent className="space-y-5 p-5 sm:p-6">
         {isStale && (
           <div
             role="alert"
@@ -266,11 +266,11 @@ export function TimeTracker({
         )}
 
         <div
-          className={`flex min-h-44 flex-col items-center justify-center rounded-2xl px-6 py-8 transition-colors duration-500 ${
+          className={`flex min-h-48 flex-col items-center justify-center rounded-lg px-6 py-8 transition-colors duration-500 ${
             isWorking
-              ? "bg-emerald-50/70 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:ring-emerald-500/20"
+              ? "bg-emerald-50/50 ring-1 ring-emerald-200/80 dark:bg-emerald-500/10 dark:ring-emerald-500/20"
               : isOnBreak
-                ? "bg-amber-50/70 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:ring-amber-500/20"
+                ? "bg-amber-50/50 ring-1 ring-amber-200/80 dark:bg-amber-500/10 dark:ring-amber-500/20"
                 : "bg-slate-50 ring-1 ring-slate-200/70 dark:ring-slate-800"
           }`}
         >
@@ -280,7 +280,7 @@ export function TimeTracker({
           <span
             role="timer"
             aria-live="off"
-            className="font-mono text-5xl font-semibold tabular-nums tracking-tight text-slate-950 sm:text-6xl"
+            className="font-mono text-5xl font-semibold tabular-nums tracking-tight text-slate-950 sm:text-6xl lg:text-7xl"
           >
             {formatTime(elapsedSeconds)}
           </span>
@@ -298,11 +298,11 @@ export function TimeTracker({
         </div>
 
         {currentSession ? (
-          <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             {isWorking ? (
               <Button
                 variant="outline"
-                className="h-12 w-full rounded-xl border-slate-200 text-base font-semibold"
+                className="h-11 w-full rounded-lg border-slate-200 text-sm font-semibold"
                 onClick={handlePause}
                 disabled={isPending}
               >
@@ -311,7 +311,7 @@ export function TimeTracker({
               </Button>
             ) : (
               <Button
-                className="h-12 w-full rounded-xl text-base font-semibold"
+                className="h-11 w-full rounded-lg text-sm font-semibold"
                 onClick={handleResume}
                 disabled={isPending}
               >
@@ -321,7 +321,7 @@ export function TimeTracker({
             )}
             <Button
               variant="outline"
-              className="h-11 w-full rounded-xl border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10"
+              className="h-11 w-full rounded-lg border-rose-200 text-sm font-semibold text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10"
               onClick={handleClockOut}
               disabled={isPending}
             >
@@ -350,7 +350,7 @@ export function TimeTracker({
                   <select
                     id="projectId"
                     name="projectId"
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700"
+                    className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700"
                   >
                     <option value="">No project</option>
                     {projects.map((project) => (
@@ -371,14 +371,14 @@ export function TimeTracker({
                     id="notes"
                     name="notes"
                     placeholder="What are you working on?"
-                    className="h-11 rounded-xl border-slate-200"
+                    className="h-10 rounded-lg border-slate-200 text-sm"
                   />
                 </div>
               </div>
             </details>
             <Button
               type="submit"
-              className="h-12 w-full rounded-xl text-base font-semibold"
+              className="h-11 w-full rounded-lg text-sm font-semibold"
               disabled={isPending}
             >
               <Play aria-hidden="true" />

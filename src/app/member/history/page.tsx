@@ -93,10 +93,11 @@ export default async function TimesheetsPage() {
   ).length;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="max-w-6xl space-y-6">
       <PageHeader
         title="Work history"
         description="Your past shifts and hours."
+        breadcrumbs={[{ label: "My shift", href: "/member" }, { label: "Work history" }]}
         actions={
           <>
             <ExportCsvButton
@@ -150,7 +151,7 @@ export default async function TimesheetsPage() {
 
       <Card
         style={{ "--i": 4 } as React.CSSProperties}
-        className="animate-rise rounded-2xl border-slate-200/80 bg-white shadow-sm"
+        className="animate-rise rounded-xl border-slate-200/80 bg-white shadow-sm"
       >
         <CardContent className="p-0">
           {!timeEntries || timeEntries.length === 0 ? (

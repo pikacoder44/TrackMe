@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
-import { DashboardHeader } from "@/components/dashboard/dashboard-header";
+import { AppShell } from "@/components/dashboard/app-shell";
+import { SignOutButton } from "@/components/dashboard/sign-out-button";
 
 export default async function AdminLayout({
   children,
@@ -29,14 +30,14 @@ export default async function AdminLayout({
     .maybeSingle();
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      <DashboardHeader
-        links={[{ href: "/admin", label: "Overview" }]}
-        userName={profile?.full_name || "Admin"}
-      />
-      <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        {children}
-      </main>
-    </div>
+    <AppShell
+      groups={[{ title: "Workspace", items: [{ href: "/admin", label: "Overview", icon: "overview" }] }]}
+      userName={profile?.full_name || "Admin"}
+      roleLabel="Super Admin"
+      workspaceName="Workspace"
+      signOut={<SignOutButton />}
+    >
+      {children}
+    </AppShell>
   );
 }
