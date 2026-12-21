@@ -640,6 +640,55 @@ btnToggleSettings.addEventListener("click", () => {
   settingsPanel.classList.toggle("hidden");
 });
 
+// Save Settings
+async function handleSaveSettings() {
+  const urlVal =
+    inputServerUrl.value.trim().replace(/\/+$/, "") || DEFAULT_SERVER_URL;
+
+  serverUrl = urlVal;
+  inputServerUrl.value = serverUrl;
+  await chrome.storage.local.set({ serverUrl });
+
+  settingsPanel.classList.add("hidden");
+  showAlert("Settings saved.", "success", 2500);
+  loadState();
+}
+
+// Test Connection
+async function handleTestConnection() {
+  btnTestConnection.disabled = true;
+  btnTestConnection.textContent = "Testing...";
+
+  const testUrl =
+    inputServerUrl.value.trim().replace(/\/+$/, "") || DEFAULT_SERVER_URL;
+  const headers = {};
+  if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+
+  try {
+    const res = await fetch(`${testUrl}/api/v1/auth/status`, {
+      method: "GET",
+      headers,
+    });
+    if (res.ok) {
+      const data = await res.json();
+      showAlert(
+        `Connected to ${testUrl} (${data.authenticated ? "Signed in" : "Not connected yet"})`,
+        "success",
+      );
+    } else {
+      showAlert("Could not reach the server. Check the address.", "error");
+    }
+  } catch {
+    showAlert("Could not reach the server. Check the address.", "error");
+  } finally {
+    btnTestConnection.disabled = false;
+    btnTestConnection.textContent = "Test Connection";
+  }
+}
+
+if (formLogin) formLogin.addEventListener("submit", handlePair);
+if (btnSignOut) btnSignOut.addEventListener("click", handleSignOut);
+
 btnSaveSettings.addEventListener("click", handleSaveSettings);
 btnTestConnection.addEventListener("click", handleTestConnection);
 btnCloseAlert.addEventListener("click", () =>
