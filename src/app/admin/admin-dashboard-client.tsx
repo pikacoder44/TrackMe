@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { useScrollLock } from "@/lib/use-scroll-lock";
 import {
   Card,
   CardHeader,
@@ -321,6 +322,8 @@ export function AdminDashboardClient({
     text: string;
   } | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  useScrollLock(showNewTeamModal || assigningTeam !== null);
 
   useEffect(() => {
     if (!showNewTeamModal && !assigningTeam) return;
@@ -723,12 +726,12 @@ export function AdminDashboardClient({
           role="dialog"
           aria-modal="true"
           aria-label="Create a team"
-          className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
+          className="animate-fade fixed inset-0 z-50 flex overflow-y-auto overscroll-contain bg-slate-950/55 p-4 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowNewTeamModal(false);
           }}
         >
-          <Card className="animate-rise w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
+          <Card className="animate-rise m-auto w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
             <CardHeader className="px-6 pt-6 sm:px-8">
               <CardTitle className="text-lg font-semibold text-slate-900 dark:text-slate-100">
                 Create a team
@@ -848,7 +851,7 @@ export function AdminDashboardClient({
           role="dialog"
           aria-modal="true"
           aria-label="Assign a manager"
-          className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
+          className="animate-fade fixed inset-0 z-50 flex overflow-y-auto overscroll-contain bg-slate-950/55 p-4 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setAssigningTeam(null);
@@ -856,7 +859,7 @@ export function AdminDashboardClient({
             }
           }}
         >
-          <Card className="animate-rise w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
+          <Card className="animate-rise m-auto w-full max-w-md rounded-2xl border-slate-200/80 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
             <CardHeader className="px-6 pt-6 sm:px-8">
               <CardTitle className="text-lg font-semibold text-slate-900 dark:text-slate-100">
                 Assign a manager

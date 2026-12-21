@@ -64,36 +64,8 @@ const BAR_COLORS: Record<AppUsageEntry["productivity"], string> = {
   Unset: "#94a3b8",
 };
 
-const APP_ICONS: Record<string, string> = {
-  "Visual Studio Code": "💙",
-  "VS Code": "💙",
-  Discord: "🎮",
-  ChatGPT: "🤖",
-  Claude: "🔮",
-  "Google Chrome": "🌐",
-  Chrome: "🌐",
-  Firefox: "🦊",
-  Slack: "💬",
-  Figma: "🎨",
-  Notion: "📝",
-  Terminal: "⬛",
-  Spotify: "🎵",
-  YouTube: "📺",
-  GitHub: "🐙",
-  "GitHub Desktop": "🐙",
-  Gmail: "📧",
-  "Google Meet": "📹",
-  Zoom: "📹",
-  Excel: "📊",
-  Word: "📄",
-  Default: "🖥️",
-};
-
 import { formatDurationHHMMSS } from "@/lib/telemetry";
-
-function getAppIcon(app: string) {
-  return APP_ICONS[app] ?? APP_ICONS.Default;
-}
+import { AppIcon } from "@/components/ui/app-icon";
 
 export function AppUsageTable({
   entries,
@@ -275,12 +247,7 @@ export function AppUsageTable({
                         >
                           <td className="py-2.5 px-2">
                             <div className="flex items-center gap-2">
-                              <span
-                                className="text-base leading-none"
-                                aria-hidden
-                              >
-                                {getAppIcon(entry.app)}
-                              </span>
+                              <AppIcon app={entry.app} size={24} />
                               <span className="font-medium truncate max-w-[140px]">
                                 {entry.app}
                               </span>

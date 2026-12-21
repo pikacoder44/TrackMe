@@ -1,5 +1,6 @@
 "use client";
 
+import { AppIcon } from "@/components/ui/app-icon";
 import { useMemo } from "react";
 import Link from "next/link";
 import { useLiveRefresh } from "@/components/dashboard/use-live-refresh";
@@ -8,7 +9,6 @@ import {
   formatDurationHHMMSS,
 } from "@/lib/telemetry";
 import {
-  getAppIcon,
   STATUS_CONFIG,
   PRODUCTIVITY_STYLES,
   SessionTimer,
@@ -249,12 +249,7 @@ export function EmployeeDetailClient({
                     >
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
-                          <span
-                            className="text-lg leading-none shrink-0"
-                            aria-hidden
-                          >
-                            {getAppIcon(entry.app)}
-                          </span>
+                          <AppIcon app={entry.app} size={32} />
                           <div className="min-w-0">
                             <p className="max-w-55 truncate text-sm font-semibold text-foreground">
                               {entry.app}
@@ -331,7 +326,6 @@ export function EmployeeDetailClient({
           </div>
         ) : (
           <div
-            data-lenis-prevent
             className="divide-y divide-border/60 max-h-96 overflow-y-auto"
           >
             {employeeEvents.slice(0, 30).map((event) => {
@@ -350,12 +344,7 @@ export function EmployeeDetailClient({
                   className="py-3 px-2 flex items-start justify-between gap-4 hover:bg-muted/20 transition-colors rounded-lg"
                 >
                   <div className="flex items-start gap-3 min-w-0">
-                    <span
-                      className="text-lg leading-none shrink-0 pt-0.5"
-                      aria-hidden
-                    >
-                      {getAppIcon(event.appName || "Default")}
-                    </span>
+                    <AppIcon app={event.appName} size={28} className="mt-0.5" />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-xs text-foreground truncate">

@@ -19,6 +19,7 @@ import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Avatar } from "@/components/ui/avatar";
+import { AppIcon } from "@/components/ui/app-icon";
 
 export interface ManagerActivityEvent {
   id: string;
@@ -54,38 +55,6 @@ interface TeamDashboardClientProps {
   pendingRequestCount?: number;
   /** Whether today's team report has been uploaded. */
   reportUploaded?: boolean;
-}
-
-export const APP_ICONS: Record<string, string> = {
-  "Visual Studio Code": "💙",
-  "VS Code": "💙",
-  Discord: "🎮",
-  ChatGPT: "🤖",
-  Claude: "🔮",
-  "Google Chrome": "🌐",
-  Chrome: "🌐",
-  Firefox: "🦊",
-  Slack: "💬",
-  Figma: "🎨",
-  Notion: "📝",
-  Terminal: "⬛",
-  Spotify: "🎵",
-  YouTube: "📺",
-  GitHub: "🐙",
-  "GitHub Desktop": "🐙",
-  Gmail: "📧",
-  "Google Meet": "📹",
-  Zoom: "📹",
-  Linear: "📐",
-  Jira: "🔷",
-  Reddit: "🤖",
-  "X / Twitter": "🐦",
-  Twitter: "🐦",
-  Default: "🖥️",
-};
-
-export function getAppIcon(app: string) {
-  return APP_ICONS[app] ?? APP_ICONS.Default;
 }
 
 export const STATUS_CONFIG = {
@@ -439,10 +408,15 @@ export function TeamDashboardClient({
                         <p className="truncate font-medium text-slate-900">
                           {emp.name}
                         </p>
-                        <p className="mt-0.5 truncate text-sm text-slate-500">
-                          {emp.status === "active" && emp.lastApp
-                            ? `Using ${emp.lastApp}`
-                            : emp.email}
+                        <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-slate-500">
+                          {emp.status === "active" && emp.lastApp && (
+                            <AppIcon app={emp.lastApp} size={16} />
+                          )}
+                          <span className="truncate">
+                            {emp.status === "active" && emp.lastApp
+                              ? `Using ${emp.lastApp}`
+                              : emp.email}
+                          </span>
                         </p>
                       </div>
                     </div>
