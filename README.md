@@ -1,144 +1,99 @@
 # TrackMe
 
-Privacy-conscious, multi-tenant engineering time tracking and productivity intelligence platform. Built with Next.js 16 (App Router), Supabase SSR, and a lightweight Manifest V3 WebExtension collector.
+Multi-team work tracking. Members clock in and out on the website, a browser
+extension records activity while they work, and managers review their team's
+hours. Built with Next.js 16 (App Router), Supabase (PostgreSQL, Auth, Realtime)
+and a Manifest V3 extension for Chrome, Firefox and Brave.
 
----
+## Roles
 
-## What is TrackMe?
+| Role | Where | What they do |
+|---|---|---|
+| Super Admin | `/admin` | Creates teams, approves self-registered managers, assigns managers to teams, reviews daily reports. Never manages individual employees. |
+| Manager | `/manager` | Registers at `/register` and waits for approval. Then manages members and approvals for assigned teams, reviews hours and uploads daily reports. A manager can lead several teams. |
+| Member | `/member`, `/extension` | Joins with a Team Code from a manager. Clocks in and out, takes breaks and sees their own history. |
 
-TrackMe helps distributed engineering teams track billable time and project velocity without invasive tracking tools. It captures active work sessions and idle states, stores them locally, and syncs them to a multi-tenant cloud dashboard.
+`CLAUDE.md` is the source of truth for architecture and rules (attendance,
+security guardrails, permissions). Read it before changing attendance, roles or
+database policies.
 
-- **No surveillance telemetry**: Tracks domain/active tab contexts and idle intervals. Does not record keystrokes, screen captures, or sensitive page contents.
-- **Row-Level Security by default**: Organizations and projects are strictly partitioned in PostgreSQL using Supabase RLS.
-- **Offline buffering**: Extension collector collects ticks into an offline local buffer and synchronizes in batches when an internet connection is available.
-- **Idempotent ingestion**: API prevents duplicate event inserts on connection drops or retries via unique UUID event keys.
+## How it fits together
 
----
+- **Attendance** lives only in `work_sessions`. Clock in, break and clock out are
+  PostgreSQL functions called through `/api/v1/sessions/*`; the dashboard and the
+  extension are both clients of them. Every command is audited and idempotent.
+- **Activity** from the extension is uploaded to `POST /api/v1/events/sync` in
+  batches (offline buffer, one UUID per event). The extension never changes
+  attendance.
+- **Access** is enforced by server code and Supabase Row Level Security, never by
+  what the page hides. `src/proxy.ts` only routes and sets CORS.
+- **Health**: `GET /api/health` returns 200 only when Supabase is reachable and
+  the attendance functions (migration 00020) are installed.
 
-## Tech Stack
+## Setup
 
-- **Web Frontend**: Next.js 16, React 19, Tailwind CSS v4, Lucide React
-- **UI Components**: Radix / Base UI primitive components
-- **Visualizations**: Recharts
-- **Database & Auth**: Supabase (PostgreSQL, Row-Level Security, Auth Helpers for SSR)
-- **Employee Telemetry Collector**: WebExtension Manifest V3 (Chrome, Firefox, Brave in `/extension`)
-- **Testing**: Vitest, JSDOM, React Testing Library, Playwright, web-ext
-
----
-
-## Architecture
-
-```
-+-----------------------------------------------------------+
-|              WebExtension Collector (Manifest V3)         |
-|  - System idle detection & active tab monitoring          |
-|  - Local offline buffer (chrome.storage.local)            |
-+-----------------------------+-----------------------------+
-                              |
-                     POST /api/v1/events/sync
-                     (Bearer Session Token)
-                              |
-                              v
-+-----------------------------------------------------------+
-|                   Next.js Web Service                     |
-|  - /api/v1/events/sync (Batch ingestion + upsert)         |
-|  - /dashboard (Server-rendered analytics & approvals)     |
-+-----------------------------+-----------------------------+
-                              |
-                    PostgreSQL Connection
-                              |
-                              v
-+-----------------------------------------------------------+
-|                    Supabase PostgreSQL                    |
-|  - Tables: organizations, members, projects, sessions     |
-|  - activity_events (ON CONFLICT DO NOTHING via key)       |
-|  - RLS Policies enforcing organization isolation          |
-+-----------------------------------------------------------+
-```
-
-### Data Model
-
-```
-organizations (id, name, slug, created_at)
-  |-- organization_members (organization_id, user_id, role)
-  |-- projects (id, organization_id, name, color)
-  |-- sessions (id, organization_id, user_id, project_id, status, started_at, ended_at)
-        |-- activity_events (id, session_id, user_id, idempotency_key, event_type, recorded_at)
-```
-
----
-
-## Key Features
-
-1. **Live Work Session Tracker**: Real-time timer with pause, resume, and clock-out actions wired to Next.js server actions.
-2. **Timesheets & Approvals**: Review submitted timesheet records, filter by date, add manual time entries, and approve/reject entries as an organization manager.
-3. **Analytics Dashboard**: Weekly logged hours breakdown, project distribution charts, and CSV report export.
-4. **Idempotent Batch Sync**: Custom API endpoint (`POST /api/v1/events/sync`) handling batch event arrays with duplicate prevention.
-5. **Browser Extension Collector**: Manifest V3 extension running in Chrome, Firefox, and Brave for idle detection, session control, and telemetry synchronization.
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js 20+
-- npm 10+
-
-### 1. Clone & Configure Environment
+Requirements: Node.js 20+, a Supabase project.
 
 ```bash
-git clone https://github.com/pikacoder44/TrackMe.git
-cd TrackMe
-cp .env.local.example .env.local
-```
-
-Set your Supabase project values in `.env.local`:
-
-```env
-NEXT_PUBLIC_SUPABASE_URL="https://your-project.supabase.co"
-NEXT_PUBLIC_SUPABASE_ANON_KEY="your-anon-key"
-```
-
-### 2. Database Migrations
-
-Apply the migration scripts in your Supabase SQL editor or CLI:
-
-1. `supabase/migrations/00001_initial_schema.sql` (Tables, views, RLS policies)
-2. `supabase/migrations/00002_add_idempotency_key_to_activity_events.sql` (Unique constraint for deduplication)
-3. *(Optional)* `supabase/seed.sql` (Demo organization, projects, and users)
-
-### 3. Install & Run Web App
-
-```bash
-npm install --legacy-peer-deps
+npm install
+cp .env.local.example .env.local   # then fill it in
 npm run dev
 ```
 
-Visit [http://localhost:3000](http://localhost:3000) to log in or create an organization.
+Environment variables (`.env.local`):
 
-### 4. Running & Testing the Browser Extension
+| Variable | Needed for |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Everything |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only. Manager approval, team creation, extension pairing. Never expose it to the browser. |
+
+### Database
+
+Apply `supabase/migrations/*.sql` in filename order in the Supabase SQL Editor
+or with the Supabase CLI. Important notes:
+
+- `00020` is additive. Deploy the matching app next. `00021` and `00022`
+  remove old write access and break the previous app version, so apply them
+  only after the new app is live. `00023` closes legacy security holes and can
+  be applied at any time after a backup.
+- `00024` (needs 00023) restricts `join_org_by_team_code`, `verify_team_code`
+  and `get_email_by_username` to the service role, locks organization creation
+  to super admins, adds email invitations and a rate-limit counter. **Deploy
+  the matching app first and wait for old instances to drain**: the old app calls those functions as an anonymous
+  user and would break registration and username login. The new app needs
+  `SUPABASE_SERVICE_ROLE_KEY` for employee registration and username login
+  (email login works without it). Turn on email confirmation in Supabase Auth:
+  invitations are matched on the confirmed sign-in email.
+- The full compatibility matrix, the safe sequence (it is not simply "in filename order")
+  and the rate-limit and proxy settings are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- `supabase/rollbacks/` holds hand-run undo scripts for 00022, 00023 and 00024. They
+  are not part of the migration run.
+- Take a backup before applying anything to a live project.
+- Create a Storage bucket named `daily-reports` if you want report files kept in
+  Storage. Without it, reports are stored inside the database row (slower, limited to 5 MB).
+
+### Browser extension
 
 ```bash
+npm run extension:build   # writes public/trackme-extension.zip and public/trackme-extension-firefox.zip
 npm run extension:lint
 ```
 
----
+Chrome and Brave load `trackme-extension.zip`; Firefox loads
+`trackme-extension-firefox.zip`. Reload the extension after every rebuild.
 
 ## Testing
 
 ```bash
-# Run unit tests (time accounting, state machine, idempotency deduplication)
-npm test
-
-# Run linter
+npx tsc --noEmit
 npm run lint
-
-# Build production bundle
+npm test            # unit and component tests
+npm run test:db     # real PostgreSQL: needs initdb/pg_ctl on PATH
 npm run build
 ```
 
----
+`npm run test:db` starts a throwaway local PostgreSQL with a small Supabase
+stand-in and checks locking, row-level security, grants and the migrations.
 
 ## License
 

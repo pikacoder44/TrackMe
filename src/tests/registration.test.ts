@@ -10,6 +10,11 @@ const mocks = vi.hoisted(() => ({
   signUp: vi.fn(),
   signInWithPassword: vi.fn(),
   rpc: vi.fn(),
+  adminRpc: vi.fn(),
+  hasAdmin: { value: true },
+  limitAllowed: { value: true },
+  verifiedOrgs: { value: [{ organization_id: "org-1", organization_name: "Acme" }] as unknown },
+  joinResult: { value: { success: true, approval_status: "pending" } as unknown },
   tableOps: [] as string[],
   adminCreateUser: vi.fn(),
   usernameTaken: { value: false },
@@ -57,11 +62,18 @@ vi.mock("@/lib/supabase/server", () => ({
     from: table,
   }),
 }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-forwarded-for": "203.0.113.9, 10.0.0.1" }),
+}));
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({
-    auth: { admin: { createUser: mocks.adminCreateUser } },
-    from: table,
-  }),
+  createAdminClient: () =>
+    mocks.hasAdmin.value
+      ? {
+          auth: { admin: { createUser: mocks.adminCreateUser } },
+          from: table,
+          rpc: mocks.adminRpc,
+        }
+      : null,
 }));
 
 import { register } from "@/app/auth/actions";
@@ -103,6 +115,17 @@ beforeEach(() => {
   });
   mocks.signInWithPassword.mockResolvedValue({ error: null });
   mocks.rpc.mockResolvedValue({ data: { success: true }, error: null });
+  mocks.hasAdmin.value = true;
+  mocks.limitAllowed.value = true;
+  mocks.verifiedOrgs.value = [{ organization_id: "org-1", organization_name: "Acme" }];
+  mocks.joinResult.value = { success: true, approval_status: "pending" };
+  mocks.adminRpc.mockImplementation(async (fn: string) => {
+    if (fn === "rate_limit_hit")
+      return { data: { allowed: mocks.limitAllowed.value, retry_after_seconds: 30 }, error: null };
+    if (fn === "verify_team_code") return { data: mocks.verifiedOrgs.value, error: null };
+    if (fn === "join_org_by_team_code") return { data: mocks.joinResult.value, error: null };
+    return { data: null, error: null };
+  });
 });
 
 describe("registration helpers", () => {
@@ -142,10 +165,12 @@ describe("register action", () => {
     expect(dest).toContain("/install?registered=true");
     const meta = mocks.signUp.mock.calls[0][0].options.data;
     expect(meta.role).toBe("member");
-    expect(mocks.rpc).toHaveBeenCalledWith("join_org_by_team_code", {
+    // The join uses the service role and the id from our own sign-up, never the user client.
+    expect(mocks.adminRpc).toHaveBeenCalledWith("join_org_by_team_code", {
       p_user_id: "new-user",
       p_team_code: "TRACK-1",
     });
+    expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.adminCreateUser).not.toHaveBeenCalled();
   });
 
@@ -156,6 +181,7 @@ describe("register action", () => {
       "manager",
     );
     expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.adminRpc).not.toHaveBeenCalledWith("join_org_by_team_code", expect.anything());
     expect(mocks.tableOps).not.toContain("organization_members.upsert");
   });
 
@@ -194,6 +220,44 @@ describe("register action", () => {
     });
     const res = await register(form({ role: "member", teamCode: "TRACK-1" }));
     expect(res).toEqual({ error: "An account with this email already exists." });
+    expect(mocks.adminRpc).not.toHaveBeenCalledWith("join_org_by_team_code", expect.anything());
+  });
+
+  it("an approved-immediately team sends the member to the approved install page", async () => {
+    mocks.joinResult.value = { success: true, approval_status: "approved" };
+    const dest = await redirectedTo(register(form({ role: "member", teamCode: "TRACK-1" })));
+    expect(dest).toContain("/install?status=approved");
+  });
+
+  it("an unknown Team Code creates no account", async () => {
+    mocks.verifiedOrgs.value = [];
+    const res = await register(form({ role: "member", teamCode: "NOPE1234" }));
+    expect(res).toHaveProperty("error");
+    expect(mocks.signUp).not.toHaveBeenCalled();
+  });
+
+  it("never falls back to client-side membership or profile writes when the join fails", async () => {
+    mocks.joinResult.value = { success: false, error: "x" };
+    const res = (await register(form({ role: "member", teamCode: "TRACK-1" }))) as { error: string };
+    expect(res.error).toMatch(/joining the team failed/);
+    expect(mocks.tableOps).toEqual([]);
+  });
+
+  it("refuses employee sign-up without the service role instead of using the browser path", async () => {
+    mocks.hasAdmin.value = false;
+    const res = (await register(form({ role: "member", teamCode: "TRACK-1" }))) as { error: string };
+    expect(res.error).toMatch(/unavailable/);
+    expect(mocks.signUp).not.toHaveBeenCalled();
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("stops repeated registrations from one address (rate limit)", async () => {
+    mocks.limitAllowed.value = false;
+    const res = (await register(form({ role: "member", teamCode: "TRACK-1" }))) as { error: string };
+    expect(res.error).toMatch(/Too many attempts/);
+    expect(mocks.signUp).not.toHaveBeenCalled();
+    const keys = mocks.adminRpc.mock.calls.filter((c) => c[0] === "rate_limit_hit").map((c) => c[1].p_key as string);
+    expect(keys.length).toBeGreaterThan(0);
+    expect(keys.join()).not.toContain("203.0.113.9"); // keys are hashed
   });
 });

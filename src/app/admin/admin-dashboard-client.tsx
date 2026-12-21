@@ -570,7 +570,7 @@ export function AdminDashboardClient({
           value={
             <>
               {reportsIn}
-              <span className="ml-1.5 text-base font-normal text-slate-400">
+              <span className="ml-1.5 text-base font-normal text-slate-500">
                 / {reportsExpected}
               </span>
             </>

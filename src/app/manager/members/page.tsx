@@ -30,15 +30,16 @@ export default async function ApprovalsPage() {
 
   if (!user) return null;
 
-  const { data: memberships } = await supabase
+  // A manager can lead several teams, and may also be a member of one.
+  const { data: assignments } = await supabase
     .from("organization_members")
-    .select("organization_id, role, approval_status")
-    .eq("user_id", user.id);
+    .select("organization_id")
+    .eq("user_id", user.id)
+    .eq("role", "manager")
+    .eq("approval_status", "approved");
 
-  const membership = memberships?.[0];
-  const orgId = membership?.organization_id;
-  const isManager =
-    membership?.role === "manager" && membership.approval_status === "approved";
+  const orgIds = [...new Set((assignments ?? []).map((a) => a.organization_id))];
+  const isManager = orgIds.length > 0;
 
   if (!isManager) {
     return (
@@ -63,6 +64,7 @@ export default async function ApprovalsPage() {
     .select(
       `
       id,
+      organization_id,
       description,
       duration_seconds,
       started_at,
@@ -72,7 +74,7 @@ export default async function ApprovalsPage() {
       user:profiles(full_name, email)
     `,
     )
-    .eq("organization_id", orgId!)
+    .in("organization_id", orgIds)
     .eq("approval_status", "pending")
     .order("started_at", { ascending: false });
 
@@ -145,7 +147,7 @@ export default async function ApprovalsPage() {
 
                     <ApprovalActionButtons
                       entryId={entry.id}
-                      organizationId={orgId!}
+                      organizationId={entry.organization_id}
                     />
                   </div>
                 );

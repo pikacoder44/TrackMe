@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { TeamCodeForm } from "./team-code-form";
+import { SentInvitations, type SentInvitation } from "./sent-invitations";
 
 interface OrgWithDetails {
   id: string;
@@ -31,6 +32,10 @@ export default async function SettingsPage() {
       "role, approval_status, organization:organizations(id, name, team_code, require_approval)",
     )
     .eq("user_id", user.id)
+    .eq("role", "manager")
+    .eq("approval_status", "approved")
+    .order("created_at")
+    .limit(1)
     .maybeSingle();
 
   const role = membership?.role;
@@ -56,6 +61,10 @@ export default async function SettingsPage() {
     );
   }
 
+  const { data: sent } = await supabase.rpc("list_org_invitations", {
+    p_org: org.id,
+  });
+
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader
@@ -67,6 +76,11 @@ export default async function SettingsPage() {
         organizationId={org.id}
         initialTeamCode={org.team_code}
         initialRequireApproval={org.require_approval ?? true}
+      />
+
+      <SentInvitations
+        organizationId={org.id}
+        invitations={Array.isArray(sent) ? (sent as SentInvitation[]) : []}
       />
     </div>
   );

@@ -6,6 +6,13 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getRoleHome, resolveUserSystemRole } from "@/lib/auth-rbac";
 import { formatSupabaseError } from "@/lib/supabase/error-utils";
 import {
+  RATE_LIMITS,
+  rateLimitMessage,
+  ipCheck,
+  rateKey,
+  withinRateLimits,
+} from "@/lib/rate-limit";
+import {
   isExistingUserSignup,
   normalizeUsername,
   parseRegistrationRole,
@@ -34,36 +41,29 @@ export async function login(formData: FormData) {
   }
 
   let targetEmail = usernameOrEmail;
+  const INVALID = { error: "Invalid username or password" };
 
   try {
     const supabase = await createClient();
+    const admin = createAdminClient();
+
+    const limit = await withinRateLimits(admin, [
+      await ipCheck("login", RATE_LIMITS.loginPerIp),
+      { key: rateKey("login:id", usernameOrEmail), ...RATE_LIMITS.loginPerIdentifier },
+    ], { allowWithoutServiceRole: true });
+    if (!limit.allowed) return { error: rateLimitMessage(limit), safe: true };
 
     if (!usernameOrEmail.includes("@")) {
-      const { data: resolvedEmail, error: rpcErr } = await supabase.rpc(
-        "get_email_by_username",
-        { p_username: usernameOrEmail },
-      );
-
-      if (!rpcErr && resolvedEmail) {
-        targetEmail = resolvedEmail;
-      } else {
-        const { data: profile, error: profileError } = await supabase
-          .from("profiles")
-          .select("email")
-          .ilike("username", usernameOrEmail)
-          .maybeSingle();
-
-        if (profileError) {
-          logSupabaseError("SUPABASE USERNAME LOOKUP ERROR:", profileError);
-          return { error: formatSupabaseError(profileError) };
-        }
-
-        if (profile?.email) {
-          targetEmail = profile.email;
-        } else {
-          return { error: "Invalid username or password" };
-        }
+      // Resolved on the server only; the email is never sent to the browser.
+      if (!admin) {
+        console.error("LOGIN: username sign-in needs SUPABASE_SERVICE_ROLE_KEY");
+        return { error: "Sign in with your email address instead.", safe: true };
       }
+      const { data: resolvedEmail } = await admin.rpc("get_email_by_username", {
+        p_username: usernameOrEmail,
+      });
+      if (typeof resolvedEmail !== "string" || !resolvedEmail) return INVALID;
+      targetEmail = resolvedEmail;
     }
 
     const { data: authData, error: authError } =
@@ -74,10 +74,19 @@ export async function login(formData: FormData) {
 
     if (authError || !authData.user) {
       if (authError) {
-        logSupabaseError("SUPABASE AUTH ERROR:", authError);
-        return { error: formatSupabaseError(authError) };
+        // Wrong credentials are routine and not logged; service problems are.
+        if ((authError.status ?? 0) >= 429) {
+          logSupabaseError("SUPABASE AUTH ERROR:", authError);
+        }
+        // Only an unconfirmed email or a service problem is worth saying more about.
+        if (
+          authError.code === "email_not_confirmed" ||
+          (authError.status ?? 0) >= 429
+        ) {
+          return { error: formatSupabaseError(authError) };
+        }
       }
-      return { error: "Invalid username or password" };
+      return INVALID;
     }
 
     const { role, approvalStatus, isPendingSignup } =
@@ -151,6 +160,10 @@ export async function register(formData: FormData) {
     // Managers self-register for Super Admin approval, without a team code.
     if (role === "manager") {
       const adminSupabase = createAdminClient();
+      const managerLimit = await withinRateLimits(adminSupabase, [
+        await ipCheck("register", RATE_LIMITS.registerPerIp),
+      ]);
+      if (!managerLimit.allowed) return { error: rateLimitMessage(managerLimit) };
 
       let newUserId: string;
 
@@ -241,45 +254,33 @@ export async function register(formData: FormData) {
       redirect("/pending");
     }
 
-    // Employees join a team using a manager-issued code.
-    let orgId: string | null = null;
-    let requireApproval = true;
-
-    const { data: orgData, error: orgLookupError } = await supabase
-      .from("organizations")
-      .select("id, name, require_approval")
-      .ilike("team_code", teamCode)
-      .maybeSingle();
-
-    if (orgLookupError) {
-      logSupabaseError("SUPABASE TEAM CODE LOOKUP ERROR:", orgLookupError);
-      return { error: formatSupabaseError(orgLookupError) };
+    // Employees join a team using a manager-issued code. The join runs with the
+    // service role and the id from our own sign-up result, never from the browser.
+    const admin = createAdminClient();
+    if (!admin) {
+      console.error("REGISTER: employee sign-up needs SUPABASE_SERVICE_ROLE_KEY");
+      return { error: "Registration is unavailable right now. Please try again later." };
     }
 
-    if (orgData?.id) {
-      orgId = orgData.id;
-      requireApproval = orgData.require_approval ?? true;
-    } else {
-      const { data: verifiedOrg, error: verifyErr } = await supabase.rpc(
-        "verify_team_code",
-        { p_team_code: teamCode },
-      );
-      if (verifyErr) {
-        logSupabaseError("SUPABASE TEAM CODE VERIFICATION ERROR:", verifyErr);
-        return { error: formatSupabaseError(verifyErr) };
-      }
-      if (Array.isArray(verifiedOrg) && verifiedOrg.length > 0) {
-        orgId = verifiedOrg[0].organization_id;
-      }
-    }
+    const limit = await withinRateLimits(admin, [
+      await ipCheck("register", RATE_LIMITS.registerPerIp),
+      await ipCheck("teamcode", RATE_LIMITS.teamCodePerIp),
+    ]);
+    if (!limit.allowed) return { error: rateLimitMessage(limit) };
 
-    if (!orgId) {
+    const { data: verifiedOrg, error: verifyErr } = await admin.rpc(
+      "verify_team_code",
+      { p_team_code: teamCode },
+    );
+    if (verifyErr) {
+      logSupabaseError("SUPABASE TEAM CODE VERIFICATION ERROR:", verifyErr);
+      return { error: "Could not check the Team Code. Please try again." };
+    }
+    if (!Array.isArray(verifiedOrg) || verifiedOrg.length === 0) {
       return {
         error: "Invalid Team Secret Code. Please verify with your manager.",
       };
     }
-
-    const initialStatus = requireApproval ? "pending" : "approved";
 
     const { data: signUpData, error: signUpError } = await supabase.auth.signUp(
       {
@@ -289,7 +290,6 @@ export async function register(formData: FormData) {
           data: {
             full_name: fullName,
             username: cleanUsername,
-            approval_status: initialStatus,
             role,
           },
         },
@@ -307,50 +307,23 @@ export async function register(formData: FormData) {
     if (isExistingUserSignup(signUpData.user)) {
       return { error: "An account with this email already exists." };
     }
-    const userId = signUpData.user.id;
 
-    const { error: joinRpcError } = await supabase.rpc(
+    const { data: joined, error: joinRpcError } = await admin.rpc(
       "join_org_by_team_code",
       {
-        p_user_id: userId,
+        p_user_id: signUpData.user.id,
         p_team_code: teamCode,
       },
     );
 
-    if (joinRpcError) {
-      logSupabaseError("SUPABASE TEAM JOIN RPC ERROR:", joinRpcError);
-      const { error: memberError } = await supabase
-        .from("organization_members")
-        .upsert(
-          {
-            organization_id: orgId,
-            user_id: userId,
-            role: "member",
-            approval_status: initialStatus,
-          },
-          { onConflict: "organization_id,user_id" },
-        );
-      if (memberError) {
-        logSupabaseError("SUPABASE TEAM JOIN ERROR:", memberError);
-        return { error: formatSupabaseError(memberError) };
-      }
-
-      const { error: profileUpdateError } = await supabase
-        .from("profiles")
-        .update({
-          role: "member",
-          approval_status: initialStatus,
-          is_pending_signup: initialStatus === "pending",
-        })
-        .eq("id", userId);
-      if (profileUpdateError) {
-        logSupabaseError(
-          "SUPABASE TEAM JOIN PROFILE ERROR:",
-          profileUpdateError,
-        );
-        return { error: formatSupabaseError(profileUpdateError) };
-      }
+    if (joinRpcError || !joined?.success) {
+      logSupabaseError("SUPABASE TEAM JOIN RPC ERROR:", joinRpcError ?? joined);
+      return {
+        error:
+          "Your account was created but joining the team failed. Sign in and ask your manager for help.",
+      };
     }
+    const initialStatus = joined.approval_status === "approved" ? "approved" : "pending";
 
     redirect(
       initialStatus === "approved"

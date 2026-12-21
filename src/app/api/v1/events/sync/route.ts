@@ -25,6 +25,19 @@ function isValidUuid(val: unknown): val is string {
   return typeof val === "string" && UUID_REGEX.test(val.trim());
 }
 
+// Only activity ticks come from clients. Attendance events (break_start and
+// break_end) are written by the attendance functions alone.
+const CLIENT_EVENT_TYPES = new Set(["active_tick", "idle_tick"]);
+
+function clientEventType(event: { event_type?: unknown; is_active?: unknown }) {
+  if (event.event_type === undefined || event.event_type === null || event.event_type === "") {
+    return event.is_active === false ? "idle_tick" : "active_tick";
+  }
+  return typeof event.event_type === "string" && CLIENT_EVENT_TYPES.has(event.event_type)
+    ? event.event_type
+    : null;
+}
+
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204 });
 }
@@ -62,17 +75,33 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { session_id, organization_id, events } = body;
+    const { session_id, organization_id, events: submitted } = body;
 
-    if (!Array.isArray(events)) {
+    if (!Array.isArray(submitted)) {
       return NextResponse.json(
         { error: 'Invalid payload: "events" must be an array.' },
         { status: 400 },
       );
     }
 
-    if (events.length === 0) {
+    if (submitted.length === 0) {
       return NextResponse.json({ message: "No events to sync", count: 0 });
+    }
+
+    // Disallowed types are dropped, not failed: a 4xx would make the extension
+    // queue retry the same event forever.
+    const events = submitted.filter(
+      (e) => e && typeof e === "object" && clientEventType(e) !== null,
+    );
+    const rejected = submitted.length - events.length;
+    if (events.length === 0) {
+      return NextResponse.json({
+        status: "success",
+        received: submitted.length,
+        synced: 0,
+        rejected,
+        session_verified: false,
+      });
     }
 
     // The organization always comes from the verified membership. A client
@@ -107,8 +136,7 @@ export async function POST(request: NextRequest) {
 
       const isActive =
         typeof event.is_active === "boolean" ? event.is_active : true;
-      const eventType =
-        event.event_type || (isActive ? "active_tick" : "idle_tick");
+      const eventType = clientEventType(event) as string;
 
       const windowTitle =
         typeof event.window_title === "string" &&
@@ -223,8 +251,9 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({
         status: "success",
-        received: events.length,
+        received: submitted.length,
         synced: data?.length ?? events.length,
+        rejected,
         // false means the session id was not one of the caller's own sessions
         session_verified: safeSessionId !== null,
       });

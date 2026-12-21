@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
+import { InvitationsPanel } from "@/components/dashboard/invitations-panel";
 import { DashboardHeader } from "@/components/dashboard/dashboard-header";
 
 export default async function MemberLayout({
@@ -36,6 +37,7 @@ export default async function MemberLayout({
       .select("organization:organizations(id, name)")
       .eq("user_id", user.id)
       .eq("role", "member")
+      .eq("organization_id", roleData.organizationId ?? "00000000-0000-0000-0000-000000000000")
       .maybeSingle(),
   ]);
 
@@ -56,6 +58,7 @@ export default async function MemberLayout({
         }
       />
       <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <InvitationsPanel />
         {children}
       </main>
     </div>

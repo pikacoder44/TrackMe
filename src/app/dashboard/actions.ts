@@ -3,6 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { formatSupabaseError } from "@/lib/supabase/error-utils";
+import {
+  attendanceMessage,
+  resolveAttendanceContext,
+  runAttendanceCommand,
+  type AttendanceOperation,
+} from "@/lib/attendance";
 
 async function getAuthenticatedUser() {
   try {
@@ -19,140 +25,64 @@ async function getAuthenticatedUser() {
   }
 }
 
-export async function clockIn(formData: FormData) {
-  const { supabase, user } = await getAuthenticatedUser();
-  const organizationId = formData.get("organizationId") as string;
-  const projectId = (formData.get("projectId") as string) || null;
-  const notes = (formData.get("notes") as string) || null;
-
-  if (!organizationId) {
-    return { error: "Organization ID is required" };
-  }
-
-  const { error } = await supabase.from("work_sessions").insert({
-    organization_id: organizationId,
-    user_id: user.id,
-    project_id: projectId,
-    status: "active",
-    started_at: new Date().toISOString(),
-    notes,
+/**
+ * Dashboard attendance actions. They are adapters over the shared attendance
+ * service (the same one behind /api/v1/sessions/*): no transition rules live
+ * here. The workspace comes from the verified account, never from the form.
+ * Pass an idempotencyKey (one per user action, reused on retry) to make a
+ * retried action safe.
+ */
+async function attendanceAction(
+  operation: AttendanceOperation,
+  extra: { sessionId?: string; idempotencyKey?: string | null; projectId?: string | null; notes?: string | null } = {},
+) {
+  const supabase = await createClient();
+  const ctx = await resolveAttendanceContext(supabase, null);
+  if (!ctx) return { error: attendanceMessage("unauthenticated") };
+  const res = await runAttendanceCommand(supabase, ctx, {
+    operation,
+    source: "dashboard",
+    ...extra,
   });
-
-  if (error) return { error: formatSupabaseError(error) };
-  revalidatePath("/member", "page");
-  return { success: true };
-}
-
-export async function pauseSession(sessionId: string) {
-  const { supabase, user } = await getAuthenticatedUser();
-
-  const { error } = await supabase
-    .from("work_sessions")
-    .update({ status: "paused", updated_at: new Date().toISOString() })
-    .eq("id", sessionId)
-    .eq("user_id", user.id);
-
-  if (error) return { error: formatSupabaseError(error) };
-  revalidatePath("/member", "page");
-  return { success: true };
-}
-
-export async function resumeSession(sessionId: string) {
-  const { supabase, user } = await getAuthenticatedUser();
-
-  const { error } = await supabase
-    .from("work_sessions")
-    .update({ status: "active", updated_at: new Date().toISOString() })
-    .eq("id", sessionId)
-    .eq("user_id", user.id);
-
-  if (error) return { error: formatSupabaseError(error) };
-  revalidatePath("/member", "page");
-  return { success: true };
-}
-
-export async function clockOut(sessionId: string) {
-  const { supabase, user } = await getAuthenticatedUser();
-  const now = new Date();
-  const nowIso = now.toISOString();
-
-  const { data: session, error: fetchError } = await supabase
-    .from("work_sessions")
-    .select("id, organization_id, project_id, started_at, notes")
-    .eq("id", sessionId)
-    .eq("user_id", user.id)
-    .single();
-
-  if (fetchError || !session) {
-    return {
-      error: fetchError ? formatSupabaseError(fetchError) : "Session not found",
-    };
+  if (!res.ok) {
+    return { error: res.message, code: res.code, attendance: res.attendance };
   }
-
-  const { data: breakEvents } = await supabase
-    .from("activity_events")
-    .select("event_type, recorded_at")
-    .eq("session_id", sessionId)
-    .in("event_type", ["break_start", "break_end"])
-    .order("recorded_at", { ascending: true });
-
-  let breakSeconds = 0;
-  if (breakEvents) {
-    let breakStart: Date | null = null;
-    for (const ev of breakEvents) {
-      if (ev.event_type === "break_start") {
-        breakStart = new Date(ev.recorded_at);
-      } else if (ev.event_type === "break_end" && breakStart) {
-        breakSeconds += Math.max(
-          0,
-          Math.floor(
-            (new Date(ev.recorded_at).getTime() - breakStart.getTime()) / 1000,
-          ),
-        );
-        breakStart = null;
-      }
-    }
-  }
-
-  const startMs = new Date(session.started_at).getTime();
-  const durationSeconds = Math.max(
-    0,
-    Math.floor((now.getTime() - startMs) / 1000) - breakSeconds,
-  );
-
-  const [sessionUpdateResult, timeEntryInsertResult] = await Promise.all([
-    supabase
-      .from("work_sessions")
-      .update({
-        status: "completed",
-        ended_at: nowIso,
-        updated_at: nowIso,
-      })
-      .eq("id", sessionId)
-      .eq("user_id", user.id),
-    supabase.from("time_entries").insert({
-      organization_id: session.organization_id,
-      session_id: session.id,
-      user_id: user.id,
-      project_id: session.project_id,
-      entry_type: "automatic",
-      approval_status: "pending",
-      started_at: session.started_at,
-      ended_at: nowIso,
-      duration_seconds: durationSeconds,
-      description: session.notes,
-    }),
-  ]);
-
-  if (sessionUpdateResult.error)
-    return { error: formatSupabaseError(sessionUpdateResult.error) };
-  if (timeEntryInsertResult.error)
-    return { error: formatSupabaseError(timeEntryInsertResult.error) };
-
   revalidatePath("/member", "page");
-  revalidatePath("/member/history", "page");
-  return { success: true };
+  if (operation === "clock_out") revalidatePath("/member/history", "page");
+  return {
+    success: true as const,
+    outcome: res.outcome,
+    attendance: res.attendance,
+    completed: res.completed,
+  };
 }
+
+export async function clockIn(formData: FormData) {
+  const text = (key: string) => {
+    const value = formData.get(key);
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  };
+  return attendanceAction("clock_in", {
+    projectId: text("projectId"),
+    notes: text("notes"),
+    idempotencyKey: text("idempotencyKey"),
+  });
+}
+
+export async function pauseSession(sessionId: string, idempotencyKey?: string) {
+  return attendanceAction("break_start", { sessionId, idempotencyKey });
+}
+
+export async function resumeSession(sessionId: string, idempotencyKey?: string) {
+  return attendanceAction("break_end", { sessionId, idempotencyKey });
+}
+
+export async function clockOut(sessionId: string, idempotencyKey?: string) {
+  return attendanceAction("clock_out", { sessionId, idempotencyKey });
+}
+
+/** One manual entry covers at most one day of work. */
+const MAX_MANUAL_ENTRY_HOURS = 24;
 
 export async function logManualTimeEntry(formData: FormData) {
   const { supabase, user } = await getAuthenticatedUser();
@@ -164,8 +94,24 @@ export async function logManualTimeEntry(formData: FormData) {
   );
 
   if (!organizationId) return { error: "Organization ID is required" };
-  if (isNaN(durationHours) || durationHours <= 0) {
+  if (!Number.isFinite(durationHours) || durationHours <= 0) {
     return { error: "Please enter a valid duration greater than 0" };
+  }
+  if (durationHours > MAX_MANUAL_ENTRY_HOURS) {
+    return {
+      error: `A manual entry can be at most ${MAX_MANUAL_ENTRY_HOURS} hours. Split longer work into several entries.`,
+    };
+  }
+
+  // Only approved team members log time. Pending or rejected people cannot.
+  const { data: membership } = await supabase
+    .from("organization_members")
+    .select("approval_status")
+    .eq("organization_id", organizationId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (membership?.approval_status !== "approved") {
+    return { error: "You can log time once your team has approved you." };
   }
 
   const durationSeconds = Math.round(durationHours * 3600);
@@ -273,6 +219,9 @@ export async function rejectEmployee(memberId: string) {
   return { success: true };
 }
 
+const MAX_REPORT_BYTES = 5 * 1024 * 1024;
+const REPORT_EXTENSIONS = /\.(docx?|pdf|xlsx?|csv|txt)$/i;
+
 export async function uploadDailyReportAction(formData: FormData) {
   const { supabase, user } = await getAuthenticatedUser();
   const organizationId = formData.get("organizationId") as string;
@@ -283,6 +232,12 @@ export async function uploadDailyReportAction(formData: FormData) {
   }
   if (!file || file.size === 0) {
     return { error: "Please select a valid report file to upload." };
+  }
+  if (file.size > MAX_REPORT_BYTES) {
+    return { error: "That file is too large. Reports can be up to 5 MB." };
+  }
+  if (!REPORT_EXTENSIONS.test(file.name)) {
+    return { error: "Upload a Word, PDF, Excel, CSV or text file." };
   }
 
   const { data: member } = await supabase
@@ -307,8 +262,6 @@ export async function uploadDailyReportAction(formData: FormData) {
     const sanitizedName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const storagePath = `${organizationId}/${Date.now()}_${sanitizedName}`;
 
-    let fileUrl = "";
-
     const { data: uploadData, error: uploadErr } = await supabase.storage
       .from("daily-reports")
       .upload(storagePath, fileBuffer, {
@@ -318,13 +271,16 @@ export async function uploadDailyReportAction(formData: FormData) {
         upsert: true,
       });
 
+    let fileUrl = "";
     if (!uploadErr && uploadData?.path) {
       const { data: publicUrlData } = supabase.storage
         .from("daily-reports")
         .getPublicUrl(uploadData.path);
       fileUrl = publicUrlData.publicUrl;
     } else {
-      // Fallback Data URL storage for local / dev resilience
+      // shortcut: the hosted project has no "daily-reports" storage bucket yet,
+      // so reports are kept in the row as a data URL (all existing reports are).
+      // Remove this once the bucket exists; the size limit above bounds the row.
       const base64 = fileBuffer.toString("base64");
       fileUrl = `data:${file.type || "application/octet-stream"};base64,${base64}`;
     }

@@ -1,8 +1,15 @@
 "use client";
 
-import { useState, useEffect, useTransition, useOptimistic } from "react";
+import { useMemo, useRef, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Clock, Coffee, Play, Square } from "lucide-react";
+import {
+  ChevronRight,
+  Clock,
+  Coffee,
+  Play,
+  Square,
+  TriangleAlert,
+} from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,7 +20,9 @@ import {
   resumeSession,
   clockOut,
 } from "@/app/dashboard/actions";
-import { createClient } from "@/lib/supabase/client";
+import { createActionKeys, outcomeOf } from "@/lib/attendance/action-keys";
+import type { AttendanceOperation, AttendanceState } from "@/lib/attendance/types";
+import { useAttendance } from "./use-attendance";
 
 interface Project {
   id: string;
@@ -35,6 +44,39 @@ interface TimeTrackerProps {
   projects: Project[];
 }
 
+type ActionResult = {
+  error?: string;
+  code?: string;
+  outcome?: string;
+  attendance?: AttendanceState;
+};
+
+/** First paint from the server-rendered shift. Revision -1 means "not confirmed yet". */
+function seedFrom(session: ActiveSession | null): AttendanceState {
+  return {
+    state: !session ? "clocked_out" : session.status === "paused" ? "on_break" : "clocked_in",
+    session: session
+      ? {
+          sessionId: session.id,
+          organizationId: session.organization_id,
+          status: session.status === "paused" ? "paused" : "active",
+          startedAt: session.started_at,
+          breakSeconds: 0,
+          stale: false,
+        }
+      : null,
+    revision: -1,
+    asOf: new Date(0).toISOString(),
+  };
+}
+
+const PENDING_LABEL: Record<AttendanceOperation, string> = {
+  clock_in: "Clocking in...",
+  clock_out: "Clocking out...",
+  break_start: "Starting break...",
+  break_end: "Resuming...",
+};
+
 export function TimeTracker({
   organizationId,
   activeSession,
@@ -42,48 +84,41 @@ export function TimeTracker({
 }: TimeTrackerProps) {
   const router = useRouter();
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [isPending, startTransition] = useTransition();
+  const [pending, setPending] = useState<AttendanceOperation | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const keys = useRef(createActionKeys()).current;
+  const [initial] = useState(() => seedFrom(activeSession));
+  const { attendance, apply, refresh } = useAttendance(organizationId, initial);
+  const isPending = pending !== null;
 
-  const [currentSession, setOptimisticSession] = useOptimistic(
-    activeSession,
-    (_current, update: ActiveSession | null) => update,
+  const serverSession = attendance.session;
+  const currentSession = useMemo(
+    () =>
+      serverSession
+        ? {
+            id: serverSession.sessionId,
+            status: serverSession.status,
+            started_at: serverSession.startedAt,
+            project_id:
+              activeSession?.id === serverSession.sessionId
+                ? activeSession.project_id
+                : null,
+          }
+        : null,
+    [serverSession, activeSession],
   );
-
-  useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase
-      .channel("public:work_sessions:employee")
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "work_sessions",
-          filter: `organization_id=eq.${organizationId}`,
-        },
-        () => router.refresh(),
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [organizationId, router]);
+  const isStale = serverSession?.stale === true;
 
   useEffect(() => {
     if (!currentSession) {
-      setTimeout(() => setElapsedSeconds(0), 0);
-      return;
+      const t = setTimeout(() => setElapsedSeconds(0), 0);
+      return () => clearTimeout(t);
     }
-
     const startTime = new Date(currentSession.started_at).getTime();
     const update = () =>
-      setElapsedSeconds(
-        Math.max(0, Math.floor((Date.now() - startTime) / 1000)),
-      );
+      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startTime) / 1000)));
     const timer = setTimeout(update, 0);
-
     if (currentSession.status === "active") {
       const interval = setInterval(update, 1000);
       return () => {
@@ -91,7 +126,6 @@ export function TimeTracker({
         clearInterval(interval);
       };
     }
-
     return () => clearTimeout(timer);
   }, [currentSession]);
 
@@ -104,64 +138,73 @@ export function TimeTracker({
       .join(":");
   }
 
+  /**
+   * Run one attendance action. Nothing changes on screen until the server
+   * confirms it. A retry of an action whose outcome is unknown reuses its key.
+   */
+  async function run(
+    operation: AttendanceOperation,
+    sessionId: string | null,
+    call: (key: string) => Promise<ActionResult>,
+    failure: string,
+  ) {
+    if (pending) return;
+    setError(null);
+    setNotice(null);
+    setPending(operation);
+    const key = keys.keyFor(operation, sessionId);
+    try {
+      const result = await call(key);
+      keys.settle(operation, outcomeOf(result), sessionId);
+      apply(result.attendance);
+      if (result.error) {
+        setError(result.code === "internal" ? failure : result.error);
+        void refresh();
+        return;
+      }
+      if (operation === "clock_in" && result.outcome === "noop") {
+        setNotice("You were already clocked in. Showing your current shift.");
+      }
+      router.refresh(); // history and activity are server rendered
+    } catch {
+      keys.settle(operation, "unknown", sessionId);
+      setError("Connection problem. Check your shift below, then try again.");
+      void refresh();
+    } finally {
+      setPending(null);
+    }
+  }
+
   function handleClockIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    const formData = new FormData(event.currentTarget);
-    formData.append("organizationId", organizationId);
-    const projectId = (formData.get("projectId") as string) || null;
-    const notes = (formData.get("notes") as string) || null;
-    const temporarySession: ActiveSession = {
-      id: "temp-session",
-      status: "active",
-      started_at: new Date().toISOString(),
-      project_id: projectId,
-      notes,
-      organization_id: organizationId,
-    };
-
-    setElapsedSeconds(0);
-    startTransition(async () => {
-      setOptimisticSession(temporarySession);
-      const result = await clockIn(formData);
-      if (result?.error) setError("Could not clock in. Please try again.");
-    });
+    const form = new FormData(event.currentTarget);
+    void run(
+      "clock_in",
+      null,
+      (key) => {
+        form.set("idempotencyKey", key);
+        return clockIn(form);
+      },
+      "Could not clock in. Please try again.",
+    );
   }
 
   function handlePause() {
     if (!currentSession) return;
-    setError(null);
-    const previousSession = currentSession;
-    startTransition(async () => {
-      setOptimisticSession({ ...previousSession, status: "paused" });
-      const result = await pauseSession(previousSession.id);
-      if (result?.error)
-        setError("Could not update your shift. Please try again.");
-    });
+    const id = currentSession.id;
+    void run("break_start", id, (key) => pauseSession(id, key), "Could not start your break. Please try again.");
   }
 
   function handleResume() {
     if (!currentSession) return;
-    setError(null);
-    const previousSession = currentSession;
-    startTransition(async () => {
-      setOptimisticSession({ ...previousSession, status: "active" });
-      const result = await resumeSession(previousSession.id);
-      if (result?.error)
-        setError("Could not update your shift. Please try again.");
-    });
+    const id = currentSession.id;
+    void run("break_end", id, (key) => resumeSession(id, key), "Could not resume. Please try again.");
   }
 
   function handleClockOut() {
     if (!currentSession) return;
-    setError(null);
-    setElapsedSeconds(0);
-    const previousSession = currentSession;
-    startTransition(async () => {
-      setOptimisticSession(null);
-      const result = await clockOut(previousSession.id);
-      if (result?.error) setError("Could not clock out. Please try again.");
-    });
+    const id = currentSession.id;
+    void run("clock_out", id, (key) => clockOut(id, key), "Could not clock out. Please try again.");
   }
 
   const isWorking = currentSession?.status === "active";
@@ -193,6 +236,26 @@ export function TimeTracker({
         </div>
       </CardHeader>
       <CardContent className="space-y-6 px-6 pb-6 sm:px-8 sm:pb-8">
+        {isStale && (
+          <div
+            role="alert"
+            className="animate-rise flex items-start gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"
+          >
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span>
+              You&apos;ve been clocked in for a very long time. If you forgot to
+              clock out, clock out now. Nothing changes automatically.
+            </span>
+          </div>
+        )}
+        {notice && (
+          <div
+            role="status"
+            className="animate-rise rounded-xl bg-slate-100 px-4 py-3 text-sm font-medium text-slate-700"
+          >
+            {notice}
+          </div>
+        )}
         {error && (
           <div
             role="alert"
@@ -244,7 +307,7 @@ export function TimeTracker({
                 disabled={isPending}
               >
                 <Coffee aria-hidden="true" />
-                Take a Break
+                {pending === "break_start" ? PENDING_LABEL.break_start : "Take a Break"}
               </Button>
             ) : (
               <Button
@@ -253,7 +316,7 @@ export function TimeTracker({
                 disabled={isPending}
               >
                 <Play aria-hidden="true" />
-                Resume Work
+                {pending === "break_end" ? PENDING_LABEL.break_end : "Resume Work"}
               </Button>
             )}
             <Button
@@ -263,7 +326,7 @@ export function TimeTracker({
               disabled={isPending}
             >
               <Square aria-hidden="true" />
-              {isPending ? "Clocking out..." : "Clock Out"}
+              {pending === "clock_out" ? PENDING_LABEL.clock_out : "Clock Out"}
             </Button>
           </div>
         ) : (
@@ -319,7 +382,7 @@ export function TimeTracker({
               disabled={isPending}
             >
               <Play aria-hidden="true" />
-              {isPending ? "Clocking in..." : "Clock In"}
+              {pending === "clock_in" ? PENDING_LABEL.clock_in : "Clock In"}
             </Button>
           </form>
         )}

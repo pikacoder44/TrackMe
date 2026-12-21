@@ -6,7 +6,7 @@ test.describe("Authentication & Dashboard Access Flow", () => {
 
     // Verify page header
     await expect(
-      page.getByRole("heading", { name: /^sign in$/i }),
+      page.getByRole("heading", { name: /^welcome back$/i }),
     ).toBeVisible();
 
     // Verify form inputs

@@ -49,36 +49,40 @@ export default async function EmployeeDetailPage({
     redirect(roleData.role === "super_admin" ? "/admin" : "/member");
   }
 
-  const { data: membership } = await supabase
+  // A manager can lead several teams: look for the member in all of them.
+  const { data: assignments } = await supabase
     .from("organization_members")
-    .select(
-      "role, approval_status, organization_id, organization:organizations(id, name)",
-    )
+    .select("organization_id, organization:organizations(id, name)")
     .eq("user_id", user.id)
-    .maybeSingle();
+    .eq("role", "manager")
+    .eq("approval_status", "approved")
+    .order("created_at");
 
-  if (
-    !membership ||
-    membership.role !== "manager" ||
-    membership.approval_status !== "approved" ||
-    !membership.organization_id
-  ) {
-    redirect("/pending");
-  }
-
-  const orgId = membership.organization_id;
-  const orgName =
-    (membership.organization as unknown as { id: string; name: string } | null)
-      ?.name ?? "Team";
+  if (!assignments || assignments.length === 0) redirect("/pending");
 
   const { data: targetMemberData } = await supabase
     .from("organization_members")
-    .select("user_id, role, profile:profiles(full_name, email)")
-    .eq("organization_id", orgId)
+    .select("organization_id, user_id, role, profile:profiles(full_name, email)")
+    .in(
+      "organization_id",
+      assignments.map((a) => a.organization_id),
+    )
     .eq("user_id", employeeId)
+    .order("created_at")
+    .limit(1)
     .maybeSingle();
 
-  const targetMember = targetMemberData as unknown as MemberWithProfile | null;
+  const targetMember = targetMemberData as unknown as
+    | (MemberWithProfile & { organization_id: string })
+    | null;
+
+  const orgId = targetMember?.organization_id ?? assignments[0].organization_id;
+  const orgName =
+    (
+      assignments.find((a) => a.organization_id === orgId)?.organization as
+        | unknown as { id: string; name: string }
+        | null
+    )?.name ?? "Team";
 
   if (!targetMember) {
     return (

@@ -163,6 +163,7 @@ export function DailyReportUploader({
               ref={fileInputRef}
               type="file"
               id="reportFile"
+              aria-label="Daily report file"
               name="reportFile"
               accept=".docx,.doc,.pdf,.xlsx,.csv"
               onChange={handleFileChange}

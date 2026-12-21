@@ -104,7 +104,7 @@ function RegisterContent() {
                   type="button"
                   aria-pressed={registrationRole === "member"}
                   onClick={() => setRegistrationRole("member")}
-                  className={`relative z-10 min-h-11 rounded-lg px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${registrationRole === "member" ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-900"}`}
+                  className={`relative z-10 min-h-11 rounded-lg px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${registrationRole === "member" ? "text-slate-900 dark:text-white" : "text-slate-600 hover:text-slate-900"}`}
                 >
                   Employee
                 </button>
@@ -112,7 +112,7 @@ function RegisterContent() {
                   type="button"
                   aria-pressed={registrationRole === "manager"}
                   onClick={() => setRegistrationRole("manager")}
-                  className={`relative z-10 min-h-11 rounded-lg px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${registrationRole === "manager" ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-900"}`}
+                  className={`relative z-10 min-h-11 rounded-lg px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${registrationRole === "manager" ? "text-slate-900 dark:text-white" : "text-slate-600 hover:text-slate-900"}`}
                 >
                   Manager
                 </button>

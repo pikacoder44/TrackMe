@@ -47,15 +47,7 @@ const activityTitle = document.getElementById("activity-title");
 
 const viewPending = document.getElementById("view-pending");
 const btnCheckApproval = document.getElementById("btn-check-approval");
-const viewClockedOut = document.getElementById("view-clocked-out");
-const viewActive = document.getElementById("view-active");
-const viewBreak = document.getElementById("view-break");
-
-const btnClockIn = document.getElementById("btn-clock-in");
-const btnStartBreak = document.getElementById("btn-start-break");
-const btnEndBreak = document.getElementById("btn-end-break");
-const btnClockOutActive = document.getElementById("btn-clock-out-active");
-const btnClockOutBreak = document.getElementById("btn-clock-out-break");
+const viewShiftNote = document.getElementById("view-shift-note");
 
 const btnToggleSettings = document.getElementById("btn-toggle-settings");
 const settingsPanel = document.getElementById("settings-panel");
@@ -212,9 +204,7 @@ function renderUI() {
     sessionTimeLabel.textContent = "Tracking is off";
 
     viewPending.classList.remove("hidden");
-    viewClockedOut.classList.add("hidden");
-    viewActive.classList.add("hidden");
-    viewBreak.classList.add("hidden");
+    viewShiftNote.classList.add("hidden");
     activityBox.classList.add("hidden");
 
     stopTimer();
@@ -223,37 +213,28 @@ function renderUI() {
   }
 
   viewPending.classList.add("hidden");
+  viewShiftNote.classList.remove("hidden");
 
+  // "Shift" is attendance, as confirmed by the server. Monitoring is shown in
+  // the footer and never decides whether you are clocked in.
   if (currentStatus === "active") {
     statusBadge.classList.add("status-active");
-    statusText.textContent = "Active Working";
-    sessionTimeLabel.textContent = "Session In Progress";
-
-    viewClockedOut.classList.add("hidden");
-    viewActive.classList.remove("hidden");
-    viewBreak.classList.add("hidden");
+    statusText.textContent = "Shift: Clocked in";
+    sessionTimeLabel.textContent = "Shift in progress";
 
     activityBox.classList.remove("hidden");
     startTimer();
   } else if (currentStatus === "paused") {
     statusBadge.classList.add("status-paused");
-    statusText.textContent = "On Break";
-    sessionTimeLabel.textContent = "Break Active";
-
-    viewClockedOut.classList.add("hidden");
-    viewActive.classList.add("hidden");
-    viewBreak.classList.remove("hidden");
+    statusText.textContent = "Shift: On break";
+    sessionTimeLabel.textContent = "On break";
 
     activityBox.classList.add("hidden");
     startTimer();
   } else {
     statusBadge.classList.add("status-offline");
-    statusText.textContent = "Offline";
-    sessionTimeLabel.textContent = "Session Elapsed";
-
-    viewClockedOut.classList.remove("hidden");
-    viewActive.classList.add("hidden");
-    viewBreak.classList.add("hidden");
+    statusText.textContent = "Shift: Not clocked in";
+    sessionTimeLabel.textContent = "No active shift";
 
     activityBox.classList.add("hidden");
     stopTimer();
@@ -427,186 +408,6 @@ async function handleSignOut() {
   renderUI();
 }
 
-// Clock In / Mark Attendance
-async function handleClockIn() {
-  btnClockIn.disabled = true;
-  btnClockIn.textContent = "Clocking In...";
-
-  try {
-    const res = await authedFetch("/api/v1/sessions/clock-in", {
-      method: "POST",
-    });
-
-    if (!res.ok) {
-      if (res.status === 401) {
-        isAuthenticated = false;
-        renderUI();
-        throw new Error("Session expired. Please sign in again.");
-      }
-      const data = await res.json().catch(() => ({}));
-      if (
-        res.status === 403 &&
-        ["pending", "rejected", "no_team", "not_allowed"].includes(
-          data.approval_status,
-        )
-      ) {
-        approvalStatus = data.approval_status;
-        await chrome.storage.local.set({ approvalStatus });
-        renderUI();
-        throw new Error(
-          data.error || "Tracking is off until your account is approved.",
-        );
-      }
-      throw new Error(data.error || `Server responded with ${res.status}`);
-    }
-
-    const data = await res.json();
-    if (!data.sessionId || !data.organizationId) {
-      throw new Error(
-        "Invalid server response: missing sessionId or organizationId",
-      );
-    }
-
-    sessionId = data.sessionId;
-    organizationId = data.organizationId;
-    sessionStartedAt = new Date().toISOString();
-    currentStatus = "active";
-
-    await chrome.storage.local.set({
-      sessionId,
-      organizationId,
-      sessionStartedAt,
-      sessionStatus: "active",
-    });
-
-    // Notify background to start telemetry tick
-    chrome.runtime.sendMessage({
-      type: "CAPTURE_TICK",
-      reason: "clock_in_click",
-    });
-
-    showAlert("Clocked in successfully!", "success");
-    renderUI();
-  } catch (err) {
-    showAlert(err.message, "error");
-  } finally {
-    btnClockIn.disabled = false;
-    btnClockIn.innerHTML = `
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <polygon points="5 3 19 12 5 21 5 3"></polygon>
-      </svg>
-      <span>Clock In / Mark Attendance</span>
-    `;
-  }
-}
-
-// Start Break
-async function handleStartBreak() {
-  btnStartBreak.disabled = true;
-
-  try {
-    const res = await authedFetch("/api/v1/sessions/break", {
-      method: "POST",
-      body: JSON.stringify({
-        session_id: sessionId,
-        organization_id: organizationId,
-        type: "break_start",
-      }),
-    });
-
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || `Failed to start break: ${res.status}`);
-    }
-
-    currentStatus = "paused";
-    await chrome.storage.local.set({ sessionStatus: "paused" });
-    showAlert("Break started. Telemetry paused.", "info");
-    renderUI();
-  } catch (err) {
-    showAlert(err.message, "error");
-  } finally {
-    btnStartBreak.disabled = false;
-  }
-}
-
-// End Break
-async function handleEndBreak() {
-  btnEndBreak.disabled = true;
-
-  try {
-    const res = await authedFetch("/api/v1/sessions/break", {
-      method: "POST",
-      body: JSON.stringify({
-        session_id: sessionId,
-        organization_id: organizationId,
-        type: "break_end",
-      }),
-    });
-
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || `Failed to resume session: ${res.status}`);
-    }
-
-    currentStatus = "active";
-    await chrome.storage.local.set({ sessionStatus: "active" });
-
-    chrome.runtime.sendMessage({
-      type: "CAPTURE_TICK",
-      reason: "break_end_click",
-    });
-
-    showAlert("Resumed work session.", "success");
-    renderUI();
-  } catch (err) {
-    showAlert(err.message, "error");
-  } finally {
-    btnEndBreak.disabled = false;
-  }
-}
-
-// Clock Out
-async function handleClockOut() {
-  btnClockOutActive.disabled = true;
-  btnClockOutBreak.disabled = true;
-
-  try {
-    // Flush any pending events first
-    await new Promise((resolve) => {
-      chrome.runtime.sendMessage({ type: "FLUSH_AND_RESET" }, () => resolve());
-    });
-
-    const res = await authedFetch("/api/v1/sessions/clock-out", {
-      method: "POST",
-      body: JSON.stringify({ session_id: sessionId }),
-    });
-
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || `Clock out error: ${res.status}`);
-    }
-
-    currentStatus = "offline";
-    sessionId = null;
-    sessionStartedAt = null;
-
-    await chrome.storage.local.set({
-      sessionStatus: "offline",
-      sessionId: null,
-      sessionStartedAt: null,
-    });
-
-    showAlert("Clocked out successfully.", "info");
-    renderUI();
-  } catch (err) {
-    showAlert(err.message, "error");
-  } finally {
-    btnClockOutActive.disabled = false;
-    btnClockOutBreak.disabled = false;
-  }
-}
-
 // Sync status shown in the footer. Uploads happen automatically in the
 // background; this only reports what they are doing.
 let lastSyncStatus = "idle";
@@ -633,7 +434,11 @@ function renderSyncStatus() {
 // Keeps "Last activity 12s ago" fresh while the popup is open.
 setInterval(renderSyncStatus, 5000);
 
-window.addEventListener("online", renderSyncStatus);
+window.addEventListener("online", () => {
+  renderSyncStatus();
+  // The worker has no reliable "online" event; tell it to catch up.
+  chrome.runtime.sendMessage({ type: "POPUP_OPENED" }, () => void chrome.runtime.lastError);
+});
 window.addEventListener("offline", renderSyncStatus);
 
 btnToggleSettings.addEventListener("click", () => {

@@ -12,6 +12,33 @@ function healthResponse(
   });
 }
 
+async function attendanceReady(supabaseUrl: string, anonKey: string) {
+  try {
+    const res = await fetch(
+      `${supabaseUrl.replace(/\/$/, "")}/rest/v1/rpc/attendance_ready`,
+      {
+        method: "POST",
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${anonKey}`,
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+        cache: "no-store",
+        signal: AbortSignal.timeout(3000),
+      },
+    );
+    if (!res.ok) {
+      console.error("[health] attendance readiness check failed", res.status);
+      return false;
+    }
+    return (await res.json()) === true;
+  } catch {
+    console.error("[health] attendance readiness check unreachable");
+    return false;
+  }
+}
+
 export async function GET() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -52,6 +79,15 @@ export async function GET() {
 
       const reason = formatSupabaseError({ status: response.status, message });
       return healthResponse({ status: "down", reason }, 503);
+    }
+
+    // The new app needs migration 00020. Say only yes or no: no database detail.
+    const ready = await attendanceReady(supabaseUrl, anonKey);
+    if (!ready) {
+      return healthResponse(
+        { status: "down", reason: "Attendance service is not ready." },
+        503,
+      );
     }
 
     return healthResponse({ status: "ok" }, 200);

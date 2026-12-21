@@ -24,7 +24,11 @@ export default function LoginPage() {
     startTransition(async () => {
       const res = await login(formData);
       if (res?.error)
-        setError("Could not sign in. Check your details and try again.");
+        setError(
+          "safe" in res && res.safe
+            ? res.error
+            : "Could not sign in. Check your details and try again.",
+        );
     });
   }
 

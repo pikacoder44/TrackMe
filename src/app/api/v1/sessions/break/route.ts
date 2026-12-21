@@ -1,64 +1,48 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getTrackingAccess } from "@/lib/tracking-access";
+import {
+  failure,
+  resolveAttendanceContext,
+  runAttendanceCommand,
+  sourceForRequest,
+} from "@/lib/attendance/service";
+import { errorResponse, readBody, str, unauthorized } from "@/lib/attendance/http";
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204 });
 }
 
-export async function POST(request: NextRequest) {
+/** Start or end a break. Repeating the same transition changes nothing. */
+export async function POST(request: Request) {
   try {
     const supabase = await createClient();
-    const access = await getTrackingAccess(supabase, request);
-    if (!access.ok) {
-      return NextResponse.json(
-        { error: access.httpStatus === 401 ? "Unauthorized" : "Forbidden" },
-        { status: access.httpStatus },
-      );
-    }
-    const { user, organizationId } = access;
-
-    const { session_id, type } = await request.json();
-
-    if (
-      !session_id ||
-      !["break_start", "break_end"].includes(type)
-    ) {
+    const ctx = await resolveAttendanceContext(supabase, request);
+    if (!ctx) return unauthorized();
+    const body = await readBody(request);
+    const sessionId = str(body.session_id);
+    if (!sessionId || (body.type !== "break_start" && body.type !== "break_end")) {
       return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
     }
-
-    const newStatus = type === "break_start" ? "paused" : "active";
-
-    const { data: updated, error: updateError } = await supabase
-      .from("work_sessions")
-      .update({ status: newStatus, updated_at: new Date().toISOString() })
-      .eq("id", session_id)
-      .eq("user_id", user.id)
-      .eq("organization_id", organizationId)
-      .select("id");
-
-    if (updateError)
-      return NextResponse.json({ error: updateError.message }, { status: 500 });
-    if (!updated || updated.length === 0)
-      return NextResponse.json({ error: "Session not found" }, { status: 404 });
-
-    const { error: eventError } = await supabase
-      .from("activity_events")
-      .insert({
-        organization_id: organizationId,
-        session_id,
-        user_id: user.id,
-        event_type: type,
-        recorded_at: new Date().toISOString(),
-      });
-    if (eventError)
-      return NextResponse.json({ error: eventError.message }, { status: 500 });
-
-    return NextResponse.json({ status: "ok" });
-  } catch (err: unknown) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Internal Server Error" },
-      { status: 500 },
-    );
+    const res = await runAttendanceCommand(supabase, ctx, {
+      operation: body.type,
+      source: sourceForRequest(request),
+      sessionId,
+      idempotencyKey: str(body.idempotency_key),
+    });
+    if (!res.ok) {
+      // Older extension builds treated "no such shift" as 404.
+      return res.code === "session_mismatch" || res.code === "no_open_session"
+        ? NextResponse.json({ error: "Session not found", code: res.code }, { status: 404 })
+        : errorResponse(res);
+    }
+    return NextResponse.json({
+      status: "ok",
+      outcome: res.outcome,
+      replayed: res.replayed,
+      attendance: res.attendance,
+    });
+  } catch (err) {
+    console.error("[break]", err);
+    return errorResponse(failure("internal"));
   }
 }

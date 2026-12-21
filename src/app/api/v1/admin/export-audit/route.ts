@@ -15,6 +15,22 @@ import {
   BorderStyle,
 } from "docx";
 
+async function fetchAllDurations(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+) {
+  const rows: { duration_seconds: number | null }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data } = await supabase
+      .from("time_entries")
+      .select("duration_seconds")
+      .order("id")
+      .range(from, from + 999);
+    rows.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return rows;
+}
+
 export async function GET() {
   try {
     const supabase = await createClient();
@@ -39,7 +55,7 @@ export async function GET() {
       await Promise.all([
         supabase
           .from("organizations")
-          .select("id, name, slug, team_code, require_approval, created_at")
+          .select("id, name, slug, require_approval, created_at")
           .order("name"),
         supabase
           .from("organization_members")
@@ -51,24 +67,29 @@ export async function GET() {
           .select("id, organization_id, status, started_at, ended_at, user_id")
           .order("started_at", { ascending: false })
           .limit(50),
-        supabase
-          .from("time_entries")
-          .select("duration_seconds, approval_status"),
+        // Entries are read in pages: one request is capped at 1000 rows, which
+        // would silently under-report the total.
+        fetchAllDurations(supabase),
       ]);
+    const activeSessions = await supabase
+      .from("work_sessions")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "active");
 
     const organizations = orgsResult.data || [];
     const members = membersResult.data || [];
     const sessions = sessionsResult.data || [];
-    const entries = entriesResult.data || [];
+    const entries = entriesResult;
 
     const totalTrackedSeconds = entries.reduce(
       (acc, curr) => acc + (curr.duration_seconds || 0),
       0,
     );
     const totalTrackedHours = (totalTrackedSeconds / 3600).toFixed(1);
-    const activeSessionsCount = sessions.filter(
-      (s) => s.status === "active",
-    ).length;
+    const activeSessionsCount = activeSessions.count ?? 0;
+    // The Super Admin report covers teams and managers, not individual
+    // employees, so only manager rows are listed by name.
+    const managerRows = members.filter((m) => m.role === "manager");
 
     const tableBorder = {
       top: { style: BorderStyle.SINGLE, size: 1, color: "CCCCCC" },
@@ -121,7 +142,7 @@ export async function GET() {
                 }),
                 new TextRun(`${activeSessionsCount}\n`),
                 new TextRun({
-                  text: "Total Verified Tracked Time: ",
+                  text: "Total Tracked Time (all entries): ",
                   bold: true,
                 }),
                 new TextRun(`${totalTrackedHours} hours\n`),
@@ -130,7 +151,7 @@ export async function GET() {
             new Paragraph({ text: "" }),
 
             new Paragraph({
-              text: "2. Managed Organizations & Access Credentials",
+              text: "2. Managed Teams",
               heading: HeadingLevel.HEADING_1,
             }),
             new Table({
@@ -152,16 +173,6 @@ export async function GET() {
                       children: [
                         new Paragraph({
                           children: [new TextRun({ text: "Slug", bold: true })],
-                        }),
-                      ],
-                      borders: tableBorder,
-                    }),
-                    new TableCell({
-                      children: [
-                        new Paragraph({
-                          children: [
-                            new TextRun({ text: "Team Code", bold: true }),
-                          ],
                         }),
                       ],
                       borders: tableBorder,
@@ -203,10 +214,6 @@ export async function GET() {
                         borders: tableBorder,
                       }),
                       new TableCell({
-                        children: [new Paragraph(org.team_code || "-")],
-                        borders: tableBorder,
-                      }),
-                      new TableCell({
                         children: [
                           new Paragraph(
                             org.require_approval
@@ -228,7 +235,7 @@ export async function GET() {
             new Paragraph({ text: "" }),
 
             new Paragraph({
-              text: "3. Team Member Directory & Approval Status",
+              text: "3. Manager Directory & Approval Status",
               heading: HeadingLevel.HEADING_1,
             }),
             new Table({
@@ -286,7 +293,7 @@ export async function GET() {
                     }),
                   ],
                 }),
-                ...members.slice(0, 50).map((m) => {
+                ...managerRows.map((m) => {
                   const prof = m.profile as unknown as {
                     email?: string;
                     full_name?: string;
@@ -326,13 +333,13 @@ export async function GET() {
             new Paragraph({ text: "" }),
 
             new Paragraph({
-              text: "4. Recent Work Session Telemetry Summary",
+              text: "4. Recent Work Sessions",
               heading: HeadingLevel.HEADING_1,
             }),
             new Paragraph({
               children: [
                 new TextRun(
-                  "Audit log contains sample records of the last 50 session heartbeats. All employee interactions are cryptographically verified with UUID v4 idempotency keys and recorded according to organizational privacy standards.",
+                  `The ${sessions.length} most recent work sessions are summarised in the figures above. Individual employee records are not part of this report.`,
                 ),
               ],
             }),

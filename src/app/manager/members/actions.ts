@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { formatSupabaseError } from "@/lib/supabase/error-utils";
+import { reviewTimeEntry } from "@/lib/attendance";
 
 async function checkManagerPermission(organizationId: string) {
   const supabase = await createClient();
@@ -30,41 +30,34 @@ async function checkManagerPermission(organizationId: string) {
   return { supabase, user };
 }
 
-export async function approveTimeEntry(
+async function reviewEntry(
   entryId: string,
   organizationId: string,
+  decision: "approved" | "rejected",
+  note?: string,
 ) {
   const { supabase } = await checkManagerPermission(organizationId);
-
-  const { error } = await supabase
-    .from("time_entries")
-    .update({
-      approval_status: "approved",
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", entryId)
-    .eq("organization_id", organizationId);
-
-  if (error) return { error: formatSupabaseError(error) };
+  // The database re-checks that the caller manages the entry's workspace and
+  // records who decided, when, and why.
+  const result = await reviewTimeEntry(supabase, { entryId, decision, note });
+  if (!result.ok) return { error: result.message };
   revalidatePath("/manager/members", "page");
   revalidatePath("/member/history", "page");
   return { success: true };
 }
 
-export async function rejectTimeEntry(entryId: string, organizationId: string) {
-  const { supabase } = await checkManagerPermission(organizationId);
+export async function approveTimeEntry(
+  entryId: string,
+  organizationId: string,
+  note?: string,
+) {
+  return reviewEntry(entryId, organizationId, "approved", note);
+}
 
-  const { error } = await supabase
-    .from("time_entries")
-    .update({
-      approval_status: "rejected",
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", entryId)
-    .eq("organization_id", organizationId);
-
-  if (error) return { error: formatSupabaseError(error) };
-  revalidatePath("/manager/members", "page");
-  revalidatePath("/member/history", "page");
-  return { success: true };
+export async function rejectTimeEntry(
+  entryId: string,
+  organizationId: string,
+  note?: string,
+) {
+  return reviewEntry(entryId, organizationId, "rejected", note);
 }

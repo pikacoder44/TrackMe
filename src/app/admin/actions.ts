@@ -6,6 +6,7 @@ import { resolveUserSystemRole } from "@/lib/auth-rbac";
 import { getManagerUnassignmentScope } from "@/lib/admin-dashboard";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { generateTeamCode } from "@/lib/team-code";
 
 async function assertSuperAdmin() {
   const supabase = await createClient();
@@ -69,23 +70,32 @@ export async function createTeamAction(formData: FormData) {
     const adminClient = createAdminClient();
     const db = adminClient || supabase;
 
-    const teamCode = `TRACK-${Math.floor(1000 + Math.random() * 9000)}`;
     const slug = teamName
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/(^-|-$)/g, "");
 
-    const { data: newOrg, error: orgError } = await db
-      .from("organizations")
-      .insert({
-        name: teamName,
-        slug,
-        team_code: teamCode,
-        color: teamColor,
-        require_approval: false,
-      })
-      .select("id, name, team_code, color")
-      .single();
+    // New teams ask a manager to approve each joiner. A Team Code is the only
+    // gate to joining, so approval stays on until a manager turns it off.
+    let newOrg: { id: string; name: string; team_code: string; color: string } | null = null;
+    let orgError: { message: string } | null = null;
+    for (let attempt = 0; attempt < 5 && !newOrg; attempt++) {
+      const result = await db
+        .from("organizations")
+        .insert({
+          name: teamName,
+          slug,
+          team_code: generateTeamCode(),
+          color: teamColor,
+          require_approval: true,
+        })
+        .select("id, name, team_code, color")
+        .single();
+      newOrg = result.data;
+      orgError = result.error;
+      // 23505: the random code was already taken. Try another.
+      if (orgError && (orgError as { code?: string }).code !== "23505") break;
+    }
 
     if (orgError) {
       return { error: orgError.message };

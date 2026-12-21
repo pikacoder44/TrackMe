@@ -219,92 +219,12 @@
               </button>
             </div>
 
-            <!-- Clocked Out View -->
-            <div id="view-clocked-out" class="button-group">
-              <button id="btn-clock-in" class="btn btn-primary btn-lg">
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                </svg>
-                <span>Clock In / Mark Attendance</span>
-              </button>
-            </div>
-
-            <!-- Clocked In Active View -->
-            <div id="view-active" class="button-group hidden">
-              <button id="btn-start-break" class="btn btn-warning">
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <rect x="6" y="4" width="4" height="16"></rect>
-                  <rect x="14" y="4" width="4" height="16"></rect>
-                </svg>
-                <span>Start Break</span>
-              </button>
-              <button id="btn-clock-out-active" class="btn btn-danger">
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                </svg>
-                <span>Clock Out</span>
-              </button>
-            </div>
-
-            <!-- Clocked In Paused / Break View -->
-            <div id="view-break" class="button-group hidden">
-              <button id="btn-end-break" class="btn btn-primary">
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                </svg>
-                <span>End Break & Resume</span>
-              </button>
-              <button id="btn-clock-out-break" class="btn btn-danger">
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                </svg>
-                <span>Clock Out</span>
-              </button>
+            <!-- Attendance is managed on the website -->
+            <div id="view-shift-note" class="pending-card hidden">
+              <div class="pending-card-desc">
+                Clock in, take breaks and clock out on the TrackMe website. This
+                extension only tracks activity during your shift.
+              </div>
             </div>
           </div>
         </main>
@@ -313,6 +233,7 @@
       <!-- Footer / Telemetry Sync Bar -->
       <footer class="footer">
         <div class="telemetry-info">
+          <span class="queue-indicator">Monitoring:</span>
           <span id="sync-status" class="sync-status" role="status" aria-live="polite">Checking…</span>
           <span id="sync-detail" class="queue-indicator"></span>
         </div>

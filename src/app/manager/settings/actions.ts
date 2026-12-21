@@ -3,6 +3,22 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { formatSupabaseError } from "@/lib/supabase/error-utils";
+import { generateTeamCode, MIN_TEAM_CODE_LENGTH } from "@/lib/team-code";
+import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  RATE_LIMITS,
+  rateLimitMessage,
+  rateKey,
+  withinRateLimits,
+} from "@/lib/rate-limit";
+
+// Changing codes (and learning that one is taken) is limited per manager.
+async function codeChangeCheck(userId: string) {
+  const r = await withinRateLimits(createAdminClient(), [
+    { key: rateKey("codechange:user", userId), ...RATE_LIMITS.regenerateTeamCode },
+  ]);
+  return r;
+}
 
 async function getManagerContext(organizationId: string) {
   const supabase = await createClient();
@@ -42,12 +58,16 @@ export async function updateTeamCode(formData: FormData) {
     return { error: "Organization ID and Team Code are required." };
   }
 
-  if (newCode.length < 4 || newCode.length > 20) {
-    return { error: "Team Code must be between 4 and 20 characters." };
+  if (newCode.length < MIN_TEAM_CODE_LENGTH || newCode.length > 20) {
+    return {
+      error: `Team Code must be between ${MIN_TEAM_CODE_LENGTH} and 20 characters.`,
+    };
   }
 
   try {
-    const { supabase } = await getManagerContext(organizationId);
+    const { supabase, user } = await getManagerContext(organizationId);
+    const change = await codeChangeCheck(user.id);
+    if (!change.allowed) return { error: rateLimitMessage(change) };
 
     const { error } = await supabase
       .from("organizations")
@@ -79,18 +99,23 @@ export async function regenerateTeamCode(organizationId: string) {
   }
 
   try {
-    const { supabase } = await getManagerContext(organizationId);
+    const { supabase, user } = await getManagerContext(organizationId);
+    const change = await codeChangeCheck(user.id);
+    if (!change.allowed) return { error: rateLimitMessage(change) };
 
-    const randomDigits = Math.floor(1000 + Math.random() * 9000).toString();
-    const newCode = `TRACK-${randomDigits}`;
-
-    const { error } = await supabase
-      .from("organizations")
-      .update({ team_code: newCode, updated_at: new Date().toISOString() })
-      .eq("id", organizationId);
-
-    if (error) {
-      return { error: formatSupabaseError(error) };
+    let newCode = "";
+    let lastError: Parameters<typeof formatSupabaseError>[0] = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      newCode = generateTeamCode();
+      const { error } = await supabase
+        .from("organizations")
+        .update({ team_code: newCode, updated_at: new Date().toISOString() })
+        .eq("id", organizationId);
+      lastError = error;
+      if (!error || error.code !== "23505") break; // 23505: code already taken, try another
+    }
+    if (lastError) {
+      return { error: formatSupabaseError(lastError) };
     }
 
     revalidatePath("/manager/settings", "page");
@@ -142,42 +167,67 @@ export async function sendEmployeeInviteAction(
   }
 
   try {
-    const { supabase } = await getManagerContext(organizationId);
+    const { supabase, user } = await getManagerContext(organizationId);
 
-    const { data: org } = await supabase
-      .from("organizations")
-      .select("name, team_code")
-      .eq("id", organizationId)
-      .single();
+    const limit = await withinRateLimits(createAdminClient(), [
+      { key: rateKey("invite:user", user.id), ...RATE_LIMITS.invitePerManager },
+    ]);
+    if (!limit.allowed) return { error: rateLimitMessage(limit) };
 
-    if (!org) return { error: "Organization not found." };
-
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("id")
-      .ilike("email", cleanEmail)
-      .maybeSingle();
-
-    if (profile) {
-      await supabase.from("organization_members").upsert(
-        {
-          organization_id: organizationId,
-          user_id: profile.id,
-          role: "member",
-          approval_status: "approved",
-        },
-        { onConflict: "organization_id,user_id" },
-      );
+    // The invitation is only a request. The person must accept it themselves,
+    // and the answer never says whether the address has an account.
+    const { data, error } = await supabase.rpc("invite_member_by_email", {
+      p_org: organizationId,
+      p_email: cleanEmail,
+    });
+    if (error) return { error: formatSupabaseError(error) };
+    if (!data?.ok) {
+      return {
+        error:
+          data?.code === "invalid_email"
+            ? "Enter a valid email address."
+            : "You cannot invite people to this team.",
+      };
     }
 
     revalidatePath("/manager/settings", "page");
     return {
       success: true,
-      message: `Invitation registered for ${cleanEmail}. Direct Join Link: /join/${org.team_code}`,
+      message: `Invitation sent to ${cleanEmail}. They can accept it when they sign in.`,
     };
   } catch (err: unknown) {
     return {
       error: formatSupabaseError(err),
     };
+  }
+}
+
+export async function revokeInvitationAction(
+  organizationId: string,
+  invitationId: string,
+) {
+  if (!organizationId || !/^[0-9a-f-]{36}$/i.test(invitationId || "")) {
+    return { error: "Invitation not found." };
+  }
+  try {
+    const { supabase } = await getManagerContext(organizationId);
+    // The database also checks the invitation belongs to a team this manager runs.
+    const { data: list } = await supabase.rpc("list_org_invitations", {
+      p_org: organizationId,
+    });
+    if (
+      !Array.isArray(list) ||
+      !list.some((i: { id: string }) => i.id === invitationId)
+    ) {
+      return { error: "Invitation not found." };
+    }
+    const { data, error } = await supabase.rpc("revoke_invitation", {
+      p_invitation_id: invitationId,
+    });
+    if (error || !data?.ok) return { error: "Could not cancel the invitation." };
+    revalidatePath("/manager/settings", "page");
+    return { success: true };
+  } catch (err: unknown) {
+    return { error: formatSupabaseError(err) };
   }
 }

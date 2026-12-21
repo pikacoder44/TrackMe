@@ -136,7 +136,7 @@ export function TeamCodeForm({
       const res = await sendEmployeeInviteAction(organizationId, inviteEmail);
       if (res?.error) {
         setMessage({
-          text: "Could not send the invite. Please try again.",
+          text: res.error.length < 90 ? res.error : "Could not send the invite. Please try again.",
           type: "error",
         });
       } else {
@@ -253,7 +253,7 @@ export function TeamCodeForm({
                 <span
                   className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
                     requireApproval
-                      ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                      ? "bg-amber-500/10 text-amber-800 dark:text-amber-400 border-amber-500/30"
                       : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
                   }`}
                 >
@@ -271,9 +271,10 @@ export function TeamCodeForm({
                 checked={requireApproval}
                 onChange={(e) => handleToggleApproval(e.target.checked)}
                 disabled={isPending}
+                aria-label="Require approval for new members"
                 className="sr-only peer"
               />
-              <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary border border-border"></div>
+              <div className="w-11 h-6 bg-muted peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary border border-border"></div>
             </label>
           </div>
         </CardContent>
@@ -341,10 +342,10 @@ export function TeamCodeForm({
                 id="customTeamCode"
                 value={inputCode}
                 onChange={(e) => setInputCode(e.target.value.toUpperCase())}
-                placeholder="TRACK-XXXX"
+                placeholder="TRACK-XXXXXXXX"
                 className="font-mono uppercase tracking-wider h-10 text-xs"
                 required
-                minLength={4}
+                minLength={8}
                 maxLength={20}
               />
               <Button

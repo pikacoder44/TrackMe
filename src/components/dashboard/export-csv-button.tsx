@@ -1,6 +1,7 @@
 'use client'
 
 import { Button } from '@/components/ui/button'
+import { csvText } from '@/lib/csv'
 
 export interface CSVEntry {
   id: string
@@ -45,10 +46,10 @@ export function ExportCsvButton({
       const minutes = Math.round(durSec / 60)
 
       return [
-        `"${e.id}"`,
-        `"${(e.description || '').replace(/"/g, '""')}"`,
-        `"${(e.project_name || 'General').replace(/"/g, '""')}"`,
-        `"${(e.user_name || '').replace(/"/g, '""')}"`,
+        csvText(e.id),
+        csvText(e.description),
+        csvText(e.project_name || 'General'),
+        csvText(e.user_name),
         hours,
         minutes,
         `"${new Date(e.started_at).toISOString()}"`,

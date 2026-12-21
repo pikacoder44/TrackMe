@@ -221,6 +221,20 @@
   const OPEN = ["active", "paused"];
 
   /**
+   * Should `incoming` attendance replace `held`? Same rule as the dashboard
+   * (src/lib/attendance/freshness.ts). The revision is a per-user counter that
+   * only goes up across shifts and through "no shift", so a slow older answer
+   * can never undo a newer one. No revision (older server) means accept.
+   */
+  function isNewerAttendance(held, incoming) {
+    if (!incoming) return false;
+    if (!held || typeof held.revision !== "number") return true;
+    if (typeof incoming.revision !== "number") return true;
+    if (incoming.revision !== held.revision) return incoming.revision > held.revision;
+    return Date.parse(incoming.asOf) >= Date.parse(held.asOf);
+  }
+
+  /**
    * Decide how the extension's stored shift must change to match the server's
    * open shift (null when none). Returns a storage patch, or null if in sync.
    */
@@ -255,7 +269,14 @@
    * Resolves to { changed, startedTracking }.
    */
   function createSessionReconciler(deps) {
-    const KEYS = ["sessionId", "sessionStatus", "organizationId", "sessionStartedAt"];
+    const KEYS = [
+      "sessionId", "sessionStatus", "organizationId", "sessionStartedAt",
+      "attendanceRevision", "attendanceAsOf",
+    ];
+    const heldAttendance = (st) =>
+      typeof st.attendanceRevision === "number"
+        ? { revision: st.attendanceRevision, asOf: st.attendanceAsOf }
+        : null;
     return async function reconcile() {
       const before = await deps.getStorage(KEYS);
       const result = await deps.fetchCurrent();
@@ -268,9 +289,21 @@
         return { changed: false, startedTracking: false, result };
       }
 
+      // An answer older than one already applied (a slow request that lost a
+      // race with a newer one) must not undo it.
+      const incoming = result.attendance;
+      if (incoming && !isNewerAttendance(heldAttendance(after), incoming)) {
+        return { changed: false, startedTracking: false, stale: true, result };
+      }
       const patch = planSessionState(after, result.session);
-      if (!patch) return { changed: false, startedTracking: false, result };
-      await deps.setStorage(patch);
+      const stamp = incoming && typeof incoming.revision === "number"
+        ? { attendanceRevision: incoming.revision, attendanceAsOf: incoming.asOf }
+        : null;
+      if (!patch) {
+        if (stamp) await deps.setStorage(stamp);
+        return { changed: false, startedTracking: false, result };
+      }
+      await deps.setStorage(stamp ? { ...patch, ...stamp } : patch);
       return {
         changed: true,
         startedTracking:
@@ -296,19 +329,21 @@
   function describeMonitoring(s) {
     const queued = s.queueLength || 0;
     const waiting = queued ? queued + " waiting to send" : "";
+    // Shown after the label "Monitoring:". Whether you are clocked in is a
+    // separate fact (the "Shift" badge), set only by the server.
     if (!s.signedIn) {
-      return { text: "Not connected", detail: "Connect your account", state: "warn" };
+      return { text: "Off", detail: "Connect your account", state: "warn" };
     }
     if (s.approvalStatus !== "approved") {
-      return { text: "Waiting for approval", detail: "Tracking is off", state: "warn" };
+      return { text: "Off", detail: "Waiting for approval", state: "warn" };
     }
     if (s.sessionStatus === "paused") {
-      return { text: "On break", detail: "Activity paused" + (waiting ? " · " + waiting : ""), state: "idle" };
+      return { text: "Paused", detail: "On break" + (waiting ? " \u00b7 " + waiting : ""), state: "idle" };
     }
     if (s.sessionStatus !== "active") {
       return {
-        text: "No active shift",
-        detail: "Clock in on the website" + (waiting ? " · " + waiting : ""),
+        text: "Off",
+        detail: "No active shift" + (waiting ? " \u00b7 " + waiting : ""),
         state: "idle",
       };
     }
@@ -316,21 +351,22 @@
       ? "Last activity " + ago((s.now || Date.now()) - s.lastCaptureTime)
       : "Waiting for first activity";
     if (s.online === false || s.lastSyncStatus === "offline") {
-      return { text: "Offline", detail: waiting || last, state: "warn" };
+      return { text: "Active, offline", detail: waiting || last, state: "warn" };
     }
     if (s.lastSyncStatus === "queued" && s.lastSyncError) {
       return { text: "Sign in again", detail: waiting || last, state: "warn" };
     }
     if (s.lastSyncStatus === "error") {
-      return { text: "Retrying", detail: waiting || last, state: "warn" };
+      return { text: "Active, retrying", detail: waiting || last, state: "warn" };
     }
     if (s.lastSyncStatus === "syncing" || queued) {
-      return { text: "Syncing\u2026", detail: last, state: "busy" };
+      return { text: "Active, syncing\u2026", detail: last, state: "busy" };
     }
-    return { text: "Monitoring active", detail: last + " \u00b7 all synced", state: "ok" };
+    return { text: "Active", detail: last + " \u00b7 all synced", state: "ok" };
   }
 
   const api = {
+    isNewerAttendance,
     describeMonitoring,
     planSessionState,
     createSessionReconciler, createSyncEngine, SYNC_MIN_INTERVAL_MS, BATCH_SIZE, MAX_QUEUE_SIZE, backoffDelay };

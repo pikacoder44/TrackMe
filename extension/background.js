@@ -12,7 +12,7 @@ const SYNC_ALARM_NAME = "sync_events";
 // Fallback wake-up and activity tick. Browsers clamp alarms (Chrome: 30s
 // minimum), so this is only a safety net. Uploads are event driven, see
 // sync-engine.js.
-const SYNC_INTERVAL_MINUTES = 0.25;
+const SYNC_INTERVAL_MINUTES = 0.5; // 30s: the smallest period Chrome allows
 
 // Chrome loads this file as a service worker and needs importScripts; Firefox
 // loads sync-engine.js first through the manifest "scripts" list.
@@ -71,6 +71,9 @@ async function authedFetch(serverUrl, path, options = {}) {
   let res = await send();
   if (res.status === 401 && (await refreshAccessToken(serverUrl))) {
     res = await send();
+    // A fresh token usually means the browser was idle for a long time: check
+    // what the server says now. Joins a reconcile already running (no loop).
+    queueMicrotask(() => reconcileSessionNow().catch(() => {}));
   }
   return res;
 }
@@ -332,13 +335,17 @@ async function sendBatch(sessionId, batch) {
       },
     );
   } catch (err) {
+    _wasOffline = true;
     return {
       ok: false,
       kind: "offline",
       detail: err instanceof Error ? err.message : "Network error",
     };
   }
-  if (res.ok) return { ok: true };
+  if (res.ok) {
+    noteReconnected();
+    return { ok: true };
+  }
   const detail = await describeFailure(res);
   console.warn("[TrackMe] sync failed:", detail);
   if (res.status === 401 || res.status === 403) {
@@ -346,6 +353,16 @@ async function sendBatch(sessionId, batch) {
     return { ok: false, kind: "auth", detail };
   }
   return { ok: false, kind: "retry", detail };
+}
+
+// Service workers get no reliable "online" event. Instead, the first request
+// that succeeds after one that failed to connect counts as reconnecting, and
+// the shift is checked again (it may have changed while offline).
+let _wasOffline = false;
+function noteReconnected() {
+  if (!_wasOffline) return;
+  _wasOffline = false;
+  queueMicrotask(() => reconcileSessionNow().catch(() => {}));
 }
 
 const syncEngine = self.TrackMeSync.createSyncEngine({
@@ -370,8 +387,15 @@ async function fetchCurrentSession() {
     }
     if (!res.ok) return { ok: false, kind: "error" };
     const data = await res.json();
-    return { ok: true, session: data.session || null };
+    noteReconnected();
+    return {
+      ok: true,
+      session: data.session || null,
+      // Per-user revision: lets the reconciler ignore an older answer.
+      attendance: data.attendance || null,
+    };
   } catch {
+    _wasOffline = true;
     return { ok: false, kind: "offline" };
   }
 }
@@ -424,10 +448,15 @@ async function flushAllEvents() {
 }
 
 // Initialize alarm for periodic telemetry and sync
+// Only create the alarm when it is missing or has the wrong period. Creating it
+// again restarts its timer, and the worker starts often.
 function setupAlarms() {
   if (!chrome.alarms) return;
-  chrome.alarms.create(SYNC_ALARM_NAME, {
-    periodInMinutes: SYNC_INTERVAL_MINUTES,
+  chrome.alarms.get(SYNC_ALARM_NAME, (existing) => {
+    if (existing && existing.periodInMinutes === SYNC_INTERVAL_MINUTES) return;
+    chrome.alarms.create(SYNC_ALARM_NAME, {
+      periodInMinutes: SYNC_INTERVAL_MINUTES,
+    });
   });
 }
 
@@ -459,13 +488,30 @@ if (chrome.alarms) {
 // Pick the queue up again whenever the worker starts or the network returns.
 // These are the only ways to resume after the browser suspends the worker.
 syncEngine.wake();
+
+// Browser start, install or update, and a new sign-in each need a fresh look at
+// the server: whatever is stored here may be hours old. Monitoring starts only
+// if the server says there is an open shift.
+async function recover() {
+  syncEngine.wake();
+  await verifyAccount();
+  await reconcileSessionNow();
+}
 if (chrome.runtime.onStartup) {
-  chrome.runtime.onStartup.addListener(() => syncEngine.wake());
+  chrome.runtime.onStartup.addListener(() => recover().catch(() => {}));
 }
 if (chrome.runtime.onInstalled) {
-  chrome.runtime.onInstalled.addListener(() => syncEngine.wake());
+  chrome.runtime.onInstalled.addListener(() => recover().catch(() => {}));
 }
-self.addEventListener("online", () => syncEngine.wake());
+// The popup saves a new token when the account is connected.
+if (chrome.storage && chrome.storage.onChanged) {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !changes.authToken) return;
+    if (changes.authToken.newValue && !changes.authToken.oldValue) {
+      recover().catch(() => {});
+    }
+  });
+}
 
 // Active Tab Listeners
 if (chrome.tabs) {

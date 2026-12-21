@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { RATE_LIMITS, rateLimitMessage, ipCheck, withinRateLimits } from "@/lib/rate-limit";
 import { hashPairingCode, normalizePairingCode } from "@/lib/extension-pairing";
 
 export async function OPTIONS() {
@@ -27,6 +28,16 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Pairing is not available right now." },
       { status: 503 },
+    );
+  }
+
+  const limit = await withinRateLimits(admin, [
+    await ipCheck("pair", RATE_LIMITS.pairingPerIp),
+  ]);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: rateLimitMessage(limit) },
+      { status: limit.status === "limited" ? 429 : 503, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
     );
   }
 

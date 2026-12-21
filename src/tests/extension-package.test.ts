@@ -48,20 +48,19 @@ describe("extension manifest", () => {
   });
 });
 
-describe("popup status when the queue is empty", () => {
+describe("monitoring status (shown next to, never instead of, the shift)", () => {
   const base = { signedIn: true, approvalStatus: "approved", queueLength: 0, online: true, now: 100_000 };
 
   it("does not claim monitoring when signed out, unapproved or off shift", () => {
-    expect(describeMonitoring({ ...base, signedIn: false }).text).toBe("Not connected");
-    expect(describeMonitoring({ ...base, approvalStatus: "pending" }).text).toBe("Waiting for approval");
+    expect(describeMonitoring({ ...base, signedIn: false })).toMatchObject({ text: "Off", detail: "Connect your account" });
+    expect(describeMonitoring({ ...base, approvalStatus: "pending" })).toMatchObject({ text: "Off", detail: "Waiting for approval" });
     const off = describeMonitoring({ ...base, sessionStatus: "offline" });
-    expect(off.text).toBe("No active shift");
-    expect(off.state).toBe("idle");
+    expect(off).toMatchObject({ text: "Off", detail: "No active shift", state: "idle" });
   });
 
   it("says monitoring is active, with the last captured activity, during a shift", () => {
     const v = describeMonitoring({ ...base, sessionStatus: "active", lastSyncStatus: "success", lastCaptureTime: 85_000 });
-    expect(v).toEqual({ text: "Monitoring active", detail: "Last activity 15s ago \u00b7 all synced", state: "ok" });
+    expect(v).toEqual({ text: "Active", detail: "Last activity 15s ago \u00b7 all synced", state: "ok" });
   });
 
   it("flags a shift where nothing has been captured yet", () => {
@@ -69,12 +68,12 @@ describe("popup status when the queue is empty", () => {
   });
 
   it("reports break, syncing, offline, retrying and sign-in problems", () => {
-    expect(describeMonitoring({ ...base, sessionStatus: "paused" }).text).toBe("On break");
+    expect(describeMonitoring({ ...base, sessionStatus: "paused" })).toMatchObject({ text: "Paused", detail: "On break" });
     const active = { ...base, sessionStatus: "active", lastCaptureTime: 99_000 };
-    expect(describeMonitoring({ ...active, queueLength: 3, lastSyncStatus: "syncing" }).text).toBe("Syncing\u2026");
-    expect(describeMonitoring({ ...active, queueLength: 3, lastSyncStatus: "offline" })).toMatchObject({ text: "Offline", detail: "3 waiting to send" });
-    expect(describeMonitoring({ ...active, online: false }).text).toBe("Offline");
-    expect(describeMonitoring({ ...active, queueLength: 2, lastSyncStatus: "error" }).text).toBe("Retrying");
+    expect(describeMonitoring({ ...active, queueLength: 3, lastSyncStatus: "syncing" }).text).toBe("Active, syncing\u2026");
+    expect(describeMonitoring({ ...active, queueLength: 3, lastSyncStatus: "offline" })).toMatchObject({ text: "Active, offline", detail: "3 waiting to send" });
+    expect(describeMonitoring({ ...active, online: false }).text).toBe("Active, offline");
+    expect(describeMonitoring({ ...active, queueLength: 2, lastSyncStatus: "error" }).text).toBe("Active, retrying");
     expect(describeMonitoring({ ...active, queueLength: 2, lastSyncStatus: "queued", lastSyncError: "401 Unauthorized" }).text).toBe("Sign in again");
   });
 });

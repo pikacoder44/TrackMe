@@ -1,5 +1,7 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { RATE_LIMITS, ipCheck, withinRateLimits } from '@/lib/rate-limit'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { ArrowRight, Building2, CheckCircle2, AlertCircle } from 'lucide-react'
@@ -14,12 +16,20 @@ export default async function JoinPage({ params }: JoinPageProps) {
 
   const supabase = await createClient()
 
-  // Verify team code via SECURITY DEFINER function (avoids direct table access for unauthenticated users)
-  const { data: verifiedOrgs } = await supabase.rpc('verify_team_code', { p_team_code: cleanCode })
+  // The Team Code check is server-only and rate limited, so the page cannot be
+  // used to guess codes.
+  const admin = createAdminClient()
+  const limit = await withinRateLimits(admin, [
+    await ipCheck('teamcode', RATE_LIMITS.teamCodePerIp),
+  ])
+  const { data: verifiedOrgs } =
+    admin && limit.allowed
+      ? await admin.rpc('verify_team_code', { p_team_code: cleanCode })
+      : { data: null }
   const verifiedOrg = Array.isArray(verifiedOrgs) && verifiedOrgs.length > 0 ? verifiedOrgs[0] : null
 
-  const { data: org } = verifiedOrg
-    ? await supabase
+  const { data: org } = verifiedOrg && admin
+    ? await admin
         .from('organizations')
         .select('id, name, slug, require_approval')
         .eq('id', verifiedOrg.organization_id)

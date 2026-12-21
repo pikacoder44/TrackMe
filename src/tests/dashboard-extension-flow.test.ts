@@ -119,13 +119,73 @@ class Query implements PromiseLike<Result> {
   }
 }
 
+// Minimal stand-in for the attendance_command / attendance_current database
+// functions. The real rules are proven against PostgreSQL in src/tests/db.
+function stateFor() {
+  const open = db.tables.work_sessions.find(
+    (s) => s.user_id === db.userId && ["active", "paused"].includes(s.status as string),
+  );
+  return {
+    state: !open ? "clocked_out" : open.status === "paused" ? "on_break" : "clocked_in",
+    session: open
+      ? { sessionId: open.id, organizationId: open.organization_id, status: open.status, startedAt: open.started_at, revision: 1, breakSeconds: 0, stale: false }
+      : null,
+    asOf: new Date().toISOString(),
+  };
+}
+function rpc(name: string, args: Record<string, unknown>) {
+  if (!db.allowed || args.p_organization_id !== db.orgId) {
+    return { data: { ok: false, code: "forbidden" }, error: null };
+  }
+  const open = db.tables.work_sessions.find(
+    (s) => s.user_id === db.userId && ["active", "paused"].includes(s.status as string),
+  );
+  if (name === "attendance_current") {
+    return { data: { ok: true, attendance: stateFor() }, error: null };
+  }
+  const op = args.p_operation as string;
+  const done = (outcome: string, extra: Row = {}) => ({
+    data: { ok: true, operation: op, outcome, replayed: false, attendance: stateFor(), ...extra },
+    error: null,
+  });
+  if (op === "clock_in") {
+    if (open) return done("noop");
+    db.tables.work_sessions.push({
+      id: crypto.randomUUID(), organization_id: db.orgId, user_id: db.userId,
+      status: "active", started_at: new Date().toISOString(),
+    });
+    return done("applied");
+  }
+  if (!open || (args.p_session_id && args.p_session_id !== open.id)) {
+    return { data: { ok: false, code: open ? "session_mismatch" : "no_open_session", attendance: stateFor() }, error: null };
+  }
+  if (op === "break_start" || op === "break_end") {
+    open.status = op === "break_start" ? "paused" : "active";
+    return done("applied");
+  }
+  open.status = "completed";
+  open.ended_at = new Date().toISOString();
+  db.tables.time_entries.push({ session_id: open.id, user_id: db.userId });
+  return done("applied", { completed: { sessionId: open.id, durationSeconds: 0 } });
+}
+
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: (table: string) => new Query(table),
+    rpc: async (name: string, args: Record<string, unknown>) => rpc(name, args),
     auth: { getUser: async () => ({ data: { user: { id: db.userId } }, error: null }) },
   }),
 }));
-vi.mock("@/lib/tracking-access", () => ({
+vi.mock("@/lib/auth-rbac", () => ({
+  resolveUserSystemRole: async () => ({
+    role: "member",
+    organizationId: db.orgId,
+    approvalStatus: db.allowed ? "approved" : "pending",
+    isPendingSignup: !db.allowed,
+  }),
+}));
+vi.mock("@/lib/tracking-access", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/tracking-access")>()),
   getTrackingAccess: async () =>
     db.allowed
       ? {
@@ -252,7 +312,7 @@ describe("dashboard clock-in -> extension activity -> dashboards", () => {
     // Before: nothing to track, exactly the reported symptom.
     expect(await ext.captureTick()).toBeNull();
 
-    expect(await dashboardClockIn()).toEqual({ success: true });
+    expect(await dashboardClockIn()).toMatchObject({ success: true });
     const dashboardSession = openSessions()[0];
 
     const outcome = await ext.reconcile();
@@ -396,7 +456,7 @@ describe("GET /api/v1/sessions/current", () => {
 
   it("returns null with no open shift and the shift when there is one", async () => {
     const empty = await getCurrentSession(new Request("http://test/x"));
-    expect(await empty.json()).toEqual({ session: null });
+    expect(await empty.json()).toMatchObject({ session: null, attendance: { state: "clocked_out" } });
 
     await dashboardClockIn();
     const res = await getCurrentSession(new Request("http://test/x"));
@@ -413,7 +473,7 @@ describe("GET /api/v1/sessions/current", () => {
       { id: "b", user_id: db.userId, organization_id: "other-org", status: "active", started_at: "2026-01-01" },
     );
     const res = await getCurrentSession(new Request("http://test/x"));
-    expect(await res.json()).toEqual({ session: null });
+    expect((await res.json()).session).toBeNull();
   });
 
   it("is refused for accounts that may not track", async () => {

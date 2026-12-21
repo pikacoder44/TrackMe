@@ -64,8 +64,65 @@ TrackMe is a multi-team work tracking platform. It has three roles:
 - Super Admin scope is organization/team structure, manager approval and assignment, and executive report oversight. Super Admin has **zero direct employee CRUD, assignment, invitation, or individual telemetry-management scope**.
 - Enforce authorization on every protected server route, Server Action, and data operation. RLS must enforce tenant and role boundaries; frontend visibility is never authorization.
 - Derive user, role, organization, and team scope from verified server/database state, never request or extension claims. Keep service-role credentials server-only and narrowly scoped.
+- Team Codes come from `src/lib/team-code.ts` (8 random characters from a CSPRNG; manual codes are at least 8 long). New teams require manager approval of joiners by default. Exports escape spreadsheet formulas (`src/lib/csv.ts`) and the Super Admin report lists teams and managers only, never Team Codes or employee details.
 - Keep invitation codes exclusive to employee onboarding. Store only secure hashes; enforce expiration, revocation, and usage limits atomically.
 - Preserve event idempotency, extension authentication, privacy controls, and cross-organization isolation.
+
+# Attendance Architecture and Synchronization Rules
+
+Database-authoritative, API-command, event-driven. The dashboard and the browser extension are two clients of one attendance system; neither owns attendance state.
+
+## Source of truth
+- `work_sessions` is the only attendance record. A member is clocked in if and only if they have an open session (`active` or `paused`). Never add `is_clocked_in`, a cached shift flag, or any second copy of attendance state in the database, React state, or `chrome.storage` that can override the server.
+- Extension storage (`sessionId`, `sessionStatus`, ...) is a cache of the last server answer. It is replaced by the server on every reconcile and never wins a conflict.
+- Breaks are `paused` status plus `break_start`/`break_end` events written by the server, never by clients. Break time is derived from them in one shared server function used by every clock-out path.
+
+## Shared attendance commands
+- Clock in, clock out, start break, end break, and get current state exist once, as server operations (`/api/v1/sessions/*`), and the dashboard and extension both call them. Do not add a second implementation in a Server Action, client component, or extension.
+- Every command: verify the user from the session or bearer token; verify approval and organization membership with `getTrackingAccess`; take user and organization from verified server state, never from the request; verify session ownership; use server timestamps only (`now()` in the database, never a client clock).
+- Every command returns the canonical resulting state (the same shape as `GET /api/v1/sessions/current`). Clients show a transition only after the server confirms it. No optimistic attendance UI.
+
+## Transactions, constraints, idempotency
+- Transitions run as one database transaction (a Postgres function), not read-then-write from the app. The partial unique index on open sessions per user stays; concurrent clock-ins must resolve to one session.
+- Commands are idempotent in two layers. State-based: repeating clock in returns the existing open session, and repeating an identical break transition or clock out returns the settled state. Key-based: the optional `idempotency_key` (a client UUID, reused for every retry of one user action) is recorded in `attendance_commands` (user, key, operation, request fingerprint, result, created_at). The same key and operation replays the stored result; the same key with a different operation or payload returns a 409 conflict. Only committed results are stored, and rows older than the retention window (7 days) are cleaned up. Clock out without an open session is a 409, never a second time entry.
+- Never silently close another open session (and never discard its hours) to make a new clock-in succeed. A time entry is created exactly once per completed session.
+- Clients must not write attendance fields (`status`, `started_at`, `ended_at`) directly, and event ingestion must not accept attendance event types (`break_*`) from clients.
+
+## Implementation rules
+- One shared server-side attendance service (`src/lib/attendance/`) holds authorization, error mapping, and response shaping. `/api/v1/sessions/*` (extension contract) and the dashboard Server Actions are thin adapters over it. Neither contains transition rules or break math.
+- All transition logic lives in Postgres functions called through the service: one transaction per command covering the state change, break events, the `time_entries` row, and the stored idempotency result. Break time is computed by one SQL function; no TypeScript copy.
+- Concurrency: every command first takes a per-user transaction advisory lock (`pg_advisory_xact_lock`), because `SELECT ... FOR UPDATE` cannot lock a session that does not exist yet. The partial unique index on open sessions stays as the final guard.
+- Function security: attendance functions are `SECURITY DEFINER` with `SET search_path = ''` and fully qualified names, take no user or role argument, require a non-null `auth.uid()`, re-check approved membership and organization for that user, `REVOKE ALL ... FROM PUBLIC, anon` and `GRANT EXECUTE` to `authenticated` only. They are the only writers of `work_sessions`, attendance `time_entries`, and `break_start`/`break_end` events. Clients get no write policies or grants on those, and the database (not only the ingestion route) rejects client-written `break_*` events.
+- Audit: every attendance command records employee, actor, operation, session, source (`dashboard`, `extension`, `api`, `manager`), and outcome (`applied`, `noop`, `replayed`, `rejected`) in the append-only `attendance_audit`. Refusals and invalid transitions are returned as `{ok:false, code}`, never raised, so their audit rows commit. Refusals for unverified workspaces are stored with a NULL organization so other workspaces' managers never see them.
+- Retries: a key already used (remembered in `attendance_audit`) whose short-lived record expired is refused with `idempotency_expired` instead of being treated as a new request. A new intentional action uses a new key. A clock-out addressed by session id is always answered from durable state.
+- Manager corrections: managers decide entries (`attendance_review_entry`) and correct durations only through `attendance_adjust_entry` (required reason, old and new values audited, timestamps never changed). Clients cannot write attendance columns on `time_entries` (trigger from migration 00021). Never reintroduce direct table writes for these.
+- Stale responses: attendance responses carry a per-user monotonic `revision` (table `attendance_versions`, bumped by a trigger on every `work_sessions` write, so it also orders shift A -> no shift -> shift B) and the server `asOf`. There is no per-session revision. Clients apply a response only if its revision is higher (equal: later `asOf`); the latest request wins; Realtime payloads are never applied. Dashboard rule: `src/lib/attendance/freshness.ts`; extension rule: `isNewerAttendance` in `sync-engine.js`; both are tested against the same cases.
+- One idempotency key per intentional user action, reused only while the outcome is unknown (`src/lib/attendance/action-keys.ts`).
+- A worker has no reliable `online` event: the extension detects reconnect from its own first successful request and reconciles on startup, install, token refresh, reconnect and every alarm tick.
+- Event ingestion drops disallowed event types and still answers 200 with a `rejected` count. A 4xx would make the extension queue retry the same event forever. Only `active_tick` and `idle_tick` are allowed from clients; migration 00022 also makes the database refuse client `break_*` inserts (restrictive policy) and all client writes to `work_sessions`. Rollback: `supabase/rollbacks/00022_attendance_write_lockdown.down.sql`.
+- `/api/health` returns 503 until `attendance_ready()` (migration 00020) reports the attendance functions exist and are callable. Apply order: 00020, deploy app, then 00021 and 00022.
+- Migrations are expand/contract: add functions and tables first, ship the app, then remove old write access. Never delete or merge historical attendance or payroll records automatically; a unique constraint that would fail on existing duplicates stops with a report for a human decision.
+
+## Realtime is a notification, not data
+- Flow: client sends command, server persists, server returns canonical state, other clients are notified by Realtime, they re-fetch authoritative state. Never apply a Realtime payload as the new truth.
+- Realtime can drop. Every live view also reconciles by polling (visible tabs) and on focus, reconnect, and startup. Notifications may be duplicated or reordered, so handling must be safe to repeat.
+- Subscriptions are scoped by organization, RLS-filtered, debounced, and removed on cleanup.
+
+## Attendance is separate from monitoring
+- Attendance: is the member clocked in. Monitoring: is the extension collecting and syncing activity. A missing, disconnected, or failing extension never changes attendance and never clocks anyone out.
+- States: clocked in + extension connected = monitoring active; clocked in + extension disconnected = attendance active, monitoring unavailable; clocked out = no monitoring either way. The UI states these separately in plain language.
+
+## Extension and service-worker rules
+- Monitoring starts only after the server confirms an open, `active` session, and stops when the server reports none or a break. Reconcile on browser start, service-worker wake, token refresh, reconnect, and every alarm tick. Keep no authoritative state in memory: the worker can be suspended at any time.
+- Register listeners synchronously at top level. Use `chrome.alarms` (not timers) as the wake-up, and do not recreate an existing alarm on every wake.
+- The offline queue keeps event order and UUID idempotency keys. Each event carries the session it was recorded in and uploads under that session, even after clock out. Events are removed only after server confirmation.
+- If the extension offers clock in/out, it calls the same `/api/v1/sessions/*` endpoints and renders the returned state. Currently the extension is monitoring-only; do not add attendance buttons without this rule.
+
+## Security
+- RLS stays on every table. Approved-member checks, organization isolation, bearer-token pairing, and session ownership checks are enforced on the server for every command and ingestion call. Never trust organization, user, or session IDs sent by the browser.
+- Service-role credentials stay server-only and are not used to bypass these checks for client requests.
+- API roles can never change their own `profiles.role`, `approval_status` or `is_pending_signup`, and only a super admin writes non-`member` `organization_members` rows (migration 00023: trigger and restrictive policies). Legacy manager-slot functions (`claim_preapproved_manager`, `provision_manager_slot`) are dropped; never recreate them. TRUNCATE is revoked from API roles.
+- Registration and login helpers (`join_org_by_team_code`, `verify_team_code`, `get_email_by_username`) are service-role only (migration 00024); the server passes the user id from its own sign-up result, never a client value, and never returns the resolved email. Only a super admin creates organizations. Managers invite by email (`invite_member_by_email`); the invitee accepts, so nobody is enrolled silently. Failed or repeated attempts (login, Team Code checks, registration, code changes, invites, extension pairing) are counted by `rate_limit_hit` through `src/lib/rate-limit.ts`.
 
 ## Local Setup and Verification
 

@@ -259,7 +259,7 @@ export function TeamDashboardClient({
           value={
             <>
               {teamMetrics.activeCount}
-              <span className="ml-1.5 text-base font-normal text-slate-400">
+              <span className="ml-1.5 text-base font-normal text-slate-500">
                 / {teamMetrics.totalEmployees}
               </span>
             </>

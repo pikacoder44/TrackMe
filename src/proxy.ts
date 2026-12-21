@@ -6,12 +6,13 @@ const ALLOWED_ORIGIN = "http://localhost:5173";
 
 function getCorsHeaders(origin: string | null) {
   // Support browser extension origins (chrome-extension://, moz-extension://) and localhost development
+  // Local development origins are only trusted outside production.
   const isAllowed =
     origin &&
     (origin.startsWith("chrome-extension://") ||
       origin.startsWith("moz-extension://") ||
-      origin.startsWith("http://localhost:") ||
-      origin === ALLOWED_ORIGIN);
+      (process.env.NODE_ENV !== "production" &&
+        (origin.startsWith("http://localhost:") || origin === ALLOWED_ORIGIN)));
 
   const allowedOrigin = isAllowed ? origin : ALLOWED_ORIGIN;
 
@@ -20,7 +21,8 @@ function getCorsHeaders(origin: string | null) {
     "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
     "Access-Control-Allow-Headers":
       "Content-Type, Authorization, x-session-id, x-organization-id",
-    "Access-Control-Allow-Credentials": "true",
+    // No credentials: the extension authenticates with a bearer token, and the
+    // dashboard calls the API from its own origin.
   };
 }
 
