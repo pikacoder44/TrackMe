@@ -505,6 +505,11 @@ body {
 
 .sync-status {
   color: var(--text-dim);
+  font-weight: 600;
+}
+
+.sync-status[data-state="ok"] {
+  color: #16a34a;
 }
 
 .sync-status[data-state="busy"] {

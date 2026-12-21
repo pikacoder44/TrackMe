@@ -280,7 +280,58 @@
     };
   }
 
+  function ago(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 10) return "just now";
+    if (s < 60) return s + "s ago";
+    const m = Math.round(s / 60);
+    return m < 60 ? m + "m ago" : Math.round(m / 60) + "h ago";
+  }
+
+  /**
+   * Plain-language footer for the popup. An empty queue only means "nothing
+   * waiting to upload", so the text first says whether anything is being
+   * monitored at all. Returns { text, detail, state: ok | busy | warn | idle }.
+   */
+  function describeMonitoring(s) {
+    const queued = s.queueLength || 0;
+    const waiting = queued ? queued + " waiting to send" : "";
+    if (!s.signedIn) {
+      return { text: "Not connected", detail: "Connect your account", state: "warn" };
+    }
+    if (s.approvalStatus !== "approved") {
+      return { text: "Waiting for approval", detail: "Tracking is off", state: "warn" };
+    }
+    if (s.sessionStatus === "paused") {
+      return { text: "On break", detail: "Activity paused" + (waiting ? " · " + waiting : ""), state: "idle" };
+    }
+    if (s.sessionStatus !== "active") {
+      return {
+        text: "No active shift",
+        detail: "Clock in on the website" + (waiting ? " · " + waiting : ""),
+        state: "idle",
+      };
+    }
+    const last = s.lastCaptureTime
+      ? "Last activity " + ago((s.now || Date.now()) - s.lastCaptureTime)
+      : "Waiting for first activity";
+    if (s.online === false || s.lastSyncStatus === "offline") {
+      return { text: "Offline", detail: waiting || last, state: "warn" };
+    }
+    if (s.lastSyncStatus === "queued" && s.lastSyncError) {
+      return { text: "Sign in again", detail: waiting || last, state: "warn" };
+    }
+    if (s.lastSyncStatus === "error") {
+      return { text: "Retrying", detail: waiting || last, state: "warn" };
+    }
+    if (s.lastSyncStatus === "syncing" || queued) {
+      return { text: "Syncing\u2026", detail: last, state: "busy" };
+    }
+    return { text: "Monitoring active", detail: last + " \u00b7 all synced", state: "ok" };
+  }
+
   const api = {
+    describeMonitoring,
     planSessionState,
     createSessionReconciler, createSyncEngine, SYNC_MIN_INTERVAL_MS, BATCH_SIZE, MAX_QUEUE_SIZE, backoffDelay };
   root.TrackMeSync = api;

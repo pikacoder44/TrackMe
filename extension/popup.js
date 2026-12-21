@@ -67,7 +67,7 @@ const alertBanner = document.getElementById("alert-banner");
 const alertMessage = document.getElementById("alert-message");
 const btnCloseAlert = document.getElementById("btn-close-alert");
 
-const queueCount = document.getElementById("queue-count");
+const syncDetail = document.getElementById("sync-detail");
 const syncStatus = document.getElementById("sync-status");
 
 // Helper to show banners
@@ -170,6 +170,7 @@ function getHeaders() {
 
 // Render UI according to auth state and current session status
 function renderUI() {
+  renderSyncStatus();
   if (!isAuthenticated) {
     viewAuth.classList.remove("hidden");
     viewAuthenticated.classList.add("hidden");
@@ -276,6 +277,8 @@ async function loadState() {
       "sessionStartedAt",
       "eventQueue",
       "lastSyncStatus",
+      "lastSyncError",
+      "lastCaptureTime",
       "lastActiveTab",
     ],
     async (items) => {
@@ -293,7 +296,9 @@ async function loadState() {
       inputServerUrl.value = serverUrl;
 
       queueSize = Array.isArray(items.eventQueue) ? items.eventQueue.length : 0;
-      lastSyncStatus = items.lastSyncStatus || "success";
+      lastSyncStatus = items.lastSyncStatus || "idle";
+      lastSyncError = items.lastSyncError || null;
+      lastCaptureTime = items.lastCaptureTime || null;
       renderSyncStatus();
 
       if (items.lastActiveTab) {
@@ -604,31 +609,29 @@ async function handleClockOut() {
 
 // Sync status shown in the footer. Uploads happen automatically in the
 // background; this only reports what they are doing.
-let lastSyncStatus = "success";
+let lastSyncStatus = "idle";
+let lastSyncError = null;
+let lastCaptureTime = null;
 let queueSize = 0;
 
 function renderSyncStatus() {
-  let text = "Synced";
-  let state = "ok";
-  if (queueSize === 0 && lastSyncStatus !== "syncing") {
-    text = "Synced";
-  } else if (lastSyncStatus === "offline" || !navigator.onLine) {
-    text = "Offline \u2014 queued";
-    state = "warn";
-  } else if (lastSyncStatus === "error") {
-    text = "Retrying\u2026";
-    state = "warn";
-  } else if (lastSyncStatus === "queued") {
-    text = "Queued";
-    state = "warn";
-  } else {
-    text = "Syncing\u2026";
-    state = "busy";
-  }
-  syncStatus.textContent = text;
-  syncStatus.dataset.state = state;
-  queueCount.textContent = queueSize;
+  const view = self.TrackMeSync.describeMonitoring({
+    signedIn: isAuthenticated,
+    approvalStatus,
+    sessionStatus: currentStatus,
+    queueLength: queueSize,
+    lastSyncStatus,
+    lastSyncError,
+    lastCaptureTime,
+    online: navigator.onLine,
+  });
+  syncStatus.textContent = view.text;
+  syncStatus.dataset.state = view.state;
+  syncDetail.textContent = view.detail;
 }
+
+// Keeps "Last activity 12s ago" fresh while the popup is open.
+setInterval(renderSyncStatus, 5000);
 
 window.addEventListener("online", renderSyncStatus);
 window.addEventListener("offline", renderSyncStatus);
@@ -701,7 +704,13 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   }
   if (changes.lastSyncError) {
     // Short reason on hover, for support; the visible text stays plain.
-    syncStatus.title = changes.lastSyncError.newValue || "";
+    lastSyncError = changes.lastSyncError.newValue || null;
+    syncStatus.title = lastSyncError || "";
+    renderSyncStatus();
+  }
+  if (changes.lastCaptureTime) {
+    lastCaptureTime = changes.lastCaptureTime.newValue || null;
+    renderSyncStatus();
   }
   if (changes.sessionStatus) {
     currentStatus = changes.sessionStatus.newValue || "offline";
@@ -717,7 +726,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     renderSyncStatus();
   }
   if (changes.lastSyncStatus) {
-    lastSyncStatus = changes.lastSyncStatus.newValue || "success";
+    lastSyncStatus = changes.lastSyncStatus.newValue || "idle";
     renderSyncStatus();
   }
   if (changes.lastActiveTab && changes.lastActiveTab.newValue) {

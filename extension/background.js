@@ -291,6 +291,7 @@ async function captureTick(reason = "tick") {
 
   // Serialized with uploads so a tick added mid-sync can never be lost.
   await syncEngine.appendEvent(tick, {
+    lastCaptureTime: Date.now(),
     lastActiveTab: {
       domain,
       url,
@@ -506,6 +507,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       "lastSyncTime",
       "lastSyncStatus",
       "lastSyncError",
+      "lastCaptureTime",
       "lastActiveTab",
     ]).then((data) => {
       sendResponse({

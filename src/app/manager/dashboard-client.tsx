@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
-import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { useLiveRefresh } from "@/components/dashboard/use-live-refresh";
 import {
   Activity,
   AlertCircle,
@@ -159,49 +158,13 @@ export function TeamDashboardClient({
   pendingRequestCount = 0,
   reportUploaded = true,
 }: TeamDashboardClientProps) {
-  const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [statusFilter, setStatusFilter] = useState<
     "all" | "active" | "paused" | "offline"
   >("all");
 
-  useEffect(() => {
-    const supabase = createClient();
-
-    const activityChannel = supabase
-      .channel("dashboard:activity_events")
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "activity_events",
-          filter: `organization_id=eq.${organizationId}`,
-        },
-        () => router.refresh(),
-      )
-      .subscribe();
-
-    const sessionChannel = supabase
-      .channel("dashboard:work_sessions")
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "work_sessions",
-          filter: `organization_id=eq.${organizationId}`,
-        },
-        () => router.refresh(),
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(activityChannel);
-      supabase.removeChannel(sessionChannel);
-    };
-  }, [organizationId, router]);
+  useLiveRefresh(organizationId, "dashboard");
 
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 30_000);

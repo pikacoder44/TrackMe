@@ -231,28 +231,36 @@ export default async function ManagerDashboardPage() {
     ]),
   );
   const activeSessions = (sessionsResult.data || []) as WorkSession[];
-  const activeSessionIds = activeSessions.map((session) => session.id);
 
   const twelveHoursAgo = new Date(
     // eslint-disable-next-line react-hooks/purity
     Date.now() - 12 * 60 * 60 * 1000,
   ).toISOString();
 
-  const eventsResult = activeSessionIds.length
-    ? await supabase
+  // Newest activity per member who is on shift. One query each so a busy
+  // member cannot push everyone else out of a shared row limit. Events are
+  // matched by member and workspace, not by shift: an event whose shift link
+  // could not be verified at upload time is still the member's activity.
+  const eventResults = await Promise.all(
+    activeSessions.map((session) =>
+      supabase
         .from("activity_events")
         .select(
           "id, user_id, session_id, event_type, window_title, app_name, recorded_at, payload",
         )
         .eq("organization_id", organizationId)
-        .in("session_id", activeSessionIds)
+        .eq("user_id", session.user_id)
         .gte("recorded_at", twelveHoursAgo)
         .order("recorded_at", { ascending: false })
-        .limit(100)
-    : { data: [] };
-  if ("error" in eventsResult) {
-    logQueryError("activity events", eventsResult.error);
-  }
+        .limit(1),
+    ),
+  );
+  eventResults.forEach((result) => {
+    logQueryError("activity events", result.error);
+  });
+  const eventsResult = {
+    data: eventResults.flatMap((result) => result.data || []),
+  };
 
   const pendingMembers: PendingMember[] = pendingRequestRows
     .filter((member) => pendingProfilesById.has(member.user_id))
@@ -283,7 +291,7 @@ export default async function ManagerDashboardPage() {
     (eventsResult.data || []) as Array<{
       id: string;
       user_id: string;
-      session_id: string;
+      session_id: string | null;
       event_type: string;
       window_title: string | null;
       app_name: string | null;

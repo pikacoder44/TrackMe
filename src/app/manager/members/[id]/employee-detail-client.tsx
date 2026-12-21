@@ -1,9 +1,8 @@
 "use client";
 
-import { useMemo, useEffect } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { useLiveRefresh } from "@/components/dashboard/use-live-refresh";
 import {
   aggregateEventsToAppUsage,
   formatDurationHHMMSS,
@@ -39,44 +38,7 @@ export function EmployeeDetailClient({
   organizationId,
   organizationName,
 }: EmployeeDetailClientProps) {
-  const router = useRouter();
-
-  useEffect(() => {
-    const supabase = createClient();
-
-    const activityChannel = supabase
-      .channel(`employee:activity_events:${employee.userId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "activity_events",
-          filter: `organization_id=eq.${organizationId}`,
-        },
-        () => router.refresh(),
-      )
-      .subscribe();
-
-    const sessionChannel = supabase
-      .channel(`employee:work_sessions:${employee.userId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "work_sessions",
-          filter: `organization_id=eq.${organizationId}`,
-        },
-        () => router.refresh(),
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(activityChannel);
-      supabase.removeChannel(sessionChannel);
-    };
-  }, [employee.userId, organizationId, router]);
+  useLiveRefresh(organizationId, `employee:${employee.userId}`);
 
   const employeeEvents = useMemo(() => {
     return rawEvents.filter((e) => e.userId === employee.userId);

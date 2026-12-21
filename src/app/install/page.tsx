@@ -105,7 +105,7 @@ export default async function InstallPage(props: {
                   Click the <strong>Load Temporary Add-on...</strong> button.
                 </li>
                 <li>
-                  Navigate to <code className="px-1.5 py-0.5 rounded bg-muted font-mono text-foreground">/extension</code> and select <code className="px-1.5 py-0.5 rounded bg-muted font-mono text-foreground">manifest.json</code>.
+                  Download the <a href="/trackme-extension-firefox.zip" className="underline text-foreground">Firefox package</a>, unzip it, and select <code className="px-1.5 py-0.5 rounded bg-muted font-mono text-foreground">manifest.json</code>.
                 </li>
                 <li>
                   TrackMe will appear in your toolbar right away.

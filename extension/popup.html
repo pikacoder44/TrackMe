@@ -313,14 +313,13 @@
       <!-- Footer / Telemetry Sync Bar -->
       <footer class="footer">
         <div class="telemetry-info">
-          <span class="queue-indicator">
-            Queue: <strong id="queue-count">0</strong> ticks
-          </span>
-          <span id="sync-status" class="sync-status" role="status" aria-live="polite">Synced</span>
+          <span id="sync-status" class="sync-status" role="status" aria-live="polite">Checking…</span>
+          <span id="sync-detail" class="queue-indicator"></span>
         </div>
       </footer>
     </div>
 
+    <script src="sync-engine.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

@@ -1,0 +1,80 @@
+import { createRequire } from "module";
+import fs from "node:fs";
+import path from "node:path";
+import JSZip from "jszip";
+import { describe, expect, it } from "vitest";
+import { buildManifest, buildPackage } from "../../scripts/build-extension.mjs";
+
+const require = createRequire(import.meta.url);
+const { describeMonitoring } = require("../../extension/sync-engine.js") as {
+  describeMonitoring: (s: Record<string, unknown>) => { text: string; detail: string; state: string };
+};
+
+const source = JSON.parse(
+  fs.readFileSync(path.join(__dirname, "../../extension/manifest.json"), "utf8"),
+);
+
+describe("extension manifest", () => {
+  it("source is MV3 with a service worker and no MV2 background keys", () => {
+    expect(source.manifest_version).toBe(3);
+    expect(source.background).toEqual({ service_worker: "background.js" });
+  });
+
+  it("builds a Chrome manifest with only service_worker and a Firefox one with only scripts", () => {
+    expect(buildManifest(source, "chrome").background).toEqual({ service_worker: "background.js" });
+    expect(buildManifest(source, "firefox").background).toEqual({
+      scripts: ["sync-engine.js", "background.js"],
+    });
+  });
+
+  it("packaged zips contain the right manifest and every file the worker loads", async () => {
+    for (const [target, name] of [["chrome", "trackme-extension.zip"], ["firefox", "trackme-extension-firefox.zip"]]) {
+      const file = (await buildPackage(target)) as string;
+      expect(path.basename(file)).toBe(name);
+      const zip = await JSZip.loadAsync(fs.readFileSync(file));
+      const manifest = JSON.parse(await zip.file("extension/manifest.json")!.async("string"));
+      expect(manifest.manifest_version).toBe(3);
+      if (target === "chrome") expect(Object.keys(manifest.background)).toEqual(["service_worker"]);
+      else expect(Object.keys(manifest.background)).toEqual(["scripts"]);
+      for (const f of ["background.js", "sync-engine.js", "popup.html", "popup.js"]) {
+        expect(zip.file(`extension/${f}`), f).not.toBeNull();
+      }
+    }
+  });
+
+  it("background.js loads sync-engine.js with importScripts for the service worker", () => {
+    const bg = fs.readFileSync(path.join(__dirname, "../../extension/background.js"), "utf8");
+    expect(bg).toMatch(/importScripts\("sync-engine\.js"\)/);
+  });
+});
+
+describe("popup status when the queue is empty", () => {
+  const base = { signedIn: true, approvalStatus: "approved", queueLength: 0, online: true, now: 100_000 };
+
+  it("does not claim monitoring when signed out, unapproved or off shift", () => {
+    expect(describeMonitoring({ ...base, signedIn: false }).text).toBe("Not connected");
+    expect(describeMonitoring({ ...base, approvalStatus: "pending" }).text).toBe("Waiting for approval");
+    const off = describeMonitoring({ ...base, sessionStatus: "offline" });
+    expect(off.text).toBe("No active shift");
+    expect(off.state).toBe("idle");
+  });
+
+  it("says monitoring is active, with the last captured activity, during a shift", () => {
+    const v = describeMonitoring({ ...base, sessionStatus: "active", lastSyncStatus: "success", lastCaptureTime: 85_000 });
+    expect(v).toEqual({ text: "Monitoring active", detail: "Last activity 15s ago \u00b7 all synced", state: "ok" });
+  });
+
+  it("flags a shift where nothing has been captured yet", () => {
+    expect(describeMonitoring({ ...base, sessionStatus: "active" }).detail).toContain("Waiting for first activity");
+  });
+
+  it("reports break, syncing, offline, retrying and sign-in problems", () => {
+    expect(describeMonitoring({ ...base, sessionStatus: "paused" }).text).toBe("On break");
+    const active = { ...base, sessionStatus: "active", lastCaptureTime: 99_000 };
+    expect(describeMonitoring({ ...active, queueLength: 3, lastSyncStatus: "syncing" }).text).toBe("Syncing\u2026");
+    expect(describeMonitoring({ ...active, queueLength: 3, lastSyncStatus: "offline" })).toMatchObject({ text: "Offline", detail: "3 waiting to send" });
+    expect(describeMonitoring({ ...active, online: false }).text).toBe("Offline");
+    expect(describeMonitoring({ ...active, queueLength: 2, lastSyncStatus: "error" }).text).toBe("Retrying");
+    expect(describeMonitoring({ ...active, queueLength: 2, lastSyncStatus: "queued", lastSyncError: "401 Unauthorized" }).text).toBe("Sign in again");
+  });
+});

@@ -1,0 +1,222 @@
+// @vitest-environment jsdom
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+type Row = Record<string, unknown>;
+
+const h = vi.hoisted(() => ({
+  tables: {} as Record<string, Row[]>,
+  managerId: "m1",
+  managerOrg: "orgA",
+  props: null as null | { employeeStatuses: Array<Record<string, unknown>> },
+  refresh: vi.fn(),
+  channels: [] as Array<{ name: string; filter: Record<string, unknown>; cb: () => void }>,
+  removed: 0,
+}));
+
+// Stand-in for Supabase with RLS: a manager can only read their own workspace.
+class Query implements PromiseLike<{ data: unknown; error: null }> {
+  private rows: Row[];
+  private max = Infinity;
+  private single = false;
+  constructor(private table: string) {
+    this.rows = (h.tables[table] || []).filter(
+      (r) => r.organization_id === undefined || r.organization_id === h.managerOrg,
+    );
+  }
+  select() { return this; }
+  private f(fn: (r: Row) => boolean) { this.rows = this.rows.filter(fn); return this; }
+  eq(k: string, v: unknown) { return this.f((r) => r[k] === v); }
+  neq(k: string, v: unknown) { return this.f((r) => r[k] !== v); }
+  in(k: string, v: unknown[]) { return this.f((r) => v.includes(r[k])); }
+  gte(k: string, v: string) { return this.f((r) => String(r[k]) >= v); }
+  not(k: string) { return this.f((r) => r[k] != null); }
+  order(k: string, o?: { ascending?: boolean }) {
+    const dir = o?.ascending === false ? -1 : 1;
+    this.rows = [...this.rows].sort((a, b) => (String(a[k]) < String(b[k]) ? -1 : 1) * dir);
+    return this;
+  }
+  limit(n: number) { this.max = n; return this; }
+  maybeSingle() { this.single = true; return this; }
+  then<A = { data: unknown; error: null }, B = never>(
+    ok?: ((v: { data: unknown; error: null }) => A | PromiseLike<A>) | null,
+    fail?: ((e: unknown) => B | PromiseLike<B>) | null,
+  ): PromiseLike<A | B> {
+    const rows = this.rows.slice(0, this.max);
+    return Promise.resolve({ data: this.single ? rows[0] ?? null : rows, error: null }).then(ok, fail);
+  }
+}
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    from: (t: string) => new Query(t),
+    auth: { getUser: async () => ({ data: { user: { id: h.managerId } } }) },
+  }),
+}));
+vi.mock("@/lib/auth-rbac", () => ({
+  resolveUserSystemRole: async () => ({ role: "manager", approvalStatus: "approved" }),
+}));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Error(`redirect:${to}`);
+  },
+  useRouter: () => ({ refresh: h.refresh }),
+}));
+vi.mock("@/app/manager/dashboard-client", () => ({
+  TeamDashboardClient: (p: { employeeStatuses: Array<Record<string, unknown>> }) => {
+    h.props = p;
+    return null;
+  },
+}));
+vi.mock("@/components/dashboard/pending-approvals", () => ({ PendingApprovals: () => null }));
+vi.mock("@/components/dashboard/daily-report-uploader", () => ({ DailyReportUploader: () => null }));
+vi.mock("@/components/dashboard/analytics/team-activity-chart", () => ({ TeamActivityChart: () => null }));
+vi.mock("@/lib/supabase/client", () => ({
+  createClient: () => {
+    const channel = (name: string) => {
+      const entry = { name, filter: {} as Record<string, unknown>, cb: () => {} };
+      h.channels.push(entry);
+      const api = {
+        on: (_t: string, filter: Record<string, unknown>, cb: () => void) => {
+          entry.filter = filter;
+          entry.cb = cb;
+          return api;
+        },
+        subscribe: () => api,
+      };
+      return api;
+    };
+    return { channel, removeChannel: () => { h.removed++; } };
+  },
+}));
+
+import ManagerDashboardPage from "@/app/manager/page";
+import {
+  LIVE_REFRESH_DEBOUNCE_MS,
+  LIVE_REFRESH_FALLBACK_MS,
+  useLiveRefresh,
+} from "@/components/dashboard/use-live-refresh";
+
+const recent = (secondsAgo: number) => new Date(Date.now() - secondsAgo * 1000).toISOString();
+const member = (id: string, org = "orgA") => ({
+  id: `om-${id}`, user_id: id, organization_id: org, role: "member",
+  approval_status: "approved", created_at: recent(9999),
+});
+const profile = (id: string) => ({ id, email: `${id}@x.io`, full_name: id, username: id, role: "member", approval_status: "approved", created_at: recent(9999) });
+const shift = (id: string, user: string, org = "orgA") => ({
+  id, user_id: user, organization_id: org, status: "active", started_at: recent(600), ended_at: null,
+});
+const tick = (id: string, user: string, app: string, ago: number, extra: Row = {}) => ({
+  id, user_id: user, organization_id: "orgA", session_id: `s-${user}`, event_type: "active_tick",
+  window_title: `${app} page`, app_name: app, recorded_at: recent(ago), payload: {}, ...extra,
+});
+
+async function loadStatuses() {
+  render(await ManagerDashboardPage());
+  return Object.fromEntries(
+    (h.props!.employeeStatuses as Array<{ userId: string }>).map((e) => [e.userId, e]),
+  ) as unknown as Record<string, { status: string; lastApp: string | null; lastWindow: string | null; sessionId: string | null }>;
+}
+
+beforeEach(() => {
+  h.props = null;
+  h.refresh.mockReset();
+  h.channels = [];
+  h.removed = 0;
+  h.tables = {
+    organizations: [{ id: "orgA", name: "Team A" }],
+    organization_members: [
+      { id: "mgr", user_id: "m1", organization_id: "orgA", role: "manager", approval_status: "approved" },
+      member("u1"), member("u2"), member("x1", "orgB"),
+    ],
+    profiles: ["u1", "u2", "x1"].map(profile),
+    work_sessions: [shift("s-u1", "u1"), shift("s-u2", "u2"), shift("s-x1", "x1", "orgB")],
+    activity_events: [],
+    daily_reports: [], manager_notifications: [], time_entries: [],
+  };
+});
+
+afterEach(cleanup);
+
+describe("manager dashboard shows uploaded member activity", () => {
+  it("shows the member's GitHub activity from their open shift", async () => {
+    h.tables.activity_events = [tick("e1", "u1", "GitHub", 5)];
+    const s = await loadStatuses();
+    expect(s.u1).toMatchObject({ status: "active", lastApp: "GitHub", lastWindow: "GitHub page", sessionId: "s-u1" });
+    expect(s.u2.lastApp).toBeNull();
+  });
+
+  it("still shows activity whose shift link could not be verified at upload", async () => {
+    h.tables.activity_events = [tick("e1", "u1", "GitHub", 5, { session_id: null })];
+    expect((await loadStatuses()).u1.lastApp).toBe("GitHub");
+  });
+
+  it("a busy member cannot push another member's activity out of view", async () => {
+    h.tables.activity_events = [
+      ...Array.from({ length: 150 }, (_, i) => tick(`b${i}`, "u1", "Slack", 1 + i)),
+      tick("quiet", "u2", "GitHub", 120),
+    ];
+    const s = await loadStatuses();
+    expect(s.u1.lastApp).toBe("Slack");
+    expect(s.u2.lastApp).toBe("GitHub");
+  });
+
+  it("uses the newest event, and ignores activity older than 12 hours", async () => {
+    h.tables.activity_events = [
+      tick("old", "u1", "GitHub", 60),
+      tick("new", "u1", "Figma", 5),
+      tick("stale", "u2", "Reddit", 13 * 3600),
+    ];
+    const s = await loadStatuses();
+    expect(s.u1.lastApp).toBe("Figma");
+    expect(s.u2.lastApp).toBeNull();
+  });
+
+  it("never shows another workspace's members or activity", async () => {
+    h.tables.activity_events = [
+      { ...tick("leak", "x1", "Netflix", 1), organization_id: "orgB", session_id: "s-x1" },
+    ];
+    const s = await loadStatuses();
+    expect(s.x1).toBeUndefined();
+    expect(Object.values(s).every((e) => e.lastApp !== "Netflix")).toBe(true);
+  });
+});
+
+describe("manager live refresh without manual reload", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+  function Probe() {
+    useLiveRefresh("orgA", "dashboard");
+    return null;
+  }
+
+  it("subscribes to this workspace's activity and shifts only", () => {
+    render(<Probe />);
+    expect(h.channels.map((c) => c.filter)).toEqual([
+      expect.objectContaining({ table: "activity_events", filter: "organization_id=eq.orgA" }),
+      expect.objectContaining({ table: "work_sessions", filter: "organization_id=eq.orgA" }),
+    ]);
+  });
+
+  it("refreshes once after a burst of new events", () => {
+    render(<Probe />);
+    const insert = h.channels[0].cb;
+    insert(); insert(); insert();
+    expect(h.refresh).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(LIVE_REFRESH_DEBOUNCE_MS);
+    expect(h.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to polling when Realtime is silent, and cleans up on unmount", () => {
+    const { unmount } = render(<Probe />);
+    vi.advanceTimersByTime(LIVE_REFRESH_FALLBACK_MS);
+    expect(h.refresh).toHaveBeenCalledTimes(1);
+    unmount();
+    vi.advanceTimersByTime(LIVE_REFRESH_FALLBACK_MS * 3);
+    expect(h.refresh).toHaveBeenCalledTimes(1);
+    expect(h.removed).toBe(2);
+  });
+});
