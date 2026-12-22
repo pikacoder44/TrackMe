@@ -55,7 +55,7 @@ export function TeamActivityChart({ summary }: { summary: TeamActivitySummary })
     <Panel
       index={6}
       title="Team activity"
-      description={`Time worked per day, last 7 days${hasData ? ` · ${formatDuration(summary.totalSeconds)} total` : ""}`}
+      description={`Time worked per day, last 7 days${hasData ? `, ${formatDuration(summary.totalSeconds)} total` : ""}`}
       action={<TrendBadge summary={summary} />}
     >
         {hasData ? (

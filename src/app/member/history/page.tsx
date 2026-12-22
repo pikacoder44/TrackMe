@@ -1,8 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
-import { CalendarDays, CheckCircle2, Clock, History } from "lucide-react";
+import { History } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { PageHeader } from "@/components/ui/page-header";
-import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ManualTimeDialog } from "@/components/dashboard/manual-time-dialog";
@@ -92,66 +90,75 @@ export default async function TimesheetsPage() {
     (entry) => entry.approval_status === "pending",
   ).length;
 
-  return (
-    <div className="max-w-6xl space-y-6">
-      <PageHeader
-        title="Work history"
-        description="Your past shifts and hours."
-        breadcrumbs={[{ label: "My shift", href: "/member" }, { label: "Work history" }]}
-        actions={
-          <>
-            <ExportCsvButton
-              entries={csvExportEntries}
-              filename="my-timesheets.csv"
-            />
-            {currentOrg && (
-              <ManualTimeDialog
-                organizationId={currentOrg}
-                projects={projects || []}
-              />
-            )}
-          </>
-        }
-      />
+  const dayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (6 - i));
+    const key = d.toDateString();
+    const seconds = weekEntries
+      .filter((entry) => new Date(entry.started_at).toDateString() === key)
+      .reduce((total, entry) => total + (entry.duration_seconds || 0), 0);
+    return { label: dayLabels[d.getDay()], seconds, today: i === 6 };
+  });
+  const maxDay = Math.max(...week.map((d) => d.seconds), 1);
 
-      <section
-        aria-label="Last 7 days"
-        className="grid gap-4 sm:grid-cols-3"
-      >
-        <StatCard
-          index={1}
-          icon={Clock}
-          label="Last 7 days"
-          value={formatSeconds(weekSeconds)}
-          hint={
-            workedDays > 0
+  return (
+    <div className="space-y-6">
+      <div className="animate-rise flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Work history</h1>
+          <p className="mt-1 text-sm text-slate-500">Your past shifts and hours</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <ExportCsvButton entries={csvExportEntries} filename="my-timesheets.csv" />
+          {currentOrg && <ManualTimeDialog organizationId={currentOrg} projects={projects || []} />}
+        </div>
+      </div>
+
+      <div className="grid items-start gap-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
+        <section
+          aria-label="Last 7 days"
+          className="rail animate-rise rounded-2xl border border-slate-200 p-6"
+        >
+          <p className="text-sm text-slate-500">Last 7 days</p>
+          <p className="mt-2 text-4xl font-semibold tabular-nums tracking-tight text-slate-950">
+            {formatSeconds(weekSeconds)}
+          </p>
+          <p className="mt-1 text-sm text-slate-500">
+            {workedDays > 0
               ? `Across ${workedDays} ${workedDays === 1 ? "day" : "days"}`
-              : "No shifts yet this week"
-          }
-        />
-        <StatCard
-          index={2}
-          icon={CalendarDays}
-          tone="success"
-          label="Daily average"
-          value={formatSeconds(
-            workedDays > 0 ? Math.round(weekSeconds / workedDays) : 0,
-          )}
-          hint="On days you worked"
-        />
-        <StatCard
-          index={3}
-          icon={CheckCircle2}
-          tone={needsReview > 0 ? "warning" : "neutral"}
-          label="Needs review"
-          value={needsReview}
-          hint={needsReview > 0 ? "Waiting on your manager" : "All caught up"}
-        />
-      </section>
+              : "No shifts yet this week"}
+          </p>
+          <div role="img" aria-label={week.map((d) => `${d.label} ${formatSeconds(d.seconds)}`).join(", ")} className="mt-6 flex h-28 items-end gap-2">
+            {week.map((d, i) => (
+              <div key={i} className="flex flex-1 flex-col items-center gap-2">
+                <div className="flex h-20 w-full items-end">
+                  <div
+                    className={`w-full rounded-sm ${d.today ? "bg-indigo-400" : "bg-slate-400"}`}
+                    style={{ height: `${Math.max((d.seconds / maxDay) * 100, d.seconds > 0 ? 6 : 2)}%`, opacity: d.seconds > 0 ? 1 : 0.35 }}
+                  />
+                </div>
+                <span className="text-xs text-slate-500">{d.label}</span>
+              </div>
+            ))}
+          </div>
+          <dl className="mt-6 divide-y divide-slate-200 border-t border-slate-200 text-sm">
+            <div className="flex items-center justify-between py-3">
+              <dt className="text-slate-500">Daily average</dt>
+              <dd className="font-medium tabular-nums text-slate-900">
+                {formatSeconds(workedDays > 0 ? Math.round(weekSeconds / workedDays) : 0)}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between py-3">
+              <dt className="text-slate-500">Needs review</dt>
+              <dd className="font-medium tabular-nums text-slate-900">{needsReview}</dd>
+            </div>
+          </dl>
+        </section>
 
       <Card
         style={{ "--i": 4 } as React.CSSProperties}
-        className="animate-rise rounded-xl border-slate-200/80 bg-white shadow-sm"
+        className="animate-rise rounded-lg border-slate-200 bg-card "
       >
         <CardContent className="p-0">
           {!timeEntries || timeEntries.length === 0 ? (
@@ -161,7 +168,7 @@ export default async function TimesheetsPage() {
               description="Your shifts show up here after you clock out."
             />
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Work history table">
               <table className="w-full min-w-160 text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                   <tr>
@@ -169,7 +176,7 @@ export default async function TimesheetsPage() {
                       Date
                     </th>
                     <th className="px-6 py-3.5" scope="col">
-                      Start–End
+                      Start to end
                     </th>
                     <th className="px-6 py-3.5 text-right" scope="col">
                       Total hours
@@ -239,6 +246,7 @@ export default async function TimesheetsPage() {
           )}
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }

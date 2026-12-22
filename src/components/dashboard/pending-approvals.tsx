@@ -123,7 +123,7 @@ export function PendingApprovals({
           />
         )}
 
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+        <ul className="divide-y divide-slate-100 ">
           {members.map((m) => (
             <li
               key={m.id}

@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 function CardShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800">
+    <div className="rounded-lg border border-slate-200 bg-card p-5  ">
       {children}
     </div>
   );
@@ -33,7 +33,7 @@ function StatRowSkeleton({ count = 3 }: { count?: number }) {
 
 function ListSkeleton({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white dark:divide-slate-800 dark:border-slate-800">
+    <div className="divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-card ">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-center gap-4 px-5 py-4">
           <Skeleton className="size-10 shrink-0 rounded-full" />
@@ -95,8 +95,8 @@ export function ShiftPageSkeleton() {
     >
       <CardShell>
         <Skeleton className="h-6 w-28" />
-        <Skeleton className="mt-6 h-44 w-full rounded-xl" />
-        <Skeleton className="mt-6 h-12 w-full rounded-xl" />
+        <Skeleton className="mt-6 h-44 w-full rounded-lg" />
+        <Skeleton className="mt-6 h-12 w-full rounded-lg" />
       </CardShell>
       <ListSkeleton rows={2} />
     </div>

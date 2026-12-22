@@ -1,3 +1,4 @@
+import { AuthSplit } from "@/components/ui/auth-aside";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
@@ -32,13 +33,13 @@ export default async function PendingPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
+    <AuthSplit title="Almost there" aside="An admin or manager reviews every new account before it can start tracking.">
       <div className="w-full max-w-md">
         {role === "member" && <InvitationsPanel />}
       </div>
-      <div className="w-full max-w-md space-y-5 rounded-xl border border-slate-200/80 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div className="w-full max-w-md space-y-5 rounded-lg border border-slate-200 bg-card p-8 text-center  ">
         <span className="text-sm font-semibold text-slate-500">TrackMe</span>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 ">
           {isPendingSignup
             ? "Account pending review"
             : approvalStatus === "rejected"
@@ -47,7 +48,7 @@ export default async function PendingPage() {
                 ? "Waiting for your team"
                 : "Awaiting approval"}
         </h1>
-        <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">
+        <p className="text-sm leading-6 text-slate-600 ">
           {isPendingSignup
             ? "Your account is pending review. You will be able to continue once it has been approved."
             : approvalStatus === "rejected"
@@ -61,7 +62,7 @@ export default async function PendingPage() {
         </p>
         <Link
           href="/dashboard"
-          className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          className="inline-flex h-11 w-full items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         >
           Check again
         </Link>
@@ -70,12 +71,12 @@ export default async function PendingPage() {
             variant="outline"
             size="sm"
             type="submit"
-            className="h-10 w-full rounded-lg border-slate-200 text-sm dark:border-slate-700 dark:hover:bg-slate-800"
+            className="h-10 w-full rounded-lg border-slate-200 text-sm "
           >
             Sign out to use another account
           </Button>
         </form>
       </div>
-    </div>
+    </AuthSplit>
   );
 }

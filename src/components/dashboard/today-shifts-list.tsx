@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Clock } from "lucide-react";
 import { Panel } from "@/components/ui/panel";
+import { ClockIllustration } from "@/components/ui/clock-illustration";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 
@@ -60,7 +61,7 @@ export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
       flush
       index={2}
       title="Today's shifts"
-      description={`${summary ? `${summary} · ` : ""}${shifts.length} ${shifts.length === 1 ? "shift" : "shifts"}`}
+      description={`${summary ? `${summary}, ` : ""}${shifts.length} ${shifts.length === 1 ? "shift" : "shifts"}`}
       action={
         <Link
           href="/member/history"
@@ -72,7 +73,7 @@ export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
     >
       <div>
         {shifts.length > 0 ? (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-slate-200">
             {shifts.map((shift) => {
               const isActive = shift.status === "active";
               const isPaused = shift.status === "paused";
@@ -113,9 +114,10 @@ export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
         ) : (
           <EmptyState
             icon={Clock}
+            illustration={<ClockIllustration className="-mb-2 h-44 w-56 border-0" />}
             title="No shifts yet today"
             description="Clock in above to start your first shift."
-            className="py-8"
+            className="py-6"
           />
         )}
       </div>

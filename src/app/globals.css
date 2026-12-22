@@ -13,6 +13,8 @@
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-soft: var(--brand-soft);
+  --color-surface: var(--surface);
+  --color-danger: var(--destructive);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -30,6 +32,7 @@
   --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
+  --color-field: var(--field);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
@@ -53,85 +56,146 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * TrackMe design tokens.
+ * Neutral: one graphite ramp (--color-slate-*). Light is the default scale; the
+ * dark theme re-points the same names to an inverted scale, so components never
+ * need per-class dark overrides for neutrals.
+ * Accent: one cobalt ramp (--color-indigo-*), used for selection, links and focus.
+ * Primary actions are ink (--primary), not the accent.
+ * Status hues (emerald, amber, rose) only carry meaning: working, on break, problem.
+ */
+@theme {
+  --color-slate-50: oklch(0.984 0.002 260);
+  --color-slate-100: oklch(0.967 0.003 260);
+  --color-slate-200: oklch(0.925 0.005 260);
+  --color-slate-300: oklch(0.87 0.007 260);
+  --color-slate-400: oklch(0.7 0.01 260);
+  --color-slate-500: oklch(0.55 0.012 260);
+  --color-slate-600: oklch(0.45 0.013 260);
+  --color-slate-700: oklch(0.37 0.013 260);
+  --color-slate-800: oklch(0.27 0.013 260);
+  --color-slate-900: oklch(0.21 0.013 260);
+  --color-slate-950: oklch(0.15 0.013 260);
+
+  --color-indigo-50: oklch(0.97 0.014 255);
+  --color-indigo-100: oklch(0.94 0.03 255);
+  --color-indigo-200: oklch(0.88 0.06 255);
+  --color-indigo-300: oklch(0.79 0.1 255);
+  --color-indigo-400: oklch(0.68 0.15 255);
+  --color-indigo-500: oklch(0.58 0.19 258);
+  --color-indigo-600: oklch(0.5 0.19 262);
+  --color-indigo-700: oklch(0.44 0.17 262);
+  --color-indigo-800: oklch(0.38 0.13 262);
+  --color-indigo-900: oklch(0.32 0.09 262);
+  --color-indigo-950: oklch(0.25 0.06 262);
+
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
 :root {
   color-scheme: light;
-  --background: oklch(0.984 0.003 247.858);
-  --foreground: oklch(0.208 0.042 265.755);
+  --background: var(--color-slate-50);
+  --foreground: var(--color-slate-900);
+  --surface: oklch(1 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.208 0.042 265.755);
+  --card-foreground: var(--color-slate-900);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.208 0.042 265.755);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.446 0.043 257.281);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.554 0.046 257.417);
-  --chart-1: oklch(0.585 0.2 277);
-  --chart-2: oklch(0.696 0.15 162);
-  --chart-3: oklch(0.769 0.16 70);
-  --chart-4: oklch(0.65 0.2 350);
-  --chart-5: oklch(0.715 0.13 215);
-  --brand: oklch(0.511 0.23 277);
+  --popover-foreground: var(--color-slate-900);
+  --primary: var(--color-slate-900);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: var(--color-slate-100);
+  --secondary-foreground: var(--color-slate-900);
+  --muted: var(--color-slate-100);
+  --muted-foreground: var(--color-slate-500);
+  --accent: var(--color-slate-100);
+  --accent-foreground: var(--color-slate-900);
+  --destructive: oklch(0.55 0.2 27);
+  --border: var(--color-slate-200);
+  --input: var(--color-slate-300);
+  /* Text-field edge: 3:1 against the surface (WCAG 1.4.11). */
+  --field: oklch(0.62 0.012 260);
+  --ring: var(--color-indigo-500);
+  --chart-1: var(--color-indigo-500);
+  --chart-2: oklch(0.65 0.14 162);
+  --chart-3: oklch(0.75 0.15 75);
+  --chart-4: oklch(0.6 0.2 20);
+  --chart-5: var(--color-slate-400);
+  --brand: var(--color-indigo-600);
   --brand-foreground: oklch(0.985 0 0);
-  --brand-soft: oklch(0.962 0.02 277);
-  --success: oklch(0.596 0.145 163);
-  --warning: oklch(0.769 0.165 70);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
+  --brand-soft: var(--color-indigo-50);
+  --success: oklch(0.55 0.14 163);
+  --warning: oklch(0.7 0.15 70);
+  --radius: 0.5rem;
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: var(--color-slate-900);
+  --sidebar-primary: var(--color-slate-900);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-accent: var(--color-slate-100);
+  --sidebar-accent-foreground: var(--color-slate-900);
+  --sidebar-border: var(--color-slate-200);
+  --sidebar-ring: var(--color-indigo-500);
 }
 
 .dark {
   color-scheme: dark;
-  --background: #020617;
-  --foreground: #f1f5f9;
-  --card: #0f172a;
-  --card-foreground: #f1f5f9;
-  --popover: #0f172a;
-  --popover-foreground: #f1f5f9;
-  --primary: #e2e8f0;
-  --primary-foreground: #0f172a;
-  --secondary: #1e293b;
-  --secondary-foreground: #e2e8f0;
-  --muted: #1e293b;
-  --muted-foreground: #94a3b8;
-  --accent: #1e293b;
-  --accent-foreground: #f1f5f9;
-  --destructive: #f87171;
-  --border: #1e293b;
-  --input: #334155;
-  --ring: #64748b;
-  --chart-1: oklch(0.7 0.16 277);
-  --chart-2: oklch(0.765 0.15 162);
-  --chart-3: oklch(0.82 0.15 80);
-  --chart-4: oklch(0.72 0.18 350);
-  --chart-5: oklch(0.78 0.12 215);
-  --brand: oklch(0.68 0.18 277);
-  --brand-foreground: #020617;
-  --brand-soft: oklch(0.3 0.08 277);
-  --success: oklch(0.765 0.15 162);
-  --warning: oklch(0.82 0.15 80);
-  --sidebar: #0f172a;
-  --sidebar-foreground: #f1f5f9;
-  --sidebar-primary: #e2e8f0;
-  --sidebar-primary-foreground: #0f172a;
-  --sidebar-accent: #1e293b;
-  --sidebar-accent-foreground: #f1f5f9;
-  --sidebar-border: #1e293b;
-  --sidebar-ring: #64748b;
+  --color-slate-50: oklch(0.155 0.008 260);
+  --color-slate-100: oklch(0.235 0.01 260);
+  --color-slate-200: oklch(0.29 0.011 260);
+  --color-slate-300: oklch(0.37 0.012 260);
+  --color-slate-400: oklch(0.52 0.013 260);
+  --color-slate-500: oklch(0.7 0.012 260);
+  --color-slate-600: oklch(0.77 0.01 260);
+  --color-slate-700: oklch(0.83 0.008 260);
+  --color-slate-800: oklch(0.89 0.006 260);
+  --color-slate-900: oklch(0.95 0.004 260);
+  --color-slate-950: oklch(0.975 0.003 260);
+
+  --color-indigo-50: oklch(0.25 0.06 262);
+  --color-indigo-100: oklch(0.3 0.08 262);
+  --color-indigo-200: oklch(0.38 0.1 262);
+  --color-indigo-500: oklch(0.6 0.17 260);
+  --color-indigo-600: oklch(0.75 0.12 258);
+  --color-indigo-700: oklch(0.8 0.1 258);
+
+  --color-emerald-50: oklch(0.27 0.05 163);
+  --color-emerald-100: oklch(0.32 0.06 163);
+  --color-emerald-600: oklch(0.75 0.14 163);
+  --color-emerald-700: oklch(0.82 0.12 163);
+  --color-emerald-800: oklch(0.88 0.09 163);
+  --color-amber-50: oklch(0.28 0.05 75);
+  --color-amber-100: oklch(0.33 0.06 75);
+  --color-amber-600: oklch(0.8 0.14 78);
+  --color-amber-700: oklch(0.85 0.12 80);
+  --color-amber-800: oklch(0.9 0.09 82);
+  --color-rose-50: oklch(0.27 0.06 15);
+  --color-rose-100: oklch(0.32 0.07 15);
+  --color-rose-600: oklch(0.76 0.14 15);
+  --color-rose-700: oklch(0.82 0.11 15);
+  --color-rose-800: oklch(0.88 0.08 15);
+
+  --background: var(--color-slate-50);
+  --surface: oklch(0.19 0.009 260);
+  --card: oklch(0.19 0.009 260);
+  --popover: oklch(0.215 0.01 260);
+  --primary: oklch(0.95 0.004 260);
+  --primary-foreground: oklch(0.17 0.01 260);
+  --destructive: oklch(0.72 0.16 22);
+  --input: var(--color-slate-300);
+  --field: oklch(0.55 0.013 260);
+  --ring: var(--color-indigo-500);
+  --chart-1: oklch(0.7 0.13 258);
+  --chart-2: oklch(0.75 0.14 162);
+  --chart-3: oklch(0.82 0.14 80);
+  --chart-4: oklch(0.72 0.15 20);
+  --brand: var(--color-indigo-600);
+  --brand-foreground: oklch(0.17 0.01 260);
+  --brand-soft: var(--color-indigo-50);
+  --success: oklch(0.76 0.14 163);
+  --warning: oklch(0.82 0.14 80);
+  --sidebar: oklch(0.19 0.009 260);
+  --sidebar-primary: oklch(0.95 0.004 260);
+  --sidebar-primary-foreground: oklch(0.17 0.01 260);
 }
 
 @layer base {
@@ -140,101 +204,39 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-feature-settings: "cv11", "ss03";
   }
   html {
     @apply font-sans;
+    overflow-x: clip;
+  }
+  body {
+    overflow-x: clip;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--color-indigo-500) 28%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  input[type="file"] {
+    @apply w-full text-sm text-slate-600;
+  }
+  input[type="file"]::file-selector-button {
+    @apply mr-3 h-8 cursor-pointer rounded-md border border-slate-200 bg-slate-100 px-3 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-200;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-slate-400);
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  body,
-  body :where(*) {
-    transition-property: background-color, border-color, color, fill, stroke;
-    transition-duration: 180ms;
-    transition-timing-function: ease;
-  }
-}
-
-@layer utilities {
-  .dark .bg-white {
-    background-color: #0f172a;
-  }
-  .dark .bg-slate-50 {
-    background-color: #020617;
-  }
-  .dark .bg-slate-100 {
-    background-color: #1e293b;
-  }
-  .dark .text-slate-950,
-  .dark .text-slate-900 {
-    color: #f1f5f9;
-  }
-  .dark .text-slate-800 {
-    color: #e2e8f0;
-  }
-  .dark .text-slate-700,
-  .dark .text-slate-600 {
-    color: #cbd5e1;
-  }
-  .dark .text-slate-500 {
-    color: #94a3b8;
-  }
-  .dark .border-slate-200,
-  .dark .border-slate-200\/80,
-  .dark .border-slate-100 {
-    border-color: #1e293b;
-  }
-  .dark .divide-slate-100 > :not(:last-child) {
-    border-color: #1e293b;
-  }
-  .dark .hover\:bg-slate-50:hover {
-    background-color: #1e293b;
-  }
-  .dark .hover\:bg-slate-100:hover {
-    background-color: #1e293b;
-  }
-  .dark .bg-emerald-50 {
-    background-color: #064e3b;
-  }
-  .dark .text-emerald-700 {
-    color: #a7f3d0;
-  }
-  .dark .bg-amber-50 {
-    background-color: #78350f;
-  }
-  .dark .text-amber-700 {
-    color: #fde68a;
-  }
-  .dark .bg-rose-50 {
-    background-color: #4c0519;
-  }
-  .dark .text-rose-800 {
-    color: #fecdd3;
-  }
-}
-
-@layer utilities {
-  .dark .bg-slate-200 {
-    background-color: #334155;
-  }
-  .dark .text-slate-400 {
-    color: #64748b;
-  }
-  .dark .hover\:text-slate-900:hover,
-  .dark .hover\:text-slate-950:hover {
-    color: #f8fafc;
-  }
-  .dark .bg-white\/95,
-  .dark .bg-white\/90 {
-    background-color: rgb(2 6 23 / 0.9);
-  }
-}
-
-/* ---------- Motion system ---------- */
+/* ---------- Motion ---------- */
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -260,39 +262,28 @@
 @keyframes pulse-ring {
   0% {
     transform: scale(0.9);
-    opacity: 0.6;
+    opacity: 0.5;
   }
   100% {
-    transform: scale(2.2);
+    transform: scale(2.4);
     opacity: 0;
   }
 }
 
 @layer utilities {
-  /* Entrance: add `animate-rise` and optionally style={{ "--i": n }} to stagger. */
+  /* Entrance: `animate-rise`, optionally staggered with style={{ "--i": n }}. */
   .animate-rise {
-    animation: rise-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
-    animation-delay: calc(var(--i, 0) * 60ms);
+    animation: rise-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--i, 0) * 40ms);
   }
   .animate-fade {
-    animation: fade-in 300ms ease both;
-    animation-delay: calc(var(--i, 0) * 60ms);
-  }
-  /* Cards that can be clicked or inspected. */
-  .lift {
-    transition:
-      transform 180ms ease,
-      box-shadow 180ms ease,
-      border-color 180ms ease;
-  }
-  .lift:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 10px 28px -14px rgb(15 23 42 / 0.25);
+    animation: fade-in 160ms ease both;
+    animation-delay: calc(var(--i, 0) * 40ms);
   }
   .skeleton {
     position: relative;
     overflow: hidden;
-    border-radius: 0.5rem;
+    border-radius: 0.375rem;
     background-color: var(--muted);
   }
   .skeleton::after {
@@ -303,26 +294,23 @@
     background-image: linear-gradient(
       90deg,
       transparent,
-      rgb(255 255 255 / 0.55),
+      color-mix(in oklch, var(--color-slate-50) 70%, transparent),
       transparent
     );
     animation: shimmer 1.4s infinite;
   }
-  .dark .skeleton::after {
-    background-image: linear-gradient(
-      90deg,
-      transparent,
-      rgb(148 163 184 / 0.12),
-      transparent
-    );
-  }
+  /* The one live signal: a status dot that radiates while a shift is running. */
   .live-dot::before {
     content: "";
     position: absolute;
     inset: 0;
     border-radius: 9999px;
     background: currentColor;
-    animation: pulse-ring 1.8s ease-out infinite;
+    animation: pulse-ring 2s ease-out infinite;
+  }
+  .font-tabular {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
   }
 }
 
@@ -336,39 +324,39 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .lift:hover {
-    transform: none;
-  }
 }
 
-/* Final dark-mode contrast fixes for accent text and form controls. */
-@layer utilities {
-  .dark .text-indigo-600,
-  .dark .text-indigo-700 {
-    color: #a5b4fc;
-  }
-  .dark .hover\:text-indigo-700:hover {
-    color: #c7d2fe;
-  }
-  .dark select,
-  .dark input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
-    background-color: #0f172a;
-    color: #f1f5f9;
-  }
-  .dark input::file-selector-button {
-    background-color: #1e293b;
-    color: #e2e8f0;
-  }
-  .dark .bg-slate-50\/70 {
-    background-color: rgb(15 23 42 / 0.7);
-  }
-  .dark .bg-slate-50\/50 {
-    background-color: rgb(15 23 42 / 0.5);
-  }
-  .dark .border-slate-100 {
-    border-color: #1e293b;
-  }
-  .dark .divide-slate-100 > :not(:last-child) {
-    border-color: #1e293b;
-  }
+
+/* Navigation rail: always a deep ink surface, in light and dark. Inside it the
+ * slate ramp is inverted, so shared pieces (sign-out, avatar, theme toggle)
+ * read correctly without per-component overrides. */
+.rail {
+  --rail-bg: oklch(0.175 0.014 262);
+  --color-slate-50: oklch(0.155 0.008 260);
+  --color-slate-100: oklch(0.25 0.012 262);
+  --color-slate-200: oklch(0.3 0.012 262);
+  --color-slate-300: oklch(0.4 0.012 262);
+  --color-slate-400: oklch(0.68 0.012 262);
+  --color-slate-500: oklch(0.72 0.01 262);
+  --color-slate-600: oklch(0.8 0.008 262);
+  --color-slate-700: oklch(0.86 0.006 262);
+  --color-slate-800: oklch(0.91 0.004 262);
+  --color-slate-900: oklch(0.96 0.003 262);
+  --color-slate-950: oklch(0.98 0.002 262);
+  --card: oklch(0.25 0.012 262);
+  --card-foreground: oklch(0.96 0.003 262);
+  --foreground: oklch(0.96 0.003 262);
+  --primary: oklch(0.96 0.003 262);
+  --primary-foreground: oklch(0.17 0.01 262);
+  --ring: oklch(0.75 0.12 265);
+  --border: oklch(0.3 0.012 262);
+  --input: oklch(0.4 0.012 262);
+  --muted: oklch(0.25 0.012 262);
+  --muted-foreground: oklch(0.72 0.01 262);
+  --accent: oklch(0.25 0.012 262);
+  --accent-foreground: oklch(0.96 0.003 262);
+  background: var(--rail-bg);
+  color: var(--color-slate-800);
+  color-scheme: dark;
 }
+.dark .rail { --rail-bg: oklch(0.135 0.012 262); }

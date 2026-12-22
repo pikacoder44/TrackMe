@@ -36,7 +36,7 @@ export function AppIcon({
         aria-hidden="true"
         data-brand={brand.id}
         style={{ ...box, backgroundColor: `#${brand.hex}`, fontSize: Math.round(size * 0.4) }}
-        className={`inline-flex shrink-0 select-none items-center justify-center rounded-lg font-bold leading-none text-white ${className}`}
+        className={`inline-flex shrink-0 select-none items-center justify-center rounded-lg font-semibold leading-none text-white ${className}`}
       >
         {brand.monogram}
       </span>
@@ -48,7 +48,7 @@ export function AppIcon({
       aria-hidden="true"
       data-brand={brand?.id ?? "unknown"}
       style={box}
-      className={`inline-flex shrink-0 items-center justify-center rounded-lg bg-white ring-1 ring-slate-200 dark:ring-slate-600 ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-lg bg-white ring-1 ring-slate-200 ${className}`}
     >
       {brand?.path ? (
         <svg viewBox="0 0 24 24" width={glyph} height={glyph} fill={`#${brand.hex}`} focusable="false">

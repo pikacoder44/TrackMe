@@ -84,7 +84,7 @@ export function DailyReportUploader({
       <div className="space-y-4">
         {message && (
           <div
-            className={`flex items-center justify-between gap-4 rounded-xl px-4 py-3 text-sm font-medium ${
+            className={`flex items-center justify-between gap-4 rounded-lg px-4 py-3 text-sm font-medium ${
               message.type === "success"
                 ? "bg-emerald-50 text-emerald-800"
                 : "bg-rose-50 text-rose-800"
@@ -101,9 +101,9 @@ export function DailyReportUploader({
         )}
 
         {uploadedReport && (
-          <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50 p-4 text-sm">
+          <div className="flex items-center justify-between gap-4 rounded-lg bg-slate-50 p-4 text-sm">
             <div className="flex items-center gap-2 truncate">
-              <FileCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <FileCheck className="w-4 h-4 text-emerald-700 shrink-0" />
               <div className="truncate">
                 <span className="font-semibold text-foreground">
                   {uploadedReport.fileName}
@@ -143,7 +143,7 @@ export function DailyReportUploader({
               name="reportFile"
               accept=".docx,.doc,.pdf,.xlsx,.csv"
               onChange={handleFileChange}
-              className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200 dark:file:bg-slate-800 dark:file:text-slate-200"
+              className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200 "
               required
             />
           </div>

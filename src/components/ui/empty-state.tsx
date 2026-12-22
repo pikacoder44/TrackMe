@@ -6,6 +6,8 @@ interface EmptyStateProps {
   title: string;
   description?: string;
   action?: React.ReactNode;
+  /** A drawing that replaces the icon when the empty state is a main moment. */
+  illustration?: React.ReactNode;
   className?: string;
 }
 
@@ -14,6 +16,7 @@ export function EmptyState({
   title,
   description,
   action,
+  illustration,
   className,
 }: EmptyStateProps) {
   return (
@@ -23,10 +26,10 @@ export function EmptyState({
         className,
       )}
     >
-      <span className="mb-3 inline-flex size-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-800">
-        <Icon aria-hidden="true" className="size-6" />
-      </span>
-      <p className="text-sm font-semibold text-slate-900">{title}</p>
+      {illustration ?? (
+        <Icon aria-hidden="true" className="mb-3 size-6 text-slate-400" strokeWidth={1.5} />
+      )}
+      <p className="text-sm font-medium text-slate-900">{title}</p>
       {description && (
         <p className="mt-1 max-w-sm text-sm text-slate-500">{description}</p>
       )}

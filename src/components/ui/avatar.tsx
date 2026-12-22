@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 const PALETTE = [
-  "bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700",
+  "bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200 ",
 ];
 
 export function getInitials(name: string) {

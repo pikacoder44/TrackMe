@@ -207,7 +207,7 @@ test.describe("accessibility and layout", () => {
     const manager = await createUser({ role: "manager", approved: true, orgId: org.id });
     await login(page, manager);
     await expect(page).toHaveURL(/\/manager/);
-    const hrefs = await page.locator("header a[href^='/']").evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute("href")!))]);
+    const hrefs = await page.locator("nav[aria-label='Main navigation'] a[href^='/']").evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute("href")!))]);
     expect(hrefs.length).toBeGreaterThan(1);
     for (const href of hrefs) {
       const res = await page.goto(href.split("#")[0]);

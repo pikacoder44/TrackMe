@@ -11,6 +11,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { login } from "@/app/auth/actions";
+import { AuthAside } from "@/components/ui/auth-aside";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 
 export default function LoginPage() {
@@ -33,26 +34,28 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
-      <Card className="animate-rise relative w-full max-w-md rounded-xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div className="grid min-h-screen lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <AuthAside title="Clock in and get on with your day" />
+      <div className="relative flex items-center justify-center bg-slate-50 p-4">
+      <Card className="animate-rise relative w-full max-w-md rounded-lg border-slate-200 bg-card  ">
         <CardHeader className="space-y-2 px-6 pt-8 sm:px-8">
           <div className="flex items-center justify-between">
             <Link
               href="/"
-              className="group flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100"
+              className="group flex items-center gap-2 text-base font-semibold text-slate-900 lg:invisible"
             >
-              <span className="inline-flex size-7 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white transition-transform duration-200 group-hover:rotate-6">
+              <span className="inline-flex size-7 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground">
                 T
               </span>
               TrackMe
             </Link>
             <ThemeToggle />
           </div>
-          <h1 className="pt-2 text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="pt-2 text-2xl font-semibold tracking-tight text-slate-900 ">
             Welcome back
           </h1>
           <p className="text-sm text-slate-500">
-            Sign in to start your shift or check on your team.
+            Use your TrackMe account.
           </p>
         </CardHeader>
         <form onSubmit={handleSubmit}>
@@ -60,7 +63,7 @@ export default function LoginPage() {
             {error && (
               <div
                 role="alert"
-                className="animate-rise rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 dark:bg-rose-950 dark:text-rose-200"
+                className="animate-rise rounded-lg bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 dark:bg-rose-950 dark:text-rose-200"
               >
                 {error}
               </div>
@@ -68,9 +71,9 @@ export default function LoginPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="username"
-                className="text-sm font-medium text-slate-700 dark:text-slate-300"
+                className="text-sm font-medium text-slate-700 "
               >
-                Username or Work Email
+                Username or work email
               </label>
               <div className="relative">
                 <Input
@@ -81,14 +84,14 @@ export default function LoginPage() {
                   autoCorrect="off"
                   placeholder="Username or email"
                   required
-                  className="h-10 rounded-lg border-slate-200 px-3 transition-colors duration-150 hover:border-indigo-400 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
+                  className=""
                 />
               </div>
             </div>
             <div className="space-y-1.5">
               <label
                 htmlFor="password"
-                className="text-sm font-medium text-slate-700 dark:text-slate-300"
+                className="text-sm font-medium text-slate-700 "
               >
                 Password
               </label>
@@ -99,12 +102,12 @@ export default function LoginPage() {
                   type="password"
                   placeholder="••••••••"
                   required
-                  className="h-10 rounded-lg border-slate-200 px-3 transition-colors duration-150 hover:border-indigo-400 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
+                  className=""
                 />
               </div>
             </div>
           </CardContent>
-          <CardFooter className="flex flex-col gap-5 rounded-b-2xl border-t-0 bg-white px-6 pb-8 pt-4 sm:px-8 dark:bg-slate-900">
+          <CardFooter className="flex flex-col gap-5 rounded-b-2xl border-t-0 bg-card px-6 pb-8 pt-4 sm:px-8 ">
             <Button
               type="submit"
               className="h-10 w-full rounded-lg text-sm font-semibold"
@@ -113,20 +116,20 @@ export default function LoginPage() {
               {isPending ? "Signing in..." : "Sign in"}
             </Button>
 
-            <div className="space-y-3 text-center text-sm text-slate-500 dark:text-slate-400">
+            <div className="space-y-3 text-center text-sm text-slate-500 ">
               <p>
                 Invited to a team?{" "}
                 <Link
                   href="/register"
-                  className="font-medium text-slate-800 underline-offset-4 transition-colors duration-150 hover:text-indigo-600 hover:underline dark:text-slate-200 dark:hover:text-indigo-300"
+                  className="font-medium text-slate-800 underline-offset-4 transition-colors duration-150 hover:text-indigo-600 hover:underline dark:hover:text-indigo-300"
                 >
-                  Join with Team Code or Link
+                  Join with a Team Code
                 </Link>
               </p>
               <p>
                 <Link
                   href="/register"
-                  className="font-medium text-slate-800 underline-offset-4 transition-colors duration-150 hover:text-indigo-600 hover:underline dark:text-slate-200 dark:hover:text-indigo-300"
+                  className="font-medium text-slate-800 underline-offset-4 transition-colors duration-150 hover:text-indigo-600 hover:underline dark:hover:text-indigo-300"
                 >
                   New manager? Register for an account
                 </Link>
@@ -134,15 +137,16 @@ export default function LoginPage() {
               <p>
                 <Link
                   href="/"
-                  className="text-slate-500 underline-offset-4 transition-colors duration-150 hover:text-slate-900 hover:underline dark:text-slate-400 dark:hover:text-slate-200"
+                  className="text-slate-500 underline-offset-4 transition-colors duration-150 hover:text-slate-900 hover:underline "
                 >
-                  Back to Home
+                  Back to home
                 </Link>
               </p>
             </div>
           </CardFooter>
         </form>
       </Card>
+      </div>
     </div>
   );
 }

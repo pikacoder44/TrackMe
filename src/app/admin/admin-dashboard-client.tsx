@@ -15,19 +15,15 @@ import {
   AlertCircle,
   Check,
   ChevronDown,
-  ClipboardCheck,
   Download,
   Layers,
   Mail,
   UserCheck,
   UserPlus,
-  Users,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
-import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   createTeamAction,
@@ -126,19 +122,19 @@ function TeamRow({
 
   return (
     <>
-      <tr className="align-middle transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/70">
+      <tr className="align-middle transition-colors hover:bg-slate-50 ">
         <td className="px-5 py-3">
           <div className="flex items-center gap-3">
             <span
               className="size-2.5 shrink-0 rounded-full"
               style={{ backgroundColor: team.color }}
             />
-            <span className="font-semibold text-slate-900 dark:text-slate-100">
+            <span className="font-semibold text-slate-900 ">
               {team.name}
             </span>
           </div>
         </td>
-        <td className="px-5 py-3 text-slate-600 dark:text-slate-300">
+        <td className="px-5 py-3 text-slate-600 ">
           {team.managers.length > 0 ? (
             <div className="flex items-center gap-2">
               <span className="flex -space-x-2">
@@ -147,7 +143,7 @@ function TeamRow({
                     key={manager.userId}
                     name={manager.fullName}
                     size="sm"
-                    className="ring-2 ring-white dark:ring-slate-900"
+                    className="ring-2 ring-white "
                   />
                 ))}
               </span>
@@ -184,7 +180,7 @@ function TeamRow({
             aria-label={`${isOpen ? "Collapse" : "Expand"} ${team.name}`}
             aria-expanded={isOpen}
             title={`${isOpen ? "Collapse" : "Expand"} ${team.name}`}
-            className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-indigo-300"
+            className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:hover:text-indigo-300"
             onClick={() => setIsOpen((open) => !open)}
           >
             <ChevronDown
@@ -198,10 +194,10 @@ function TeamRow({
         <td colSpan={4} className="p-0">
           <div
             aria-hidden={!isOpen}
-            className={`grid overflow-hidden transition-all duration-200 ease-out ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+            className={`grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
           >
             <div className="min-h-0 overflow-hidden" inert={!isOpen}>
-              <div className="space-y-5 border-t border-slate-200 bg-slate-50 px-5 py-4 text-slate-900 dark:border-slate-800 dark:bg-slate-950/80 dark:text-slate-100 sm:px-6">
+              <div className="space-y-5 border-t border-slate-200 bg-slate-50 px-5 py-4 text-slate-900 sm:px-6">
                 <section className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h3 className="font-semibold">Managers</h3>
@@ -211,11 +207,11 @@ function TeamRow({
                       className="h-9 rounded-lg px-4"
                       onClick={() => onAssign(team)}
                     >
-                      Assign Manager
+                      Assign manager
                     </Button>
                   </div>
                   {team.managers.length > 0 ? (
-                    <ul className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+                    <ul className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-card ">
                       {team.managers.map((manager) => {
                         const report = team.todayReports.find(
                           (item) => item.managerId === manager.userId,
@@ -234,10 +230,10 @@ function TeamRow({
                               <p className="font-semibold">
                                 {manager.fullName}
                               </p>
-                              <p className="truncate text-sm text-slate-500 dark:text-slate-400">
+                              <p className="truncate text-sm text-slate-500 ">
                                 {manager.email}
                               </p>
-                              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                              <p className="mt-1 text-xs text-slate-500 ">
                                 {manager.hasUploadedToday
                                   ? "Report submitted today"
                                   : "No report submitted today"}
@@ -250,13 +246,13 @@ function TeamRow({
                                   download={report.fileName}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950"
+                                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 "
                                 >
                                   <Download
                                     aria-hidden="true"
                                     className="size-4"
                                   />
-                                  Download Report
+                                  Download report
                                 </a>
                               ) : !manager.hasUploadedToday ? (
                                 <Button
@@ -289,7 +285,7 @@ function TeamRow({
                       })}
                     </ul>
                   ) : (
-                    <p className="rounded-xl border border-slate-200 bg-white px-4 py-4 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                    <p className="rounded-lg border border-slate-200 bg-card px-4 py-4 text-sm text-slate-500 ">
                       No managers assigned.
                     </p>
                   )}
@@ -490,7 +486,7 @@ export function AdminDashboardClient({
       {message && (
         <div
           role={message.type === "error" ? "alert" : "status"}
-          className={`animate-rise flex items-center justify-between gap-4 rounded-xl border px-4 py-3 text-sm font-medium ${
+          className={`animate-rise flex items-center justify-between gap-4 rounded-lg border px-4 py-3 text-sm font-medium ${
             message.type === "success"
               ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
               : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
@@ -498,7 +494,7 @@ export function AdminDashboardClient({
         >
           <div className="flex items-center gap-2">
             {message.type === "success" ? (
-              <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
             ) : (
               <AlertCircle className="w-4 h-4" />
             )}
@@ -513,82 +509,103 @@ export function AdminDashboardClient({
         </div>
       )}
 
-      <PageHeader
-        title="Workspace overview"
-        description="Approve new managers and keep every team covered."
-        actions={
+      <section
+        aria-label="Workspace health"
+        className="rail animate-rise grid gap-px overflow-hidden rounded-2xl border border-slate-200 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_minmax(0,15rem)]"
+      >
+        <div className="flex flex-col justify-between gap-6 p-6">
+          <div>
+            <p className="text-sm text-slate-500">Waiting for your decision</p>
+            <p className="mt-3 flex items-baseline gap-2">
+              <span className="text-6xl font-semibold tabular-nums tracking-tight text-slate-950">
+                {pendingManagers.length}
+              </span>
+              <span className="text-base text-slate-500">
+                {pendingManagers.length === 1 ? "manager" : "managers"}
+              </span>
+            </p>
+            {pendingManagers.length > 0 ? (
+              <a href="#manager-requests" className="mt-2 inline-block text-sm text-indigo-300 hover:underline">
+                Review requests
+              </a>
+            ) : (
+              <p className="mt-2 text-sm text-slate-500">No requests waiting</p>
+            )}
+          </div>
           <Button
             onClick={() => setShowNewTeamModal(true)}
-            className="h-10 rounded-xl px-4 text-sm font-semibold"
+            className="h-10 w-fit rounded-lg px-4 text-sm font-semibold"
           >
             <Layers aria-hidden="true" />
             Create team
           </Button>
-        }
-      />
+        </div>
 
-      <section
-        aria-label="Workspace health"
-        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
-      >
-        <StatCard
-          index={1}
-          icon={Layers}
-          href="#teams"
-          label="Teams"
-          value={teams.length}
-          hint={
-            teamsWithoutManager > 0
-              ? `${teamsWithoutManager} without a manager`
-              : "Every team has a manager"
-          }
-        />
-        <StatCard
-          index={2}
-          icon={Users}
-          tone="success"
-          label="Approved managers"
-          value={assignedManagers.size}
-          hint={`${candidateManagers.length} available to assign`}
-        />
-        <StatCard
-          index={3}
-          icon={UserCheck}
-          tone={pendingManagers.length > 0 ? "warning" : "neutral"}
-          href={pendingManagers.length > 0 ? "#manager-requests" : "#teams"}
-          label="Waiting for approval"
-          value={pendingManagers.length}
-          hint={
-            pendingManagers.length > 0
-              ? "Needs your decision"
-              : "No requests waiting"
-          }
-        />
-        <StatCard
-          index={4}
-          icon={ClipboardCheck}
-          tone={
-            reportsExpected === 0 || reportsIn === reportsExpected
-              ? "success"
-              : "warning"
-          }
-          label="Reports in today"
-          value={
-            <>
-              {reportsIn}
-              <span className="ml-1.5 text-base font-normal text-slate-500">
-                / {reportsExpected}
-              </span>
-            </>
-          }
-          hint={
-            reportsExpected === 0
-              ? "No managers assigned yet"
-              : reportsIn === reportsExpected
-                ? "Everyone has reported"
-                : `${reportsExpected - reportsIn} still due`
-          }
-        />
+        <div className="p-6 lg:border-x lg:border-slate-200">
+          <div className="mb-4 flex items-baseline justify-between">
+            <h2 className="text-sm font-medium text-slate-900">Who runs what</h2>
+            <a href="#teams" className="text-xs text-slate-500 hover:text-slate-900">
+              {teams.length} {teams.length === 1 ? "team" : "teams"}, {assignedManagers.size} approved{" "}
+              {assignedManagers.size === 1 ? "manager" : "managers"}
+            </a>
+          </div>
+          {teams.length === 0 ? (
+            <p className="py-6 text-sm text-slate-500">No teams yet. Create the first one to assign a manager.</p>
+          ) : (
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {teams.map((team) => (
+                <li key={team.id} className="rounded-lg border border-slate-200 bg-slate-100/40 px-3 py-2.5">
+                  <p className="flex items-center gap-2 text-sm font-medium text-slate-900">
+                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: team.color }} />
+                    <span className="truncate">{team.name}</span>
+                  </p>
+                  <p className="mt-0.5 truncate pl-4 text-xs text-slate-500">
+                    {team.managers.length === 0
+                      ? "No manager yet"
+                      : team.managers.map((manager) => manager.fullName).join(", ")}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+          {teamsWithoutManager > 0 && (
+            <p className="mt-3 text-xs text-amber-300">
+              {teamsWithoutManager} without a manager. {candidateManagers.length} available to assign.
+            </p>
+          )}
+        </div>
+
+        <div className="flex items-center gap-5 p-6">
+          <div className="relative size-24 shrink-0">
+            <svg viewBox="0 0 120 120" aria-hidden="true" className="size-full -rotate-90">
+              <circle cx="60" cy="60" r="52" fill="none" strokeWidth="8" className="stroke-slate-200" />
+              <circle
+                cx="60"
+                cy="60"
+                r="52"
+                fill="none"
+                strokeWidth="8"
+                strokeLinecap="round"
+                strokeDasharray={2 * Math.PI * 52}
+                strokeDashoffset={2 * Math.PI * 52 * (1 - (reportsExpected ? reportsIn / reportsExpected : 0))}
+                className={reportsExpected > 0 && reportsIn === reportsExpected ? "stroke-emerald-400" : "stroke-amber-400"}
+              />
+            </svg>
+            <span className="absolute inset-0 flex items-center justify-center text-lg font-semibold tabular-nums text-slate-950">
+              {reportsIn}/{reportsExpected}
+            </span>
+          </div>
+          <div>
+            <p className="text-sm font-medium text-slate-900">Reports in today</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {reportsExpected === 0
+                ? "No managers assigned yet"
+                : reportsIn === reportsExpected
+                  ? "Everyone has reported"
+                  : `${reportsExpected - reportsIn} still due`}
+            </p>
+          </div>
+        </div>
       </section>
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
@@ -617,7 +634,7 @@ export function AdminDashboardClient({
           ) : (
             <div className="relative overflow-x-auto">
               <table className="w-full min-w-136 text-left text-sm">
-                <thead className="border-b border-slate-100 bg-slate-50/70 text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+                <thead className="border-b border-slate-100 bg-slate-50/70 text-xs font-medium text-slate-500 ">
                   <tr>
                     <th className="px-5 py-2.5 font-medium" scope="col">
                       Team
@@ -633,7 +650,7 @@ export function AdminDashboardClient({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-slate-100 ">
                   {teams.map((team) => (
                     <TeamRow
                       key={team.id}
@@ -681,7 +698,7 @@ export function AdminDashboardClient({
                 className="py-8"
               />
             ) : (
-              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              <ul className="divide-y divide-slate-100 ">
                 {pendingManagers.map((mgr) => (
                   <li key={mgr.id} className="space-y-3 px-4 py-3.5 sm:px-5">
                     <div className="flex min-w-0 items-center gap-3">
@@ -748,7 +765,7 @@ export function AdminDashboardClient({
                     aria-valuemin={0}
                     aria-valuemax={reportsExpected}
                     aria-valuenow={reportsIn}
-                    className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+                    className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 "
                   >
                     <div
                       className="h-full rounded-full bg-indigo-600"
@@ -784,14 +801,14 @@ export function AdminDashboardClient({
           role="dialog"
           aria-modal="true"
           aria-label="Create a team"
-          className="animate-fade fixed inset-0 z-50 flex overflow-y-auto overscroll-contain bg-slate-950/40 p-4"
+          className="animate-fade fixed inset-0 z-50 flex overflow-y-auto overscroll-contain bg-black/40 p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowNewTeamModal(false);
           }}
         >
-          <Card className="animate-rise m-auto w-full max-w-md rounded-xl border-slate-200/80 bg-white shadow-lg dark:border-slate-800 dark:bg-slate-900">
+          <Card className="animate-rise m-auto w-full max-w-md rounded-lg border-slate-200 bg-card shadow-md ">
             <CardHeader className="px-5 pt-5">
-              <CardTitle className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              <CardTitle className="text-base font-semibold text-slate-900 ">
                 Create a team
               </CardTitle>
             </CardHeader>
@@ -800,22 +817,22 @@ export function AdminDashboardClient({
                 <div className="space-y-1">
                   <label
                     htmlFor="teamName"
-                    className="font-medium text-slate-700 dark:text-slate-300"
+                    className="font-medium text-slate-700 "
                   >
-                    Team Name
+                    Team name
                   </label>
                   <Input
                     id="teamName"
                     name="teamName"
                     placeholder="e.g. Core Platform Engineering"
                     required
-                    className="h-11 rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-950"
+                    className="h-11 rounded-lg border-slate-200 "
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <label className="flex items-center justify-between font-medium text-slate-700 dark:text-slate-300">
-                    <span>Color Accent</span>
+                  <label className="flex items-center justify-between font-medium text-slate-700 ">
+                    <span>Color</span>
                     <span className="font-mono text-xs tabular-nums text-slate-600">
                       {selectedColor}
                     </span>
@@ -829,7 +846,7 @@ export function AdminDashboardClient({
                         className={`h-8 w-8 rounded-full transition-transform flex items-center justify-center ${
                           selectedColor === c.value
                             ? "scale-110 ring-2 ring-foreground ring-offset-2 ring-offset-background"
-                            : "hover:scale-105"
+                            : "hover:opacity-80"
                         }`}
                         style={{ backgroundColor: c.value }}
                         title={c.label}
@@ -844,7 +861,7 @@ export function AdminDashboardClient({
                       value={selectedColor}
                       onChange={(e) => setSelectedColor(e.target.value)}
                       className="h-8 w-8 cursor-pointer rounded-full border-0 p-0"
-                      title="Custom Color"
+                      title="Custom color"
                     />
                   </div>
                 </div>
@@ -852,10 +869,10 @@ export function AdminDashboardClient({
                 <div className="space-y-1">
                   <label
                     htmlFor="managerSelect"
-                    className="flex items-center justify-between font-medium text-slate-700 dark:text-slate-300"
+                    className="flex items-center justify-between font-medium text-slate-700 "
                   >
                     <span>Manager</span>
-                    <span className="text-[10px] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       Approved
                     </span>
                   </label>
@@ -863,7 +880,7 @@ export function AdminDashboardClient({
                     <select
                       id="managerSelect"
                       name="managerId"
-                      className="h-11 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-slate-200 bg-card px-3 text-sm text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 "
                       defaultValue="none"
                     >
                       <option value="none">Assign Later (No Manager)</option>
@@ -874,18 +891,18 @@ export function AdminDashboardClient({
                       ))}
                     </select>
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 ">
                     Only approved managers are listed here.
                   </p>
                 </div>
               </CardContent>
 
-              <div className="flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900 sm:px-8">
+              <div className="flex justify-end gap-2 border-t border-slate-100 bg-card px-6 py-4 sm:px-8">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-10 rounded-xl border-slate-200 px-4 dark:border-slate-700 dark:hover:bg-slate-800"
+                  className="h-10 rounded-lg border-slate-200 px-4 "
                   onClick={() => setShowNewTeamModal(false)}
                 >
                   Cancel
@@ -893,10 +910,10 @@ export function AdminDashboardClient({
                 <Button
                   type="submit"
                   size="sm"
-                  className="h-10 rounded-xl px-4"
+                  className="h-10 rounded-lg px-4"
                   disabled={isPending}
                 >
-                  {isPending ? "Creating Team..." : "Create Team"}
+                  {isPending ? "Creating team..." : "Create team"}
                 </Button>
               </div>
             </form>
@@ -909,7 +926,7 @@ export function AdminDashboardClient({
           role="dialog"
           aria-modal="true"
           aria-label="Assign a manager"
-          className="animate-fade fixed inset-0 z-50 flex overflow-y-auto overscroll-contain bg-slate-950/40 p-4"
+          className="animate-fade fixed inset-0 z-50 flex overflow-y-auto overscroll-contain bg-black/40 p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setAssigningTeam(null);
@@ -917,12 +934,12 @@ export function AdminDashboardClient({
             }
           }}
         >
-          <Card className="animate-rise m-auto w-full max-w-md rounded-xl border-slate-200/80 bg-white shadow-lg dark:border-slate-800 dark:bg-slate-900">
+          <Card className="animate-rise m-auto w-full max-w-md rounded-lg border-slate-200 bg-card shadow-md ">
             <CardHeader className="px-5 pt-5">
-              <CardTitle className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              <CardTitle className="text-base font-semibold text-slate-900 ">
                 Assign a manager
               </CardTitle>
-              <CardDescription className="text-sm text-slate-500 dark:text-slate-400">
+              <CardDescription className="text-sm text-slate-500 ">
                 Add a manager to <strong>{assigningTeam.name}</strong>.
               </CardDescription>
             </CardHeader>
@@ -931,10 +948,10 @@ export function AdminDashboardClient({
                 <div className="space-y-1">
                   <label
                     htmlFor="assignManagerSelect"
-                    className="flex items-center justify-between font-medium text-slate-700 dark:text-slate-300"
+                    className="flex items-center justify-between font-medium text-slate-700 "
                   >
                     <span>Select a manager</span>
-                    <span className="text-[10px] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       Approved only
                     </span>
                   </label>
@@ -943,7 +960,7 @@ export function AdminDashboardClient({
                       id="assignManagerSelect"
                       value={assignManagerInput}
                       onChange={(e) => setAssignManagerInput(e.target.value)}
-                      className="h-11 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-slate-200 bg-card px-3 text-sm text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 "
                       required
                     >
                       <option value="" disabled>
@@ -963,18 +980,18 @@ export function AdminDashboardClient({
                         ))}
                     </select>
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 ">
                     Only managers not already assigned are listed.
                   </p>
                 </div>
               </CardContent>
 
-              <div className="flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900 sm:px-8">
+              <div className="flex justify-end gap-2 border-t border-slate-100 bg-card px-6 py-4 sm:px-8">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-10 rounded-xl border-slate-200 px-4 dark:border-slate-700 dark:hover:bg-slate-800"
+                  className="h-10 rounded-lg border-slate-200 px-4 "
                   onClick={() => {
                     setAssigningTeam(null);
                     setAssignManagerInput("");
@@ -985,7 +1002,7 @@ export function AdminDashboardClient({
                 <Button
                   type="submit"
                   size="sm"
-                  className="h-10 rounded-xl px-4"
+                  className="h-10 rounded-lg px-4"
                   disabled={isPending || !assignManagerInput.trim()}
                 >
                   {isPending ? "Assigning..." : "Assign manager"}

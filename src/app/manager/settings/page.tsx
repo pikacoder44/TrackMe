@@ -47,7 +47,7 @@ export default async function SettingsPage() {
     return (
       <div className="max-w-3xl space-y-6">
         <PageHeader
-          title="Team Settings"
+          title="Team settings"
           breadcrumbs={[{ label: "Team overview", href: "/manager" }, { label: "Team settings" }]}
         />
         <Card className="border-destructive/20 bg-destructive/5">
@@ -68,24 +68,44 @@ export default async function SettingsPage() {
     p_org: org.id,
   });
 
+  const sections = [
+    { href: "#invites", label: "Invite members" },
+    { href: "#joining", label: "Joining" },
+    { href: "#team-code", label: "Team code" },
+    { href: "#sent", label: "Invitations" },
+  ];
+
   return (
-    <div className="max-w-6xl space-y-6">
-      <PageHeader
-        title="Team Settings"
-        description={`Manage how people join ${org.name}.`}
-        breadcrumbs={[{ label: "Team overview", href: "/manager" }, { label: "Team settings" }]}
-      />
+    <div className="grid gap-8 lg:grid-cols-[12rem_minmax(0,1fr)]">
+      <nav aria-label="Settings sections" className="lg:sticky lg:top-24 lg:self-start">
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Team settings</h1>
+        <p className="mt-1 text-sm text-slate-500">How people join {org.name}</p>
+        <ul className="mt-5 flex gap-1 overflow-x-auto lg:flex-col">
+          {sections.map((section) => (
+            <li key={section.href} className="shrink-0">
+              <a
+                href={section.href}
+                className="block rounded-lg px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {section.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
 
-      <TeamCodeForm
-        organizationId={org.id}
-        initialTeamCode={org.team_code}
-        initialRequireApproval={org.require_approval ?? true}
-      />
+      <div className="min-w-0 max-w-3xl space-y-6">
+        <TeamCodeForm
+          organizationId={org.id}
+          initialTeamCode={org.team_code}
+          initialRequireApproval={org.require_approval ?? true}
+        />
 
-      <SentInvitations
-        organizationId={org.id}
-        invitations={Array.isArray(sent) ? (sent as SentInvitation[]) : []}
-      />
+        <SentInvitations
+          organizationId={org.id}
+          invitations={Array.isArray(sent) ? (sent as SentInvitation[]) : []}
+        />
+      </div>
     </div>
   );
 }

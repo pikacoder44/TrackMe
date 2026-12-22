@@ -26,7 +26,7 @@ export function InvitationList({
   return (
     <section
       aria-labelledby="team-invitations"
-      className="mb-6 space-y-3 rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm"
+      className="mb-6 space-y-3 rounded-lg border border-slate-200 bg-card p-5 text-left "
     >
       <h2 id="team-invitations" className="text-sm font-semibold text-slate-900">
         Team invitations
@@ -40,7 +40,7 @@ export function InvitationList({
         {invitations.map((invite) => (
           <li
             key={invite.id}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3"
           >
             <span className="text-sm text-slate-700">{invite.teamName}</span>
             <span className="flex gap-2">

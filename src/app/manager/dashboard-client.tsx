@@ -1,21 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useLiveRefresh } from "@/components/dashboard/use-live-refresh";
 import {
-  Activity,
-  AlertCircle,
   CheckCircle2,
   ChevronRight,
-  Clock,
-  Coffee,
   Search,
   UserPlus,
 } from "lucide-react";
 import { formatDurationHHMMSS } from "@/lib/telemetry";
-import { PageHeader } from "@/components/ui/page-header";
-import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Avatar } from "@/components/ui/avatar";
@@ -75,19 +69,19 @@ export const PRODUCTIVITY_STYLES: Record<
   Productive: {
     label: "Productive",
     bg: "bg-emerald-500/15",
-    text: "text-emerald-600",
+    text: "text-emerald-700",
     bar: "#10b981",
   },
   Neutral: {
     label: "Neutral",
-    bg: "bg-violet-500/15",
-    text: "text-violet-600",
+    bg: "bg-slate-100",
+    text: "text-slate-600",
     bar: "#8b5cf6",
   },
   "Non-productive": {
     label: "Non-productive",
     bg: "bg-rose-500/15",
-    text: "text-rose-600",
+    text: "text-rose-700",
     bar: "#f43f5e",
   },
   Unset: {
@@ -115,6 +109,20 @@ export function SessionTimer({ startedAt }: { startedAt: string }) {
   return <span>{formatDurationHHMMSS(elapsed)}</span>;
 }
 
+// Wall clock for this page. The server has no matching "now", so it renders 0 and the
+// browser fills in the real time right after hydration (no server/client mismatch).
+let clockMs = 0;
+function subscribeClock(onChange: () => void) {
+  clockMs = Date.now();
+  const id = setInterval(() => {
+    clockMs = Date.now();
+    onChange();
+  }, 30_000);
+  return () => clearInterval(id);
+}
+const getClock = () => clockMs;
+const getServerClock = () => 0;
+
 function formatHours(totalSeconds: number) {
   const minutes = Math.floor(totalSeconds / 60);
   const hours = Math.floor(minutes / 60);
@@ -124,7 +132,6 @@ function formatHours(totalSeconds: number) {
 const STATUS_ORDER = { active: 0, paused: 1, offline: 2 } as const;
 
 export function TeamDashboardClient({
-  organizationName,
   organizationId,
   employeeStatuses,
   currentUserRole,
@@ -135,17 +142,12 @@ export function TeamDashboardClient({
   below,
 }: TeamDashboardClientProps) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [now, setNow] = useState(() => Date.now());
+  const now = useSyncExternalStore(subscribeClock, getClock, getServerClock);
   const [statusFilter, setStatusFilter] = useState<
     "all" | "active" | "paused" | "offline"
   >("all");
 
   useLiveRefresh(organizationId, "dashboard");
-
-  useEffect(() => {
-    const interval = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(interval);
-  }, []);
 
   void currentUserRole;
 
@@ -162,7 +164,7 @@ export function TeamDashboardClient({
 
     const openShiftSeconds = employeeStatuses.reduce(
       (total, employee) =>
-        employee.startedAt
+        employee.startedAt && now
           ? total +
             Math.max(0, Math.floor((now - Date.parse(employee.startedAt)) / 1000))
           : total,
@@ -204,7 +206,7 @@ export function TeamDashboardClient({
   const segments = [
     { key: "active", label: "Working", count: teamMetrics.activeCount, bar: "bg-emerald-500" },
     { key: "paused", label: "On break", count: teamMetrics.breakCount, bar: "bg-amber-400" },
-    { key: "offline", label: "Offline", count: teamMetrics.offlineCount, bar: "bg-slate-300 dark:bg-slate-600" },
+    { key: "offline", label: "Offline", count: teamMetrics.offlineCount, bar: "bg-slate-300" },
   ];
 
   const filters = [
@@ -216,89 +218,121 @@ export function TeamDashboardClient({
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Team overview"
-        description={`${organizationName} · ${new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date(now))}`}
-      />
-
       <section
-        aria-label="Team summary"
-        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        aria-label="Team right now"
+        className="rail animate-rise grid gap-px overflow-hidden rounded-2xl border border-slate-200 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_minmax(0,16rem)]"
       >
-        <StatCard
-          index={1}
-          icon={Activity}
-          href="#team-members"
-          label="Working now"
-          value={
-            <>
-              {teamMetrics.activeCount}
-              <span className="ml-1 text-base font-normal text-slate-500">
-                / {teamMetrics.totalEmployees}
+        <div className="flex flex-col justify-between gap-6 p-6">
+          <div>
+            <p className="min-h-5 text-sm text-slate-500">
+              {now ? new Intl.DateTimeFormat(undefined, { weekday: "long", month: "short", day: "numeric" }).format(new Date(now)) : ""}
+            </p>
+            <p className="mt-4 flex items-baseline gap-2">
+              <span className="text-6xl font-semibold tabular-nums tracking-tight text-slate-950">
+                {teamMetrics.activeCount}
               </span>
-            </>
-          }
-          hint={`${teamMetrics.offlineCount} offline`}
-        />
-        <StatCard
-          index={2}
-          icon={Coffee}
-          href="#team-members"
-          label="On break"
-          value={teamMetrics.breakCount}
-          hint={teamMetrics.breakCount > 0 ? "Back soon" : "Nobody on break"}
-        />
-        <StatCard
-          index={3}
-          icon={Clock}
-          href="/manager/analytics"
-          label="Hours today"
-          value={formatHours(teamMetrics.todaySeconds)}
-          hint="Finished and current shifts"
-        />
-        <StatCard
-          index={4}
-          icon={attentionCount > 0 ? AlertCircle : CheckCircle2}
-          tone={attentionCount > 0 ? "warning" : "neutral"}
-          label="Needs attention"
-          value={attentionCount}
-          hint={
-            attentionCount === 0 ? (
-              "You're all caught up"
-            ) : (
-              <span className="flex flex-wrap gap-x-3">
-                {pendingRequestCount > 0 && (
-                  <a href="#approvals" className="relative z-10 font-medium text-indigo-600 hover:underline">
-                    {pendingRequestCount} join{" "}
-                    {pendingRequestCount === 1 ? "request" : "requests"}
+              <span className="text-base text-slate-500">working now</span>
+            </p>
+            <p className="mt-1 text-sm text-slate-500">
+              {teamMetrics.breakCount} on break, {teamMetrics.offlineCount} offline, {teamMetrics.totalEmployees} in team
+            </p>
+          </div>
+          <div>
+            <p className="text-sm text-slate-500">Hours today</p>
+            <p className={`text-2xl font-semibold tabular-nums text-slate-950 ${now ? "" : "invisible"}`}>{formatHours(teamMetrics.todaySeconds)}</p>
+            <Link href="/manager/analytics" className="mt-1 inline-flex items-center gap-1 text-sm text-indigo-300 hover:underline">
+              Open activity <ChevronRight aria-hidden="true" className="size-3.5" />
+            </Link>
+          </div>
+        </div>
+
+        <div className="p-6 lg:border-x lg:border-slate-200">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-sm font-medium text-slate-900">On the floor</h2>
+            <span className="text-xs tabular-nums text-slate-500">
+              {Math.round((teamMetrics.activeCount / total) * 100)}% working
+            </span>
+          </div>
+          {employeeStatuses.length === 0 ? (
+            <p className="py-8 text-center text-sm text-slate-500">No one has joined this team yet</p>
+          ) : (
+            <div className="grid gap-5 sm:grid-cols-3">
+              {(["active", "paused", "offline"] as const).map((key) => {
+                const people = employeeStatuses.filter((e) => e.status === key);
+                const meta = {
+                  active: { label: "Working", dot: "bg-emerald-400", ring: "ring-emerald-400/70" },
+                  paused: { label: "On break", dot: "bg-amber-400", ring: "ring-amber-400/70" },
+                  offline: { label: "Offline", dot: "bg-slate-400", ring: "ring-slate-300/30" },
+                }[key];
+                return (
+                  <div key={key}>
+                    <p className="mb-2.5 flex items-center gap-2 text-xs text-slate-500">
+                      <span aria-hidden="true" className={`size-2 rounded-full ${meta.dot}`} />
+                      {meta.label}
+                      <span className="tabular-nums text-slate-400">{people.length}</span>
+                    </p>
+                    <ul className="flex flex-wrap gap-x-3 gap-y-4">
+                      {people.length === 0 && <li className="text-xs text-slate-400">None</li>}
+                      {people.map((emp) => (
+                        <li key={emp.userId}>
+                          <Link
+                            href={`/manager/members/${emp.userId}`}
+                            title={`${emp.name}${emp.lastApp && key === "active" ? ", " + emp.lastApp : ""}`}
+                            aria-label={`${emp.name}, ${meta.label.toLowerCase()}`}
+                            className={`block rounded-full ring-2 ring-offset-2 ring-offset-[var(--rail-bg)] transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-indigo-300 ${meta.ring}`}
+                          >
+                            <Avatar name={emp.name} size="md" />
+                          </Link>
+                          <p className="mt-2 max-w-12 truncate text-center text-xs text-slate-500">{emp.name.split(" ")[0]}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="p-6">
+          <h2 className="mb-4 text-sm font-medium text-slate-900">Needs attention</h2>
+          {attentionCount === 0 ? (
+            <p className="flex items-center gap-2 text-sm text-slate-500">
+              <CheckCircle2 aria-hidden="true" className="size-4 text-emerald-400" />
+              You are all caught up
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {pendingRequestCount > 0 && (
+                <li>
+                  <a href="#approvals" className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-100/50 px-3 py-2.5 text-sm text-slate-900 transition-colors hover:bg-slate-100">
+                    <span>
+                      {pendingRequestCount} join {pendingRequestCount === 1 ? "request" : "requests"}
+                    </span>
+                    <ChevronRight aria-hidden="true" className="size-4 text-slate-400" />
                   </a>
-                )}
-                {!reportUploaded && (
-                  <a href="#report" className="relative z-10 font-medium text-indigo-600 hover:underline">
-                    Report due
+                </li>
+              )}
+              {!reportUploaded && (
+                <li>
+                  <a href="#report" className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-100/50 px-3 py-2.5 text-sm text-slate-900 transition-colors hover:bg-slate-100">
+                    <span>Daily report is due</span>
+                    <ChevronRight aria-hidden="true" className="size-4 text-slate-400" />
                   </a>
-                )}
-              </span>
-            )
-          }
-        />
+                </li>
+              )}
+            </ul>
+          )}
+        </div>
       </section>
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-6">
           <Panel
             id="team-members"
             index={5}
             flush
             title="Team members"
-            description="Select a member to see their activity."
-            action={
-              teamMetrics.totalEmployees > 0 ? (
-                <span className="text-xs tabular-nums text-slate-500">
-                  {Math.round((teamMetrics.activeCount / total) * 100)}% working
-                </span>
-              ) : undefined
-            }
           >
             {teamMetrics.totalEmployees > 0 && (
               <div
@@ -306,19 +340,19 @@ export function TeamDashboardClient({
                 aria-label={segments
                   .map((segment) => `${segment.count} ${segment.label.toLowerCase()}`)
                   .join(", ")}
-                className="flex h-1.5 overflow-hidden bg-slate-100 dark:bg-slate-800"
+                className="flex h-1.5 overflow-hidden bg-slate-100 "
               >
                 {segments.map((segment) => (
                   <div
                     key={segment.key}
-                    className={`${segment.bar} h-full transition-[width] duration-700 ease-out`}
+                    className={`${segment.bar} h-full`}
                     style={{ width: `${(segment.count / total) * 100}%` }}
                   />
                 ))}
               </div>
             )}
 
-            <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 dark:border-slate-800">
+            <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 ">
               <div
                 role="group"
                 aria-label="Filter by status"
@@ -332,8 +366,8 @@ export function TeamDashboardClient({
                     onClick={() => setStatusFilter(item.key)}
                     className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                       statusFilter === item.key
-                        ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                        : "text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        ? "bg-primary text-primary-foreground"
+                        : "text-slate-600 hover:bg-slate-100 "
                     }`}
                   >
                     {item.label}
@@ -356,7 +390,7 @@ export function TeamDashboardClient({
                   placeholder="Search team members"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-8 w-full rounded-lg border border-slate-200 bg-white pr-3 pl-8 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700"
+                  className="h-8 w-full rounded-lg border border-slate-200 bg-card pr-3 pl-8 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 "
                 />
               </div>
             </div>
@@ -370,9 +404,9 @@ export function TeamDashboardClient({
                   action={
                     <Link
                       href="/manager/settings#invites"
-                      className="inline-flex h-9 items-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-500"
+                      className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                     >
-                      Invite Member
+                      Invite member
                     </Link>
                   }
                 />
@@ -387,7 +421,7 @@ export function TeamDashboardClient({
               <>
                 <div
                   aria-hidden="true"
-                  className="hidden grid-cols-[minmax(0,1.4fr)_8rem_minmax(0,1fr)_6rem_1rem] gap-4 border-b border-slate-100 bg-slate-50/70 px-5 py-2 text-xs font-medium text-slate-500 md:grid dark:border-slate-800 dark:bg-slate-900"
+                  className="hidden grid-cols-[minmax(0,1.4fr)_8rem_minmax(0,1fr)_6rem_1rem] gap-4 border-b border-slate-100 bg-slate-50/70 px-5 py-2 text-xs font-medium text-slate-500 md:grid "
                 >
                   <span>Member</span>
                   <span>Status</span>
@@ -395,13 +429,13 @@ export function TeamDashboardClient({
                   <span className="text-right">Shift</span>
                   <span />
                 </div>
-                <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                <ul className="divide-y divide-slate-100 ">
                   {filteredEmployees.map((emp) => (
                     <li key={emp.userId}>
                       <Link
                         id={`employee-card-${emp.userId}`}
                         href={`/manager/members/${emp.userId}`}
-                        className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 sm:px-5 md:grid-cols-[minmax(0,1.4fr)_8rem_minmax(0,1fr)_6rem_1rem] dark:hover:bg-slate-800/50"
+                        className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 sm:px-5 md:grid-cols-[minmax(0,1.4fr)_8rem_minmax(0,1fr)_6rem_1rem] "
                       >
                         <div className="flex min-w-0 items-center gap-3">
                           <Avatar name={emp.name} size="sm" />
@@ -464,7 +498,7 @@ export function TeamDashboardClient({
           {below}
         </div>
         {aside && (
-          <div className="grid min-w-0 items-start gap-6 md:grid-cols-2 xl:grid-cols-1">
+          <div className="grid min-w-0 items-start gap-6 md:grid-cols-2 2xl:grid-cols-1">
             {aside}
           </div>
         )}

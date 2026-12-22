@@ -42,17 +42,17 @@ const PRODUCTIVITY_STYLES: Record<
   Productive: {
     label: "Productive",
     bg: "bg-emerald-500/15",
-    text: "text-emerald-600",
+    text: "text-emerald-700",
   },
   Neutral: {
     label: "Neutral",
-    bg: "bg-violet-500/15",
-    text: "text-violet-600",
+    bg: "bg-slate-100",
+    text: "text-slate-600",
   },
   "Non-productive": {
     label: "Non-productive",
     bg: "bg-rose-500/15",
-    text: "text-rose-600",
+    text: "text-rose-700",
   },
   Unset: { label: "Not rated", bg: "bg-muted", text: "text-muted-foreground" },
 };
@@ -130,7 +130,7 @@ export function AppUsageTable({
                 onClick={() => setTab(t)}
                 className={`px-3 py-1 rounded-md font-medium capitalize transition-colors ${
                   tab === t
-                    ? "bg-background shadow-sm text-foreground"
+                    ? "bg-background  text-foreground"
                     : "text-muted-foreground"
                 }`}
               >
@@ -143,13 +143,13 @@ export function AppUsageTable({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
           {[
             {
-              label: "Total Tracked",
+              label: "Total tracked",
               value: formatDurationHHMMSS(totalTrackedSeconds),
               icon: Clock,
               color: "text-slate-400",
             },
             {
-              label: "Active Working",
+              label: "Active working",
               value: formatDurationHHMMSS(activeSeconds),
               icon: Activity,
               color: "text-slate-400",
@@ -173,7 +173,7 @@ export function AppUsageTable({
             >
               <Icon className={`w-4 h-4 shrink-0 ${color}`} />
               <div className="min-w-0">
-                <p className="text-[11px] text-muted-foreground font-medium  truncate">
+                <p className="text-xs text-muted-foreground font-medium  truncate">
                   {label}
                 </p>
                 <p className="text-base font-semibold font-mono leading-none mt-0.5">
@@ -258,7 +258,7 @@ export function AppUsageTable({
                           </td>
                           <td className="py-2.5 px-2">
                             <span
-                              className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full ${ps.bg} ${ps.text}`}
+                              className={`inline-block text-xs font-semibold px-2 py-0.5 rounded-full ${ps.bg} ${ps.text}`}
                             >
                               {ps.label}
                             </span>
@@ -267,7 +267,7 @@ export function AppUsageTable({
                             <div className="flex items-center justify-end gap-1.5">
                               <div className="w-14 bg-muted rounded-full h-1.5 hidden sm:block overflow-hidden">
                                 <div
-                                  className="rounded-full h-1.5 transition-all"
+                                  className="rounded-full h-1.5"
                                   style={{
                                     width: `${entry.activityPct}%`,
                                     backgroundColor:

@@ -1,13 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardFooter,
-} from "@/components/ui/card";
+import { Panel } from "@/components/ui/panel";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, Copy, Check, ShieldCheck, AlertCircle } from "lucide-react";
@@ -150,219 +144,153 @@ export function TeamCodeForm({
     <div className="space-y-6">
       {message && (
         <div
-          className={`flex items-center justify-between gap-4 rounded-xl px-4 py-3 text-sm font-medium ${
+          role="status"
+          className={`flex items-center justify-between gap-4 rounded-lg border px-4 py-3 text-sm ${
             message.type === "success"
-              ? "bg-emerald-50 text-emerald-800"
-              : "bg-rose-50 text-rose-800"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-rose-200 bg-rose-50 text-rose-800"
           }`}
         >
           <div className="flex items-center gap-2">
             {message.type === "success" ? (
-              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <ShieldCheck aria-hidden="true" className="size-4 shrink-0" />
             ) : (
-              <AlertCircle className="h-4 w-4 shrink-0" />
+              <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
             )}
             <span>{message.text}</span>
           </div>
           <button
+            type="button"
             onClick={() => setMessage(null)}
-            className="text-[11px] font-semibold uppercase opacity-70 hover:opacity-100"
+            className="rounded px-1 text-xs font-medium underline-offset-2 hover:underline"
           >
-            Close
+            Dismiss
           </button>
         </div>
       )}
 
-      <Card id="invites" className="border-slate-200/80 bg-white shadow-sm">
-        <CardHeader className="px-5 pt-5">
-          <CardTitle className="text-base font-semibold text-slate-900">
-            Invite a member
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-5 px-5 pb-5">
-          <div className="space-y-2 rounded-xl bg-slate-50 p-4">
-            <span className="text-xs uppercase font-semibold text-muted-foreground tracking-wider">
-              Join link
-            </span>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <div className="flex-1 bg-background px-3 py-2 rounded-lg border font-mono text-xs text-foreground truncate select-all">
-                {currentCode !== "NOT-SET"
-                  ? `/join/${currentCode}`
-                  : "No code set"}
-              </div>
-              <Button
-                variant="default"
-                size="sm"
-                className="h-10 shrink-0 rounded-xl px-4 text-sm"
-                onClick={handleCopyJoinLink}
-                disabled={currentCode === "NOT-SET"}
-              >
-                {isCopiedLink ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-400" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" />
-                )}
-                <span>{isCopiedLink ? "Link copied" : "Copy link"}</span>
-              </Button>
+      <Panel id="invites" title="Invite members" flush>
+        <SettingRow title="Join link" hint="Anyone with the link can ask to join.">
+          <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1 select-all truncate rounded-md border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-700">
+              {currentCode !== "NOT-SET" ? `/join/${currentCode}` : "No code set"}
             </div>
-          </div>
-
-          <form onSubmit={handleSendInvite} className="space-y-2">
-            <label
-              htmlFor="inviteEmail"
-              className="text-sm font-medium text-slate-700"
+            <Button
+              variant="outline"
+              onClick={handleCopyJoinLink}
+              disabled={currentCode === "NOT-SET"}
             >
-              Email address
-            </label>
-            <div className="flex gap-2 max-w-lg">
-              <div className="relative flex-1">
-                <Input
-                  id="inviteEmail"
-                  type="email"
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="name@company.com"
-                  className="h-11 rounded-xl border-slate-200 pl-3 text-sm"
-                  required
-                />
-              </div>
-              <Button
-                type="submit"
-                size="sm"
-                className="h-11 rounded-xl px-4 text-sm"
-                disabled={isPending}
-              >
-                {isPending ? "Sending..." : "Send invite"}
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card className="border-slate-200/80 bg-white shadow-sm">
-        <CardHeader className="px-5 pt-5">
-          <CardTitle className="text-base font-semibold text-slate-900">
-            Member approvals
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="px-5 pb-5">
-          <div className="flex items-start justify-between gap-4 rounded-xl bg-slate-50 p-4">
-            <div className="space-y-1">
-              <div className="font-semibold text-sm text-foreground flex items-center gap-2">
-                <span>Require approval to join</span>
-                <span
-                  className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
-                    requireApproval
-                      ? "bg-amber-500/10 text-amber-800 dark:text-amber-400 border-amber-500/30"
-                      : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
-                  }`}
-                >
-                  {requireApproval ? "On" : "Auto-approved"}
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground leading-relaxed max-w-xl">
-                New members need approval before they can clock in.
-              </p>
-            </div>
-
-            <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
-              <input
-                type="checkbox"
-                checked={requireApproval}
-                onChange={(e) => handleToggleApproval(e.target.checked)}
-                disabled={isPending}
-                aria-label="Require approval for new members"
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-muted peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600 peer-checked:border-indigo-600 border border-border"></div>
-            </label>
+              {isCopiedLink ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+              {isCopiedLink ? "Link copied" : "Copy link"}
+            </Button>
           </div>
-        </CardContent>
-      </Card>
+        </SettingRow>
+        <SettingRow title="Invite by email" hint="They get a link to accept.">
+          <form onSubmit={handleSendInvite} className="flex max-w-lg gap-2">
+            <Input
+              id="inviteEmail"
+              type="email"
+              aria-label="Email address"
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              placeholder="name@company.com"
+              required
+            />
+            <Button type="submit" disabled={isPending}>
+              {isPending ? "Sending…" : "Send invite"}
+            </Button>
+          </form>
+        </SettingRow>
+      </Panel>
 
-      <Card className="border-slate-200/80 bg-white shadow-sm">
-        <CardHeader className="px-5 pt-5">
-          <CardTitle className="text-base font-semibold text-slate-900">
-            Team code
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-5 px-5 pb-5">
-          <div className="flex flex-col justify-between gap-4 rounded-xl bg-slate-50 p-4 sm:flex-row sm:items-center">
-            <div className="space-y-1">
-              <span className="text-xs uppercase font-medium text-muted-foreground tracking-wider">
-                Team code
-              </span>
-              <div className="text-2xl font-mono font-bold tracking-widest text-primary">
-                {currentCode === "NOT-SET" ? "Not set" : currentCode}
-              </div>
-            </div>
+      <Panel id="joining" title="Joining" flush>
+        <SettingRow
+          title="Approve new members"
+          hint="New members need your approval before they can clock in."
+        >
+          <label className="relative inline-flex cursor-pointer items-center gap-3">
+            <input
+              type="checkbox"
+              checked={requireApproval}
+              onChange={(e) => handleToggleApproval(e.target.checked)}
+              disabled={isPending}
+              className="peer sr-only"
+            />
+            <span
+              aria-hidden="true"
+              className="relative h-6 w-11 rounded-full border border-slate-300 bg-slate-200 transition-colors after:absolute after:top-0.5 after:left-0.5 after:size-4.5 after:rounded-full after:bg-white after: after:transition-transform after:content-[''] peer-checked:border-primary peer-checked:bg-primary peer-checked:after:translate-x-5 peer-checked:after:bg-primary-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background peer-disabled:opacity-50"
+            />
+            <span className="text-sm text-slate-700">
+              {requireApproval ? "On" : "Off"}
+            </span>
+          </label>
+        </SettingRow>
+      </Panel>
+
+      <Panel id="team-code" title="Team code" flush>
+        <SettingRow title="Current code" hint="Members enter this to join.">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="font-mono text-xl font-medium tracking-widest text-slate-900">
+              {currentCode === "NOT-SET" ? "Not set" : currentCode}
+            </span>
             <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5 text-xs h-9"
-                onClick={handleCopyCode}
-              >
-                {isCopiedCode ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-500" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" />
-                )}
-                <span>{isCopiedCode ? "Copied!" : "Copy Code"}</span>
+              <Button variant="outline" size="sm" onClick={handleCopyCode}>
+                {isCopiedCode ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                {isCopiedCode ? "Copied" : "Copy code"}
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5 text-xs h-9"
-                disabled={isPending}
-                onClick={handleRegenerate}
-              >
+              <Button variant="outline" size="sm" disabled={isPending} onClick={handleRegenerate}>
                 <RefreshCw
-                  className={`h-3.5 w-3.5 ${isPending ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                  className={isPending ? "animate-spin" : undefined}
                 />
-                <span>Regenerate</span>
+                Regenerate
               </Button>
             </div>
           </div>
-
-          <form onSubmit={handleUpdateCode} className="space-y-3 pt-1">
-            <div className="space-y-1">
-              <label
-                htmlFor="customTeamCode"
-                className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-              >
-                Customize Team Code
-              </label>
-              <p className="text-xs text-muted-foreground">
-                Use 4–20 letters or numbers.
-              </p>
-            </div>
-            <div className="flex gap-2 max-w-md">
-              <Input
-                id="customTeamCode"
-                value={inputCode}
-                onChange={(e) => setInputCode(e.target.value.toUpperCase())}
-                placeholder="TRACK-XXXXXXXX"
-                className="font-mono uppercase tracking-wider h-10 text-xs"
-                required
-                minLength={8}
-                maxLength={20}
-              />
-              <Button
-                type="submit"
-                size="sm"
-                className="h-10 text-xs"
-                disabled={isPending || inputCode === currentCode}
-              >
-                {isPending ? "Saving..." : "Save Code"}
-              </Button>
-            </div>
+        </SettingRow>
+        <SettingRow
+          title="Custom code"
+          hint="Use 8–20 letters or numbers. The join link updates with it."
+        >
+          <form onSubmit={handleUpdateCode} className="flex max-w-md gap-2">
+            <Input
+              id="customTeamCode"
+              aria-label="Custom team code"
+              value={inputCode}
+              onChange={(e) => setInputCode(e.target.value.toUpperCase())}
+              placeholder="TRACK-XXXXXXXX"
+              className="font-mono text-sm uppercase"
+              required
+              minLength={8}
+              maxLength={20}
+            />
+            <Button type="submit" disabled={isPending || inputCode === currentCode}>
+              {isPending ? "Saving…" : "Save code"}
+            </Button>
           </form>
-        </CardContent>
-        <CardFooter className="border-t-0 bg-white px-6 pb-6 pt-0 text-sm text-slate-500 sm:px-8">
-          Updating this code also updates the join link.
-        </CardFooter>
-      </Card>
+        </SettingRow>
+      </Panel>
+    </div>
+  );
+}
+
+/** One setting: what it is on the left, its control on the right. */
+function SettingRow({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="grid gap-3 border-b border-slate-200 px-4 py-4 last:border-b-0 sm:px-5 md:grid-cols-[14rem_minmax(0,1fr)] md:gap-8">
+      <div>
+        <p className="text-sm font-medium text-slate-900">{title}</p>
+        {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+      </div>
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }

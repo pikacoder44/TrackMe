@@ -2,25 +2,16 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/card";
-import {
-  ProjectChart,
-  ProjectMetric,
-} from "@/components/dashboard/analytics/project-chart";
+import { Card } from "@/components/ui/card";
+import type { ProjectMetric } from "@/components/dashboard/analytics/project-chart";
 import {
   WeeklyChart,
   DailyMetric,
 } from "@/components/dashboard/analytics/weekly-chart";
-import { Clock, ClipboardCheck, Users } from "lucide-react";
+import { ClipboardCheck, Users } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
-import { StatCard } from "@/components/ui/stat-card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Panel } from "@/components/ui/panel";
 import {
   ExportCsvButton,
   CSVEntry,
@@ -153,79 +144,69 @@ export default async function AnalyticsPage() {
     };
   });
 
+  const projectRank = [...projectChartData].sort((x, y) => y.hours - x.hours);
+  const topHours = Math.max(projectRank[0]?.hours ?? 0, 1);
+  const weekTotal = weeklyChartData.reduce((sum, d) => sum + d.hours, 0);
+
   return (
-    <div className="max-w-6xl space-y-8">
-      <PageHeader
-        title="Team activity"
-        breadcrumbs={[{ label: "Team overview", href: "/manager" }, { label: "Activity" }]}
-        description="Hours logged by your team, across projects and days."
-        actions={
-          <ExportCsvButton
-            entries={csvExportEntries}
-            filename="trackme-analytics.csv"
-            label="Export Report (CSV)"
-          />
-        }
-      />
+    <div className="space-y-6">
+      <section
+        aria-label="Summary"
+        className="rail animate-rise flex flex-col gap-8 rounded-2xl border border-slate-200 p-6 sm:p-8 lg:flex-row lg:items-end lg:justify-between"
+      >
+        <div>
+          <h1 className="text-sm text-slate-500">Team activity</h1>
+          <p className="mt-3 flex items-baseline gap-2">
+            <span className="text-6xl font-semibold tabular-nums tracking-tight text-slate-950">{totalHours}</span>
+            <span className="text-lg text-slate-500">hours logged</span>
+          </p>
+          <p className="mt-2 text-sm text-slate-500">
+            {entries.length} work {entries.length === 1 ? "entry" : "entries"} from {memberCount || 0} team{" "}
+            {(memberCount || 0) === 1 ? "member" : "members"}. {weekTotal.toFixed(1)}h in the last 7 days.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/manager/members"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 px-4 text-sm text-slate-900 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ClipboardCheck aria-hidden="true" className="size-4" />
+            {(pendingCount || 0) > 0 ? `${pendingCount} waiting for review` : "Nothing waiting for review"}
+          </Link>
+          <ExportCsvButton entries={csvExportEntries} filename="trackme-analytics.csv" label="Export Report (CSV)" />
+        </div>
+      </section>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard
-          index={1}
-          icon={Clock}
-          label="Total hours logged"
-          value={`${totalHours}h`}
-          hint={`${entries.length} work ${entries.length === 1 ? "entry" : "entries"}`}
-        />
-        <StatCard
-          index={2}
-          icon={Users}
-          tone="success"
-          href="/manager#team-members"
-          label="Team members"
-          value={memberCount || 0}
-        />
-        <StatCard
-          index={3}
-          icon={ClipboardCheck}
-          tone={(pendingCount || 0) > 0 ? "warning" : "success"}
-          href="/manager/members"
-          label="Waiting for review"
-          value={pendingCount || 0}
-          hint={
-            (pendingCount || 0) > 0 ? (
-              <Link
-                href="/manager/members"
-                className="relative z-10 font-medium text-indigo-600 hover:underline"
-              >
-                Review now
-              </Link>
-            ) : (
-              "All caught up"
-            )
-          }
-        />
-      </div>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <Panel index={2} title="Weekly activity" description="Hours worked over the last 7 days">
+          <WeeklyChart data={weeklyChartData} />
+        </Panel>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card style={{ "--i": 4 } as React.CSSProperties} className="animate-rise shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-base">Hours per Project</CardTitle>
-            <CardDescription>Work time by project</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ProjectChart data={projectChartData} />
-          </CardContent>
-        </Card>
-
-        <Card style={{ "--i": 5 } as React.CSSProperties} className="animate-rise shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-base">Weekly Activity Trend</CardTitle>
-            <CardDescription>Hours worked over the last 7 days</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <WeeklyChart data={weeklyChartData} />
-          </CardContent>
-        </Card>
+        <Panel index={3} title="Hours per project" description="Ranked by time worked">
+          {projectRank.length === 0 ? (
+            <p className="py-6 text-center text-sm text-slate-500">No hours logged yet</p>
+          ) : (
+            <ol className="space-y-4">
+              {projectRank.map((project, i) => (
+                <li key={project.name}>
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="flex min-w-0 items-baseline gap-2">
+                      <span className="font-mono text-xs text-slate-500">{i + 1}</span>
+                      <span className="truncate font-medium text-slate-900">{project.name}</span>
+                    </span>
+                    <span className="tabular-nums text-slate-600">{project.hours}h</span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 rounded-full bg-slate-100">
+                    <div
+                      className={i === 0 ? "h-full rounded-full bg-indigo-500" : "h-full rounded-full bg-slate-400"}
+                      style={{ width: `${(project.hours / topHours) * 100}%` }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Panel>
       </div>
     </div>
   );

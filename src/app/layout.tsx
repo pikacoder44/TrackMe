@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Script from "next/script";
 import { Geist, Geist_Mono } from "next/font/google";
 import { SupabaseHealthBanner } from "@/components/supabase-health-banner";
 import "./globals.css";
@@ -19,6 +18,14 @@ export const metadata: Metadata = {
   description: "Track shifts, team activity, and work history with TrackMe.",
 };
 
+const THEME_SCRIPT = `try {
+  var isDark = localStorage.getItem("theme") === "dark";
+  document.documentElement.classList.toggle("dark", isDark);
+  document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+} catch (e) {
+  document.documentElement.style.colorScheme = "light";
+}`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -26,17 +33,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        {/* Runs before first paint so the saved theme never flashes. html carries suppressHydrationWarning because this script edits its class. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">
-        <Script id="theme-preference" strategy="beforeInteractive">
-          {`try {
-            const theme = localStorage.getItem("theme");
-            const isDark = theme === "dark";
-            document.documentElement.classList.toggle("dark", isDark);
-            document.documentElement.style.colorScheme = isDark ? "dark" : "light";
-          } catch {
-            document.documentElement.style.colorScheme = "light";
-          }`}
-        </Script>
         <SupabaseHealthBanner />
         {children}
       </body>

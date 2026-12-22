@@ -1,3 +1,4 @@
+import { AuthSplit } from "@/components/ui/auth-aside";
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -38,27 +39,27 @@ export default async function JoinPage({ params }: JoinPageProps) {
 
   if (!org) {
     return (
-      <div className="flex min-h-screen items-center justify-center p-4 bg-slate-50 dark:bg-slate-950">
-        <Card className="w-full max-w-md shadow-sm border-slate-200">
+      <AuthSplit title="You have been invited to a team">
+        <Card className="w-full max-w-md  border-slate-200">
           <CardHeader className="space-y-2 text-center">
-            <div className="mx-auto h-12 w-12 rounded-full bg-destructive/10 text-destructive flex items-center justify-center">
+            <div className="mx-auto size-10 rounded-md bg-destructive/10 text-destructive flex items-center justify-center">
               <AlertCircle className="w-6 h-6" />
             </div>
-            <CardTitle className="text-xl font-bold">Invalid Team Link</CardTitle>
+            <CardTitle className="text-xl font-semibold">Invalid Team Link</CardTitle>
             <CardDescription className="text-sm">
               The team join code <code className="font-mono font-semibold text-foreground">{cleanCode}</code> was not found or has been revoked by the manager.
             </CardDescription>
           </CardHeader>
           <CardFooter className="flex flex-col gap-2 pt-2">
             <Link href="/register" className="w-full">
-              <Button className="w-full">Register with Another Code</Button>
+              <Button className="w-full">Use another code</Button>
             </Link>
             <Link href="/login" className="w-full">
-              <Button variant="outline" className="w-full">Back to Login</Button>
+              <Button variant="outline" className="w-full">Back to login</Button>
             </Link>
           </CardFooter>
         </Card>
-      </div>
+      </AuthSplit>
     )
   }
 
@@ -67,17 +68,14 @@ export default async function JoinPage({ params }: JoinPageProps) {
   } = await supabase.auth.getUser()
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4 bg-slate-50 dark:bg-slate-950 relative overflow-hidden">
+    <AuthSplit title="Join your team on TrackMe" aside="Clock in, take breaks and see your own hours.">
 
-      <Card className="w-full max-w-lg shadow-sm border-slate-200 bg-white">
+      <Card className="w-full max-w-lg  border-slate-200 bg-card">
         <CardHeader className="space-y-3 text-center">
-          <div className="mx-auto h-12 w-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold">
+          <div className="mx-auto size-10 rounded-md bg-muted text-slate-700 flex items-center justify-center">
             <Building2 className="w-6 h-6" />
           </div>
           <div className="space-y-1">
-            <span className="text-xs font-medium text-slate-600 bg-muted px-2.5 py-1 rounded-full border">
-              Official Team Invitation
-            </span>
             <CardTitle className="text-xl font-semibold tracking-tight pt-1">
               Join {org.name}
             </CardTitle>
@@ -88,21 +86,21 @@ export default async function JoinPage({ params }: JoinPageProps) {
         </CardHeader>
 
         <CardContent className="space-y-4 pb-4">
-          <div className="p-4 rounded-xl bg-muted/40 border border-border/80 space-y-2">
+          <div className="p-4 rounded-lg bg-muted/40 border border-border/80 space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-muted-foreground font-medium">Team Secret Code:</span>
-              <span className="font-mono font-bold text-foreground text-sm tracking-wider px-2 py-0.5 rounded bg-background border">
+              <span className="text-muted-foreground font-medium">Team Code</span>
+              <span className="font-mono text-sm text-foreground">
                 {cleanCode}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs pt-1 border-t border-border/40">
-              <span className="text-muted-foreground font-medium">Approval Policy:</span>
-              <span className={`inline-flex items-center gap-1 font-semibold ${org.require_approval ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+              <span className="text-muted-foreground font-medium">Joining</span>
+              <span className={`inline-flex items-center gap-1 font-semibold ${org.require_approval ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
                 {org.require_approval ? (
-                  <>Manager Approval Required</>
+                  <>Manager approval needed</>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Instant Onboarding
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Instant access
                   </>
                 )}
               </span>
@@ -118,7 +116,7 @@ export default async function JoinPage({ params }: JoinPageProps) {
           {user ? (
             <Link href={`/register?code=${cleanCode}`} className="w-full">
               <Button className="w-full h-11 text-sm font-medium">
-                Continue to Register Account
+                Continue
                 <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
             </Link>
@@ -126,25 +124,25 @@ export default async function JoinPage({ params }: JoinPageProps) {
             <>
               <Link href={`/register?code=${cleanCode}`} className="w-full">
                 <Button className="w-full h-11 text-sm font-medium">
-                  Create Account with This Team
+                  Create account with this team
                   <ArrowRight className="w-4 h-4 ml-2" />
                 </Button>
               </Link>
               <Link href={`/login`} className="w-full">
                 <Button variant="outline" className="w-full h-11 text-sm">
-                  Already have an account? Sign In
+                  Already have an account? Sign in
                 </Button>
               </Link>
             </>
           )}
 
-          <p className="text-[11px] text-muted-foreground text-center">
+          <p className="text-xs text-muted-foreground text-center">
             <Link href="/" className="hover:text-foreground transition-colors">
               Back to TrackMe Home
             </Link>
           </p>
         </CardFooter>
       </Card>
-    </div>
+    </AuthSplit>
   )
 }

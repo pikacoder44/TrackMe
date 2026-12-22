@@ -364,7 +364,7 @@ export default async function ManagerDashboardPage() {
         return (
           <aside
             key={reminder.id}
-            className={`rounded-xl border px-4 py-3 ${REMINDER_STYLES[level]}`}
+            className={`rounded-lg border px-4 py-3 ${REMINDER_STYLES[level]}`}
             role="status"
           >
             <p className="font-semibold">Report reminder ({level} of 3)</p>

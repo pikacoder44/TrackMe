@@ -4,11 +4,11 @@ import {
   CardHeader,
   CardTitle,
   CardDescription,
-  CardContent,
 } from "@/components/ui/card";
 import { CheckCircle2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ClockIllustration } from "@/components/ui/clock-illustration";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import Link from "next/link";
@@ -83,104 +83,87 @@ export default async function ApprovalsPage() {
     .eq("approval_status", "pending")
     .order("started_at", { ascending: false });
 
+  const pendingCount = pendingEntries?.length || 0;
+  const pendingSeconds = (pendingEntries || []).reduce((total, entry) => total + (entry.duration_seconds || 0), 0);
+
   return (
-    <div className="max-w-6xl space-y-6">
-      <PageHeader
-        title="Work approvals"
-        description="Review hours your team submitted for approval."
-        breadcrumbs={[{ label: "Team overview", href: "/manager" }, { label: "Approvals" }]}
-        actions={
+    <div className="space-y-6">
+      <div className="animate-rise">
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Work approvals</h1>
+        <p className="mt-1 text-sm text-slate-500">Review hours your team submitted for approval</p>
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
+        <section aria-label="Queue summary" className="rail animate-rise rounded-2xl border border-slate-200 p-6">
+          <p className="text-sm text-slate-500">Waiting for review</p>
+          <p className="mt-2 text-6xl font-semibold tabular-nums tracking-tight text-slate-950">{pendingCount}</p>
+          <p className="mt-2 text-sm text-slate-500">
+            {pendingCount > 0 ? `${formatSeconds(pendingSeconds)} to approve` : "Nothing to approve"}
+          </p>
           <Link
             href="/manager/analytics"
-            className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="mt-6 inline-flex h-10 items-center rounded-lg border border-slate-300 px-4 text-sm text-slate-900 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             View team activity
           </Link>
-        }
-      />
+        </section>
 
-      <Card
-        style={{ "--i": 1 } as React.CSSProperties}
-        className="animate-rise border-slate-200/80 bg-white shadow-sm"
-      >
-        <CardHeader className="px-5 pt-5">
-          <CardTitle className="text-base font-semibold text-slate-900">
-            Pending entries
-          </CardTitle>
-          <CardDescription className="text-slate-500">
-            {pendingEntries?.length || 0} waiting for review
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="px-5 pb-5">
-          {!pendingEntries || pendingEntries.length === 0 ? (
-            <EmptyState
-              icon={CheckCircle2}
-              title="You're all caught up"
-              description="New hours from your team will show up here for review."
-              action={
-                <Link
-                  href="/manager"
-                  className="inline-flex h-9 items-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-500"
-                >
-                  Back to team overview
-                </Link>
-              }
-            />
-          ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {pendingEntries.map((entry) => {
-                const project = Array.isArray(entry.project)
-                  ? entry.project[0]
-                  : entry.project;
-                const member = Array.isArray(entry.user)
-                  ? entry.user[0]
-                  : entry.user;
-                return (
-                  <div
-                    key={entry.id}
-                    className="flex flex-col justify-between gap-4 py-5 text-sm sm:flex-row sm:items-center"
+        <div className="min-w-0">
+          {pendingCount === 0 ? (
+            <Card style={{ "--i": 1 } as React.CSSProperties} className="animate-rise border-slate-200 bg-card">
+              <EmptyState
+                icon={CheckCircle2}
+                illustration={<ClockIllustration src="/illustrations/stamp.html" className="-mb-2 h-44 w-56 border-0" />}
+                title="You're all caught up"
+                description="New hours from your team will show up here for review."
+                action={
+                  <Link
+                    href="/manager"
+                    className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
                   >
+                    Back to team overview
+                  </Link>
+                }
+              />
+            </Card>
+          ) : (
+            <ul className="space-y-3">
+              {(pendingEntries || []).map((entry, index) => {
+                const project = Array.isArray(entry.project) ? entry.project[0] : entry.project;
+                const member = Array.isArray(entry.user) ? entry.user[0] : entry.user;
+                return (
+                  <li
+                    key={entry.id}
+                    style={{ "--i": index + 1 } as React.CSSProperties}
+                    className="animate-rise grid gap-4 rounded-xl border border-slate-200 bg-card p-4 sm:grid-cols-[6rem_minmax(0,1fr)_auto] sm:items-center sm:p-5"
+                  >
+                    <div>
+                      <p className="text-2xl font-semibold tabular-nums tracking-tight text-slate-900">{formatSeconds(entry.duration_seconds)}</p>
+                      <p className="text-xs text-slate-500">{new Date(entry.started_at).toLocaleDateString()}</p>
+                    </div>
                     <div className="flex min-w-0 items-start gap-3">
-                      <Avatar
-                        name={
-                          member?.full_name || member?.email || "Team member"
-                        }
-                      />
+                      <Avatar name={member?.full_name || member?.email || "Team member"} />
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <Link
                             href={`/manager/members/${entry.user_id}`}
                             className="font-medium text-slate-900 hover:text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                           >
-                            {member?.full_name ||
-                              member?.email ||
-                              "Team member"}
+                            {member?.full_name || member?.email || "Team member"}
                           </Link>
-                          <StatusBadge tone="brand">
-                            {project?.name || "General"}
-                          </StatusBadge>
+                          <StatusBadge tone="brand">{project?.name || "General"}</StatusBadge>
                         </div>
-                        <p className="text-sm text-slate-600">
-                          {entry.description || "No description"}
-                        </p>
-                        <p className="text-xs tabular-nums text-slate-500">
-                          {new Date(entry.started_at).toLocaleDateString()} ·{" "}
-                          {formatSeconds(entry.duration_seconds)}
-                        </p>
+                        <p className="text-sm text-slate-600">{entry.description || "No description"}</p>
                       </div>
                     </div>
-
-                    <ApprovalActionButtons
-                      entryId={entry.id}
-                      organizationId={entry.organization_id}
-                    />
-                  </div>
+                    <ApprovalActionButtons entryId={entry.id} organizationId={entry.organization_id} />
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </div>
   );
 }

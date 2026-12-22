@@ -52,8 +52,8 @@ export default async function MemberLayout({
         {
           title: "Work",
           items: [
-            { href: "/member", label: "My Shift", icon: "shift" },
-            { href: "/member/history", label: "Work History", icon: "history" },
+            { href: "/member", label: "My shift", icon: "shift" },
+            { href: "/member/history", label: "Work history", icon: "history" },
           ],
         },
         {

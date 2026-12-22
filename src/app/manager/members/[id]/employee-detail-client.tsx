@@ -1,6 +1,7 @@
 "use client";
 
 import { AppIcon } from "@/components/ui/app-icon";
+import { useMounted } from "@/components/dashboard/use-mounted";
 import { useMemo } from "react";
 import Link from "next/link";
 import { useLiveRefresh } from "@/components/dashboard/use-live-refresh";
@@ -20,9 +21,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import {
   Sparkles,
-  Coffee,
   Monitor,
-  CheckCircle,
 } from "lucide-react";
 
 interface EmployeeDetailClientProps {
@@ -38,6 +37,7 @@ export function EmployeeDetailClient({
   organizationId,
   organizationName,
 }: EmployeeDetailClientProps) {
+  const mounted = useMounted();
   useLiveRefresh(organizationId, `employee:${employee.userId}`);
 
   const employeeEvents = useMemo(() => {
@@ -64,7 +64,7 @@ export function EmployeeDetailClient({
   const statusConfig = STATUS_CONFIG[employee.status];
 
   return (
-    <div className="max-w-6xl space-y-8 pb-12">
+    <div className="space-y-6 pb-12">
       <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-center">
         <Breadcrumbs
           className="mb-0"
@@ -79,129 +79,92 @@ export function EmployeeDetailClient({
           </span>
           <Link
             href="/manager/members"
-            className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-card px-3 text-sm font-medium text-slate-700  hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             Approvals
           </Link>
         </div>
       </div>
 
-      <div className="animate-rise space-y-6 rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <section aria-label="Member summary" className="rail animate-rise grid gap-px overflow-hidden rounded-2xl border border-slate-200 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,14rem)]">
+        <div className="p-6">
           <div className="flex items-center gap-4">
             <Avatar name={employee.name} size="lg" />
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-                  {employee.name}
-                </h1>
+                <h1 className="text-xl font-semibold tracking-tight text-slate-950">{employee.name}</h1>
                 <StatusBadge
                   dot
                   live={employee.status === "active"}
-                  tone={
-                    employee.status === "active"
-                      ? "success"
-                      : employee.status === "paused"
-                        ? "warning"
-                        : "neutral"
-                  }
+                  tone={employee.status === "active" ? "success" : employee.status === "paused" ? "warning" : "neutral"}
                 >
                   {statusConfig.label}
                 </StatusBadge>
               </div>
-              <p className="mt-1 text-sm text-slate-500">{employee.email}</p>
+              <p className="mt-1 truncate text-sm text-slate-500">{employee.email}</p>
             </div>
           </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            {employee.startedAt && employee.status !== "offline" ? (
-              <div className="flex min-w-50 items-center gap-3">
-                <div>
-                  <p className="text-sm font-medium text-slate-500">
-                    Shift time
-                  </p>
-                  <p className="font-mono text-lg font-semibold tabular-nums text-slate-900">
-                    <SessionTimer startedAt={employee.startedAt} />
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="min-w-50">
-                <div>
-                  <p className="text-sm font-medium text-slate-500">Shift</p>
-                  <p className="text-sm font-medium text-slate-700">Offline</p>
-                </div>
-              </div>
-            )}
+          <div className="mt-6">
+            <p className="text-sm text-slate-500">{employee.startedAt && employee.status !== "offline" ? "Shift time" : "Shift"}</p>
+            <p className="font-mono text-3xl font-medium tabular-nums text-slate-950">
+              {employee.startedAt && employee.status !== "offline" ? <SessionTimer startedAt={employee.startedAt} /> : <span className="text-xl text-slate-600">Offline</span>}
+            </p>
           </div>
         </div>
 
-        <div className="border-t border-slate-100 pt-5">
-          <h2 className="mb-3 text-sm font-semibold text-slate-900">
-            Current activity
-          </h2>
+        <div className="p-6 lg:border-x lg:border-slate-200">
+          <h2 className="text-sm text-slate-500">Current activity</h2>
           {employee.status === "active" && employee.lastWindow ? (
-            <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-4">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-foreground">
-                    {employee.lastApp || "Web Browser"}
-                  </span>
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
-                    Focused Tab
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground truncate mt-0.5">
-                  {employee.lastWindow}
+            <div className="mt-3 flex items-start gap-3">
+              <AppIcon app={employee.lastApp} size={36} />
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-950">
+                  {employee.lastApp || "Web Browser"}
+                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-300">Focused tab</span>
                 </p>
+                <p className="mt-1 truncate text-xs text-slate-500">{employee.lastWindow}</p>
               </div>
-            </div>
-          ) : employee.status === "paused" ? (
-            <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-              On break
             </div>
           ) : (
-            <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
-              No activity yet.
-            </div>
+            <p className="mt-3 text-sm text-slate-600">{employee.status === "paused" ? "On break" : "No activity yet"}</p>
           )}
+          <dl className="mt-6 grid grid-cols-2 gap-4">
+            <div>
+              <dt className="text-xs text-slate-500">Working time, past 12 hours</dt>
+              <dd className="mt-1 font-mono text-lg tabular-nums text-slate-950">{formatDurationHHMMSS(appUsage.activeSeconds)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-500">Inactive time</dt>
+              <dd className="mt-1 font-mono text-lg tabular-nums text-slate-950">{formatDurationHHMMSS(appUsage.idleSeconds)}</dd>
+            </div>
+          </dl>
         </div>
-      </div>
 
-      <div style={{ "--i": 1 } as React.CSSProperties} className="animate-rise grid grid-cols-1 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm md:grid-cols-3 md:divide-x md:divide-y-0">
-        <div className="p-5 sm:p-6">
-          <p className="text-sm font-medium text-slate-500">Working time</p>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-slate-900">
-            {formatDurationHHMMSS(appUsage.activeSeconds)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">Past 12 hours</p>
+        <div className="flex items-center gap-4 p-6 lg:flex-col lg:justify-center">
+          <div className="relative size-28 shrink-0">
+            <svg viewBox="0 0 120 120" aria-hidden="true" className="size-full -rotate-90">
+              <circle cx="60" cy="60" r="52" fill="none" strokeWidth="8" className="stroke-slate-200" />
+              <circle cx="60" cy="60" r="52" fill="none" strokeWidth="8" strokeLinecap="round" strokeDasharray={2 * Math.PI * 52} strokeDashoffset={2 * Math.PI * 52 * (1 - productivityScore / 100)} className="stroke-emerald-400" />
+            </svg>
+            <span className="absolute inset-0 flex items-center justify-center text-2xl font-semibold tabular-nums text-slate-950">{productivityScore}%</span>
+          </div>
+          <p className="text-sm text-slate-500 lg:text-center">Productivity</p>
         </div>
-        <div className="p-5 sm:p-6">
-          <p className="text-sm font-medium text-slate-500">Inactive time</p>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-slate-900">
-            {formatDurationHHMMSS(appUsage.idleSeconds)}
-          </p>
-        </div>
-        <div className="p-5 sm:p-6">
-          <p className="text-sm font-medium text-slate-500">Productivity</p>
-          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-slate-900">
-            {productivityScore}%
-          </p>
-        </div>
-      </div>
+      </section>
 
-      <div style={{ "--i": 2 } as React.CSSProperties} className="animate-rise space-y-4 rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+      <div style={{ "--i": 2 } as React.CSSProperties} className="animate-rise space-y-4 rounded-lg border border-slate-200 bg-card p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-4">
           <div>
-            <h3 className="text-lg font-semibold tracking-tight text-slate-900">
-              App &amp; Website Usage Breakdown
+            <h3 className="text-sm font-medium text-slate-900">
+              Apps and websites
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
               App and website time
             </p>
           </div>
-          <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-muted text-muted-foreground self-start sm:self-auto">
-            {appUsage.entries.length} Applications Recorded
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-muted text-slate-600 self-start sm:self-auto">
+            {appUsage.entries.length} {appUsage.entries.length === 1 ? "app" : "apps"}
           </span>
         </div>
 
@@ -216,7 +179,7 @@ export function EmployeeDetailClient({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Apps and websites table">
             <table className="w-full text-xs">
               <thead className="bg-muted/40 border-b">
                 <tr>
@@ -227,7 +190,7 @@ export function EmployeeDetailClient({
                     Category
                   </th>
                   <th className="text-left font-semibold text-muted-foreground py-3 px-4">
-                    Productivity Tag
+                    Productivity tag
                   </th>
                   <th className="text-right font-semibold text-muted-foreground py-3 px-4">
                     Activity Level %
@@ -266,7 +229,7 @@ export function EmployeeDetailClient({
 
                       <td className="py-3.5 px-4">
                         <span
-                          className={`inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${pStyle.bg} ${pStyle.text}`}
+                          className={`inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full ${pStyle.bg} ${pStyle.text}`}
                         >
                           {pStyle.label}
                         </span>
@@ -276,14 +239,14 @@ export function EmployeeDetailClient({
                         <div className="flex items-center justify-end gap-2">
                           <div className="w-16 bg-muted rounded-full h-1.5 hidden sm:block overflow-hidden">
                             <div
-                              className="rounded-full h-1.5 transition-all"
+                              className="rounded-full h-1.5"
                               style={{
                                 width: `${entry.activityPct}%`,
                                 backgroundColor: pStyle.bar,
                               }}
                             />
                           </div>
-                          <span className="font-mono font-bold text-foreground">
+                          <span className="font-mono font-semibold text-foreground">
                             {entry.activityPct}%
                           </span>
                         </div>
@@ -293,7 +256,7 @@ export function EmployeeDetailClient({
                         {entry.inactivePct}%
                       </td>
 
-                      <td className="py-3.5 px-4 text-right font-mono font-bold text-foreground text-sm">
+                      <td className="py-3.5 px-4 text-right font-mono font-semibold text-foreground text-sm">
                         {formatDurationHHMMSS(entry.seconds)}
                       </td>
                     </tr>
@@ -305,18 +268,18 @@ export function EmployeeDetailClient({
         )}
       </div>
 
-      <div className="space-y-4 rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6">
+      <div className="space-y-4 rounded-lg border border-slate-200 bg-card p-5 sm:p-6">
         <div className="flex items-center justify-between border-b pb-4">
           <div>
-            <h3 className="text-lg font-semibold tracking-tight text-slate-900">
-              Recent Activity
+            <h3 className="text-sm font-medium text-slate-900">
+              Recent activity
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
               App and window activity
             </p>
           </div>
-          <div className="flex items-center gap-1.5 text-xs text-emerald-600 bg-emerald-500/10 px-2.5 py-1 rounded-full font-medium">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          <div className="flex items-center gap-1.5 text-xs text-emerald-700 bg-emerald-500/10 px-2.5 py-1 rounded-full font-medium">
+            <span className="relative size-1.5 rounded-full bg-emerald-500 text-emerald-500 live-dot" />
             Live
           </div>
         </div>
@@ -327,69 +290,44 @@ export function EmployeeDetailClient({
             <p className="text-sm font-semibold">No activity yet.</p>
           </div>
         ) : (
-          <div
-            className="divide-y divide-border/60 max-h-96 overflow-y-auto"
+          <ol
+            className="max-h-[34rem] overflow-y-auto" tabIndex={0} aria-label="Recent activity"
           >
             {employeeEvents.slice(0, 30).map((event) => {
               const eventDate = new Date(event.recordedAt);
-              const formattedTime = eventDate.toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit",
-              });
+              const formattedTime = mounted
+                ? eventDate.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+                : "";
 
               const isActive = event.eventType === "active_tick";
               const isBreak = event.eventType.includes("break");
+              const label = isActive ? "Active" : isBreak ? "Break" : "Idle";
 
               return (
-                <div
+                <li
                   key={event.id}
-                  className="py-3 px-2 flex items-start justify-between gap-4 hover:bg-muted/20 transition-colors rounded-lg"
+                  className="relative flex gap-3 py-2.5 pl-6 before:absolute before:left-[5px] before:top-0 before:bottom-0 before:w-px before:bg-slate-200 first:before:top-5 last:before:bottom-auto last:before:h-5"
                 >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <AppIcon app={event.appName} size={28} className="mt-0.5" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-xs text-foreground truncate">
-                          {event.appName || "Web Browser"}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground font-mono">
-                          • {formattedTime}
-                        </span>
-                      </div>
-                      <p className="text-xs text-muted-foreground truncate mt-0.5 max-w-xl">
-                        {event.windowTitle || "Active Browser Tab"}
-                      </p>
-                    </div>
+                  <span aria-hidden="true" className={`absolute left-0 top-[1.15rem] size-[11px] rounded-full ring-4 ring-card ${isActive ? "bg-emerald-500" : isBreak ? "bg-amber-500" : "bg-slate-400"}`} />
+                  <AppIcon app={event.appName} size={28} className="mt-0.5 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {event.appName || "Web Browser"}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {event.windowTitle || "Active browser tab"}
+                    </p>
                   </div>
-
-                  <span
-                    className={`shrink-0 text-[10px] font-semibold px-2.5 py-0.5 rounded-full flex items-center gap-1 ${
-                      isActive
-                        ? "bg-emerald-500/10 text-emerald-600"
-                        : isBreak
-                          ? "bg-amber-500/10 text-amber-600"
-                          : "bg-muted text-muted-foreground"
-                    }`}
-                  >
-                    {isActive ? (
-                      <>
-                        <CheckCircle className="w-3 h-3" />
-                        Active
-                      </>
-                    ) : isBreak ? (
-                      <>
-                        <Coffee className="w-3 h-3" />
-                        Break
-                      </>
-                    ) : (
-                      "Idle"
-                    )}
-                  </span>
-                </div>
+                  <div className="shrink-0 text-right">
+                    <p className="font-mono text-xs tabular-nums text-foreground">{formattedTime}</p>
+                    <p className={`text-xs font-medium ${isActive ? "text-emerald-700" : isBreak ? "text-amber-700" : "text-muted-foreground"}`}>{label}</p>
+                  </div>
+                </li>
               );
             })}
-          </div>
+          </ol>
         )}
+      </div>
       </div>
     </div>
   );

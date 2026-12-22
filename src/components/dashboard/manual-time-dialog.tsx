@@ -56,14 +56,14 @@ export function ManualTimeDialog({
           </Button>
         }
       />
-      <DialogContent className="rounded-xl border-slate-200/80 bg-white p-5 sm:max-w-md sm:p-6">
+      <DialogContent className="rounded-lg border-slate-200 bg-card p-5 sm:max-w-md sm:p-6">
         <DialogHeader>
           <DialogTitle>Log work time</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+            <div className="rounded-lg bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
               {error}
             </div>
           )}
@@ -75,7 +75,7 @@ export function ManualTimeDialog({
             <select
               id="modal-projectId"
               name="projectId"
-              className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+              className="h-10 w-full rounded-lg border border-slate-200 bg-card px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
             >
               <option value="">No Project (General)</option>
               {projects.map((p) => (
@@ -127,7 +127,7 @@ export function ManualTimeDialog({
               className="h-10 rounded-lg px-4"
               disabled={isPending}
             >
-              {isPending ? "Logging..." : "Save Entry"}
+              {isPending ? "Logging..." : "Save entry"}
             </Button>
           </DialogFooter>
         </form>

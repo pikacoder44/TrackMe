@@ -1,5 +1,6 @@
 "use client";
 
+import { AuthAside } from "@/components/ui/auth-aside";
 import { useState, useTransition, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -57,23 +58,20 @@ function RegisterContent() {
           }
         }
       `}</style>
-      <Card className="w-full max-w-lg shadow-sm border-slate-200 bg-white">
+      <Card className="w-full max-w-lg  border-slate-200 bg-card">
         <CardHeader className="space-y-2">
           <div className="flex items-center justify-between">
             <Link href="/" className="flex items-center gap-2 group">
-              <div className="h-8 w-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center font-bold text-sm shadow-sm group-hover:scale-105 transition-transform duration-300">
+              <div className="size-7 rounded-md bg-primary text-primary-foreground flex items-center justify-center font-semibold text-sm">
                 T
               </div>
               <span className="font-semibold text-lg tracking-tight">
                 TrackMe
               </span>
             </Link>
-            <span className="text-xs font-medium text-slate-600 bg-muted px-2.5 py-1 rounded-full border">
-              Registration
-            </span>
           </div>
           <CardTitle className="text-xl font-semibold tracking-tight pt-2">
-            Create Account
+            Create account
           </CardTitle>
           <CardDescription className="text-sm text-muted-foreground">
             Choose how you will use TrackMe, then enter your account details.
@@ -94,11 +92,11 @@ function RegisterContent() {
               <div
                 role="group"
                 aria-label="Choose an account type"
-                className="relative grid grid-cols-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
+                className="relative grid grid-cols-2 rounded-lg bg-slate-100 p-1 "
               >
                 <span
                   aria-hidden="true"
-                  className={`pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-lg bg-white shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none dark:bg-slate-950 ${registrationRole === "manager" ? "translate-x-full" : "translate-x-0"}`}
+                  className={`pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-lg bg-card  transition-transform duration-200 ease-out motion-reduce:transition-none ${registrationRole === "manager" ? "translate-x-full" : "translate-x-0"}`}
                 />
                 <button
                   type="button"
@@ -136,10 +134,10 @@ function RegisterContent() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="teamCode"
-                    className="text-sm font-medium text-slate-700 dark:text-slate-300 flex items-center justify-between"
+                    className="text-sm font-medium text-slate-700 flex items-center justify-between"
                   >
                     <span>Secret Team Code</span>
-                    <span className="text-[10px] text-muted-foreground font-normal">
+                    <span className="text-xs text-muted-foreground font-normal">
                       Required for employees
                     </span>
                   </label>
@@ -149,13 +147,13 @@ function RegisterContent() {
                       name="teamCode"
                       placeholder="e.g. TRACK-8821"
                       defaultValue={initialCode}
-                      className="pl-9 h-11 font-mono uppercase font-medium transition-colors duration-150 hover:border-indigo-300 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
+                      className="pl-9 h-11 font-mono uppercase font-medium dark:hover:border-indigo-500"
                       required={registrationRole === "member"}
                       disabled={registrationRole !== "member"}
                     />
                     <KeyRound className="w-4 h-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Ask your manager for the team code.
                   </p>
                 </div>
@@ -166,31 +164,31 @@ function RegisterContent() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="firstName"
-                  className="text-sm font-medium text-slate-700 dark:text-slate-300"
+                  className="text-sm font-medium text-slate-700 "
                 >
-                  First Name
+                  First name
                 </label>
                 <Input
                   id="firstName"
                   name="firstName"
                   placeholder="Alex"
                   required
-                  className="h-11 transition-colors duration-150 hover:border-indigo-300 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
+                  className="h-11 dark:hover:border-indigo-500"
                 />
               </div>
               <div className="space-y-1.5">
                 <label
                   htmlFor="lastName"
-                  className="text-sm font-medium text-slate-700 dark:text-slate-300"
+                  className="text-sm font-medium text-slate-700 "
                 >
-                  Last Name
+                  Last name
                 </label>
                 <Input
                   id="lastName"
                   name="lastName"
                   placeholder="Chen"
                   required
-                  className="h-11 transition-colors duration-150 hover:border-indigo-300 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
+                  className="h-11 dark:hover:border-indigo-500"
                 />
               </div>
             </div>
@@ -198,9 +196,9 @@ function RegisterContent() {
             <div className="space-y-1.5">
               <label
                 htmlFor="email"
-                className="text-sm font-medium text-slate-700 dark:text-slate-300"
+                className="text-sm font-medium text-slate-700 "
               >
-                Work Email
+                Work email
               </label>
               <div className="relative">
                 <Input
@@ -209,7 +207,7 @@ function RegisterContent() {
                   type="email"
                   placeholder="alex.chen@company.com"
                   required
-                  className="pl-9 h-11 transition-colors duration-150 hover:border-indigo-300 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
+                  className="pl-9 h-11 dark:hover:border-indigo-500"
                 />
                 <Mail className="w-4 h-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
               </div>
@@ -218,7 +216,7 @@ function RegisterContent() {
             <div className="space-y-1.5">
               <label
                 htmlFor="username"
-                className="text-sm font-medium text-slate-700 dark:text-slate-300"
+                className="text-sm font-medium text-slate-700 "
               >
                 Username
               </label>
@@ -231,7 +229,7 @@ function RegisterContent() {
                   autoCorrect="off"
                   placeholder="alex.chen"
                   required
-                  className="pl-9 h-11 transition-colors duration-150 hover:border-indigo-300 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
+                  className="pl-9 h-11 dark:hover:border-indigo-500"
                 />
                 <User className="w-4 h-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
               </div>
@@ -240,7 +238,7 @@ function RegisterContent() {
             <div className="space-y-1.5">
               <label
                 htmlFor="password"
-                className="text-sm font-medium text-slate-700 dark:text-slate-300"
+                className="text-sm font-medium text-slate-700 "
               >
                 Password (min. 6 characters)
               </label>
@@ -252,7 +250,7 @@ function RegisterContent() {
                   placeholder="••••••••"
                   required
                   minLength={6}
-                  className="pl-9 h-11 transition-colors duration-150 hover:border-indigo-300 focus-visible:border-indigo-500 dark:hover:border-indigo-500"
+                  className="pl-9 h-11 dark:hover:border-indigo-500"
                 />
                 <KeyRound className="w-4 h-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
               </div>
@@ -265,7 +263,7 @@ function RegisterContent() {
               className="h-10 w-full rounded-lg text-sm font-semibold"
               disabled={isPending}
             >
-              {isPending ? "Creating Account..." : "Create Account"}
+              {isPending ? "Creating account..." : "Create account"}
               {!isPending && <ArrowRight className="w-4 h-4 ml-2" />}
             </Button>
 
@@ -284,7 +282,7 @@ function RegisterContent() {
                   href="/"
                   className="text-muted-foreground transition-colors duration-150 hover:text-indigo-600 dark:hover:text-indigo-300"
                 >
-                  Back to Home
+                  Back to home
                 </Link>
               </p>
             </div>
@@ -297,7 +295,9 @@ function RegisterContent() {
 
 export default function RegisterPage() {
   return (
-    <div className="flex min-h-screen items-start justify-center overflow-x-hidden bg-slate-50 dark:bg-slate-950 p-4 py-8 sm:items-center sm:py-4">
+    <div className="grid min-h-screen overflow-x-hidden lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <AuthAside title="Set up your team in a minute" />
+      <div className="flex items-start justify-center bg-slate-50 p-4 py-8 sm:items-center sm:py-4">
       <Suspense
         fallback={
           <div className="text-sm text-muted-foreground">
@@ -307,6 +307,7 @@ export default function RegisterPage() {
       >
         <RegisterContent />
       </Suspense>
+      </div>
     </div>
   );
 }

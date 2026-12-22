@@ -4,7 +4,6 @@ import { useMemo, useRef, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   ChevronRight,
-  Clock,
   Coffee,
   Play,
   Square,
@@ -23,6 +22,7 @@ import {
 import { createActionKeys, outcomeOf } from "@/lib/attendance/action-keys";
 import type { AttendanceOperation, AttendanceState } from "@/lib/attendance/types";
 import { useAttendance } from "./use-attendance";
+import { useMounted } from "./use-mounted";
 
 interface Project {
   id: string;
@@ -88,6 +88,7 @@ export function TimeTracker({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const keys = useRef(createActionKeys()).current;
+  const mounted = useMounted();
   const [initial] = useState(() => seedFrom(activeSession));
   const { attendance, apply, refresh } = useAttendance(organizationId, initial);
   const isPending = pending !== null;
@@ -220,10 +221,10 @@ export function TimeTracker({
     : null;
 
   return (
-    <Card className="animate-rise w-full gap-0 rounded-xl border-slate-200 bg-white py-0 shadow-none">
-      <CardHeader className="border-b border-slate-100 px-5 py-4 sm:px-6 dark:border-slate-800">
+    <Card className="rail animate-rise w-full gap-0 rounded-2xl border-slate-200 py-0 shadow-none">
+      <CardHeader className="border-b border-slate-200 px-5 py-3.5 sm:px-6">
         <div className="flex items-center justify-between gap-4">
-          <CardTitle className="text-sm font-semibold text-slate-900">
+          <CardTitle className="text-sm font-medium text-slate-900">
             Your shift
           </CardTitle>
           <StatusBadge
@@ -239,7 +240,7 @@ export function TimeTracker({
         {isStale && (
           <div
             role="alert"
-            className="animate-rise flex items-start gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"
+            className="animate-rise flex items-start gap-2 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900"
           >
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span>
@@ -251,7 +252,7 @@ export function TimeTracker({
         {notice && (
           <div
             role="status"
-            className="animate-rise rounded-xl bg-slate-100 px-4 py-3 text-sm font-medium text-slate-700"
+            className="animate-rise rounded-lg bg-slate-100 px-4 py-3 text-sm text-slate-700"
           >
             {notice}
           </div>
@@ -259,42 +260,58 @@ export function TimeTracker({
         {error && (
           <div
             role="alert"
-            className="animate-rise rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800"
+            className="animate-rise rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-800"
           >
             {error}
           </div>
         )}
 
-        <div
-          className={`flex min-h-48 flex-col items-center justify-center rounded-lg px-6 py-8 transition-colors duration-500 ${
-            isWorking
-              ? "bg-emerald-50/50 ring-1 ring-emerald-200/80 dark:bg-emerald-500/10 dark:ring-emerald-500/20"
-              : isOnBreak
-                ? "bg-amber-50/50 ring-1 ring-amber-200/80 dark:bg-amber-500/10 dark:ring-amber-500/20"
-                : "bg-slate-50 ring-1 ring-slate-200/70 dark:ring-slate-800"
-          }`}
-        >
-          <span className="mb-2 text-sm font-medium text-slate-500">
-            {isOnBreak ? "Shift paused" : "Time on shift"}
-          </span>
-          <span
-            role="timer"
-            aria-live="off"
-            className="font-mono text-5xl font-semibold tabular-nums tracking-tight text-slate-950 sm:text-6xl lg:text-7xl"
-          >
-            {formatTime(elapsedSeconds)}
-          </span>
-          {currentSession && (
-            <span className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
-              <Clock aria-hidden="true" className="size-3.5" />
-              Started{" "}
-              {new Date(currentSession.started_at).toLocaleTimeString([], {
-                hour: "numeric",
-                minute: "2-digit",
-              })}
-              {projectName ? ` · ${projectName}` : ""}
-            </span>
-          )}
+        <div className="flex flex-col items-center justify-center px-6 py-2">
+          <div className="relative size-60 sm:size-64">
+            {/* Decorative: one lap of the ring is one hour of the shift. It is not a target. */}
+            <svg viewBox="0 0 120 120" aria-hidden="true" className="size-full -rotate-90">
+              <circle cx="60" cy="60" r="54" fill="none" strokeWidth="5" className="stroke-slate-200" />
+              <circle
+                cx="60"
+                cy="60"
+                r="54"
+                fill="none"
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeDasharray={2 * Math.PI * 54}
+                strokeDashoffset={2 * Math.PI * 54 * (1 - (currentSession ? (elapsedSeconds % 3600) / 3600 : 0))}
+                className={`transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none ${
+                  isWorking ? "stroke-emerald-400" : isOnBreak ? "stroke-amber-400" : "stroke-slate-400"
+                }`}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="mb-1 text-sm text-slate-500">
+                {isOnBreak ? "Shift paused" : currentSession ? "Time on shift" : "Ready"}
+              </span>
+              <span
+                role="timer"
+                aria-live="off"
+                className={`font-mono text-3xl font-medium tabular-nums tracking-tight sm:text-4xl ${
+                  isWorking ? "text-slate-950" : isOnBreak ? "text-amber-300" : "text-slate-600"
+                }`}
+              >
+                {formatTime(elapsedSeconds)}
+              </span>
+              {currentSession && (
+                <span className="mt-2 text-xs text-slate-500">
+                  Started{" "}
+                  {mounted
+                    ? new Date(currentSession.started_at).toLocaleTimeString([], {
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })
+                    : ""}
+                  {projectName ? `, ${projectName}` : ""}
+                </span>
+              )}
+            </div>
+          </div>
         </div>
 
         {currentSession ? (
@@ -302,7 +319,7 @@ export function TimeTracker({
             {isWorking ? (
               <Button
                 variant="outline"
-                className="h-11 w-full rounded-lg border-slate-200 text-sm font-semibold"
+                className="h-11 w-full"
                 onClick={handlePause}
                 disabled={isPending}
               >
@@ -311,17 +328,17 @@ export function TimeTracker({
               </Button>
             ) : (
               <Button
-                className="h-11 w-full rounded-lg text-sm font-semibold"
+                className="h-11 w-full text-[0.9375rem]"
                 onClick={handleResume}
                 disabled={isPending}
               >
                 <Play aria-hidden="true" />
-                {pending === "break_end" ? PENDING_LABEL.break_end : "Resume Work"}
+                {pending === "break_end" ? PENDING_LABEL.break_end : "Resume work"}
               </Button>
             )}
             <Button
               variant="outline"
-              className="h-11 w-full rounded-lg border-rose-200 text-sm font-semibold text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10"
+              className="h-11 w-full border-rose-400/40 bg-transparent text-rose-300 hover:bg-rose-500/10 hover:text-rose-200"
               onClick={handleClockOut}
               disabled={isPending}
             >
@@ -331,8 +348,8 @@ export function TimeTracker({
           </div>
         ) : (
           <form onSubmit={handleClockIn} className="space-y-4">
-            <details className="group rounded-xl">
-              <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg py-2 text-sm font-medium text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 [&::-webkit-details-marker]:hidden">
+            <details className="group rounded-lg">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg py-2 text-sm font-medium text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                 <ChevronRight
                   aria-hidden="true"
                   className="size-4 transition-transform duration-200 group-open:rotate-90"
@@ -350,7 +367,7 @@ export function TimeTracker({
                   <select
                     id="projectId"
                     name="projectId"
-                    className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700"
+                    className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm text-slate-900 outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
                   >
                     <option value="">No project</option>
                     {projects.map((project) => (
@@ -371,14 +388,14 @@ export function TimeTracker({
                     id="notes"
                     name="notes"
                     placeholder="What are you working on?"
-                    className="h-10 rounded-lg border-slate-200 text-sm"
+                    className="text-sm"
                   />
                 </div>
               </div>
             </details>
             <Button
               type="submit"
-              className="h-11 w-full rounded-lg text-sm font-semibold"
+              className="h-11 w-full text-[0.9375rem]"
               disabled={isPending}
             >
               <Play aria-hidden="true" />

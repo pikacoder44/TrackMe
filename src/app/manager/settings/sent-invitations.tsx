@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Panel } from "@/components/ui/panel";
 import { revokeInvitationAction } from "./actions";
 
 export interface SentInvitation {
@@ -42,25 +42,22 @@ export function SentInvitations({
   };
 
   return (
-    <Card className="border-slate-200/80 bg-white shadow-sm">
-      <CardHeader>
-        <CardTitle className="text-base">Sent invitations</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-2">
+    <Panel id="sent" title="Sent invitations" flush>
+      <div className="px-4 py-2 sm:px-5">
         {error && (
           <p role="alert" className="text-sm text-rose-700">
             {error}
           </p>
         )}
         {invitations.length === 0 ? (
-          <p className="text-sm text-slate-500">No invitations yet.</p>
+          <p className="py-3 text-sm text-slate-500">No invitations yet.</p>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-slate-200">
             {invitations.map((i) => {
               const stale = i.status === "pending" && new Date(i.expires_at) <= new Date();
               const status = stale ? "expired" : i.status;
               return (
-                <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                   <span className="break-all text-sm text-slate-800">{i.email}</span>
                   <span className="flex items-center gap-3">
                     <span className="text-xs text-slate-500">{LABEL[status] ?? status}</span>
@@ -81,7 +78,7 @@ export function SentInvitations({
             })}
           </ul>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </Panel>
   );
 }

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { TimeTracker } from "@/components/dashboard/time-tracker";
 import { AppUsageTable } from "@/components/dashboard/app-usage-table";
@@ -143,14 +142,6 @@ export function EmployeeDashboardClient({
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="My shift"
-        description={new Intl.DateTimeFormat(undefined, {
-          weekday: "long",
-          month: "long",
-          day: "numeric",
-        }).format(new Date())}
-      />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-6">
           <TimeTracker
@@ -160,7 +151,7 @@ export function EmployeeDashboardClient({
           />
           <details
             style={{ "--i": 3 } as React.CSSProperties}
-            className="animate-rise w-full rounded-xl border border-slate-200 bg-white px-4 dark:border-slate-800"
+            className="animate-rise w-full rounded-lg border border-slate-200 bg-card px-4 "
           >
             <summary className="cursor-pointer rounded-lg py-3 text-sm font-medium text-slate-600 marker:text-slate-400 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
               App activity details
@@ -183,7 +174,7 @@ export function EmployeeDashboardClient({
         <div className="min-w-0 space-y-6">
           {children}
           <Panel flush title="Quick links">
-            <ul className="divide-y divide-slate-100 p-1.5 text-sm dark:divide-slate-800">
+            <ul className="divide-y divide-slate-100 p-1.5 text-sm ">
               <li>
                 <Link
                   href="/member/history"
