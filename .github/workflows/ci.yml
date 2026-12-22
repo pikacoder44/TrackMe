@@ -36,3 +36,67 @@ jobs:
 
       - name: Build Next.js Application
         run: npm run build
+
+  # The attendance and security rules live in PostgreSQL functions and policies.
+  # The test harness starts its own throwaway server (initdb, pg_ctl) in a
+  # temp folder and talks to it over a Unix socket, so it needs the PostgreSQL
+  # binaries on PATH rather than a service container. Readiness is waited for
+  # by `pg_ctl -w` inside the harness.
+  database-tests:
+    name: PostgreSQL Tests
+    runs-on: ubuntu-latest
+
+    env:
+      NODE_OPTIONS: "--no-deprecation"
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Install PostgreSQL binaries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-client
+          # The packaged cluster is not used; the harness starts its own.
+          sudo systemctl stop postgresql || true
+          echo "$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)" >> "$GITHUB_PATH"
+
+      - name: Check the binaries the harness needs
+        run: |
+          initdb --version
+          pg_ctl --version
+          createdb --version
+          psql --version
+
+      - name: Run database tests (they must run, not skip)
+        env:
+          TRACKME_REQUIRE_DB: "1"
+        run: npm run test:db -- --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/db-results.json"
+
+      - name: Fail if any database test was skipped or a file did not run
+        run: |
+          node -e '
+            const fs = require("fs");
+            const r = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/db-results.json", "utf8"));
+            const expected = fs.readdirSync("src/tests/db").filter((f) => f.endsWith(".db.test.ts")).sort();
+            const ran = r.testResults.map((t) => t.name.split("/").pop()).sort();
+            const problems = [];
+            if (JSON.stringify(ran) !== JSON.stringify(expected)) problems.push("files ran: " + ran + " expected: " + expected);
+            for (const t of r.testResults) {
+              const passed = t.assertionResults.filter((a) => a.status === "passed").length;
+              if (passed === 0) problems.push(t.name + " ran no passing tests");
+            }
+            if (r.numPendingTests || r.numTodoTests) problems.push("skipped/todo tests: " + (r.numPendingTests + r.numTodoTests));
+            if (r.numFailedTests) problems.push("failed tests: " + r.numFailedTests);
+            if (r.numPassedTests !== r.numTotalTests || r.numTotalTests === 0) problems.push("passed " + r.numPassedTests + " of " + r.numTotalTests);
+            if (problems.length) { console.error(problems.join("\n")); process.exit(1); }
+            console.log("database tests: " + ran.length + " files, " + r.numPassedTests + " tests, none skipped");
+          '

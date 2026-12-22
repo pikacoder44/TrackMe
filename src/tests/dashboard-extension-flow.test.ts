@@ -200,6 +200,12 @@ vi.mock("@/lib/tracking-access", async (importOriginal) => ({
           decision: { status: "pending", canTrack: false, organizationId: null },
         },
 }));
+// The sync route counts every request; the counter is a service-role call.
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => ({
+    rpc: async () => ({ data: { allowed: true, retry_after_seconds: 0 }, error: null }),
+  }),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 import { clockIn, clockOut, pauseSession } from "@/app/dashboard/actions";

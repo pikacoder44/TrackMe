@@ -11,6 +11,8 @@ export const RATE_LIMITS = {
   pairingPerIp: { limit: 20, windowSeconds: 900 },
   inviteAnswerPerUser: { limit: 30, windowSeconds: 3600 },
   invitePerManager: { limit: 30, windowSeconds: 3600 },
+  // The extension sends 50 events per request; 120 a minute covers a long offline backlog.
+  eventSyncPerUser: { limit: 120, windowSeconds: 60 },
 } as const;
 
 export const RATE_LIMIT_MESSAGE = "Too many attempts. Please wait a few minutes and try again.";

@@ -8,6 +8,8 @@
 
 const DEFAULT_SERVER_URL = "https://track-me-wine.vercel.app";
 const IDLE_DETECTION_SECONDS = 300; // 5-minute threshold
+// Longest tab address kept in a tick. The server cuts longer ones anyway.
+const MAX_URL_CHARS = 2000;
 const SYNC_ALARM_NAME = "sync_events";
 // Fallback wake-up and activity tick. Browsers clamp alarms (Chrome: 30s
 // minimum), so this is only a safety net. Uploads are event driven, see
@@ -271,11 +273,12 @@ async function captureTick(reason = "tick") {
 
   const isActive = idleState === "active";
   const eventType = isActive ? "active_tick" : "idle_tick";
-  const url = activeTab?.url || "";
-  const domain = extractDomain(url);
+  const fullUrl = activeTab?.url || "";
+  const url = fullUrl.slice(0, MAX_URL_CHARS);
+  const domain = extractDomain(fullUrl);
   const windowTitle =
     activeTab?.title || (isActive ? "Active Browser Window" : "Idle");
-  const appName = deriveAppName(url, activeTab?.title);
+  const appName = deriveAppName(fullUrl, activeTab?.title);
 
   const tick = {
     idempotency_key: generateUUID(),
@@ -331,7 +334,7 @@ async function sendBatch(sessionId, batch) {
       "/api/v1/events/sync",
       {
         method: "POST",
-        body: JSON.stringify({ session_id: sessionId, events: batch }),
+        body: self.TrackMeSync.buildSyncBody(sessionId, batch),
       },
     );
   } catch (err) {
@@ -352,6 +355,9 @@ async function sendBatch(sessionId, batch) {
     await verifyAccount();
     return { ok: false, kind: "auth", detail };
   }
+  // Too big for the server's limit: the engine splits the batch, it must not
+  // be sent again unchanged.
+  if (res.status === 413) return { ok: false, kind: "too_large", detail };
   return { ok: false, kind: "retry", detail };
 }
 

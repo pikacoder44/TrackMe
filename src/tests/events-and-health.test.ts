@@ -15,6 +15,12 @@ vi.mock("@/lib/supabase/server", () => ({
     }),
   }),
 }));
+// The sync route counts every request; the counter is a service-role call.
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => ({
+    rpc: async () => ({ data: { allowed: true, retry_after_seconds: 0 }, error: null }),
+  }),
+}));
 vi.mock("@/lib/tracking-access", () => ({
   getTrackingAccess: async () => ({ ok: true, user: { id: "u1" }, organizationId: "o1" }),
 }));
@@ -22,8 +28,11 @@ vi.mock("@/lib/tracking-access", () => ({
 import { POST } from "@/app/api/v1/events/sync/route";
 import { GET as health } from "@/app/api/health/route";
 
+let n = 0;
+const key = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
+const withKey = (e: unknown) => (e && typeof e === "object" ? { idempotency_key: key(), ...e } : e);
 const post = (events: unknown[]) =>
-  POST(new Request("http://x/api/v1/events/sync", { method: "POST", body: JSON.stringify({ events }) }) as never);
+  POST(new Request("http://x/api/v1/events/sync", { method: "POST", body: JSON.stringify({ events: events.map(withKey) }) }) as never);
 
 describe("event ingestion", () => {
   beforeEach(() => { h.upserted = []; });

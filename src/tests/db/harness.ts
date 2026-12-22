@@ -91,7 +91,7 @@ export async function asUser<T = Record<string, unknown>>(
   userId: string | null,
   sql: string,
   params: unknown[] = [],
-  role: "authenticated" | "anon" = "authenticated",
+  role: "authenticated" | "anon" | "service_role" = "authenticated",
 ): Promise<T[]> {
   const client = await pool.connect();
   try {

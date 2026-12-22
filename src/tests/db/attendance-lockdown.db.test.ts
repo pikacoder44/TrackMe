@@ -229,3 +229,182 @@ suite("00022 rollback", () => {
     expect(text).not.toMatch(/\b(DELETE\s+FROM|UPDATE\s+public\.|TRUNCATE\s+public)/i);
   });
 });
+
+suite("00025 activity insert guard (real PostgreSQL)", () => {
+  const ins = (uid: string, org: string, cols: Record<string, unknown>, conflict = false) => {
+    const all: Record<string, unknown> = { organization_id: org, user_id: uid, event_type: "active_tick", recorded_at: new Date(), idempotency_key: randomUUID(), ...cols };
+    const keys = Object.keys(all);
+    return asUser(
+      pool, uid,
+      `INSERT INTO public.activity_events (${keys.join(",")}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(",")}) ${conflict ? "ON CONFLICT DO NOTHING" : ""}`,
+      keys.map((k) => (k === "payload" ? JSON.stringify(all[k]) : all[k])),
+    );
+  };
+  const openSession = async (uid: string, org = ORG) =>
+    (await pool.query("INSERT INTO public.work_sessions (organization_id, user_id, status) VALUES ($1,$2,'active') RETURNING id", [org, uid])).rows[0].id as string;
+
+  it("accepts ordinary ticks, with or without an own session, and the upsert path", async () => {
+    const emp = await addUser(ORG);
+    const sid = await openSession(emp);
+    await ins(emp, ORG, {});
+    await ins(emp, ORG, { event_type: "idle_tick", session_id: sid });
+    await ins(emp, ORG, { session_id: sid, payload: { url: "x".repeat(3000) } }, true);
+    await ins(emp, ORG, { payload: { url: "x".repeat(4100) } }); // above the API's own limit, below the table's
+    await ins(emp, ORG, { window_title: "t".repeat(2000), app_name: "a".repeat(500) });
+    await ins(emp, ORG, { recorded_at: new Date(Date.now() - 23 * 3600_000) });
+  });
+
+  it("refuses forged event types", async () => {
+    const emp = await addUser(ORG);
+    for (const t of ["clock_in", "clock_out", "break_start", "anything"]) {
+      await denied(ins(emp, ORG, { event_type: t }));
+    }
+  });
+
+  it("refuses another person's session, and a session of another workspace", async () => {
+    const emp = await addUser(ORG);
+    const victim = await addUser(ORG);
+    const theirs = await openSession(victim);
+    await denied(ins(emp, ORG, { session_id: theirs }));
+    await denied(ins(emp, ORG, { session_id: theirs }, true));
+    await denied(ins(emp, ORG, { session_id: randomUUID() }));
+    const mine = await openSession(await addUser(OTHER), OTHER);
+    const both = await addUser(ORG);
+    await denied(ins(both, ORG, { session_id: mine }));
+  });
+
+  it("refuses oversized payload, title and app name", async () => {
+    const emp = await addUser(ORG);
+    await denied(ins(emp, ORG, { payload: { url: "x".repeat(8300) } }));
+    await denied(ins(emp, ORG, { window_title: "t".repeat(2001) }));
+    await denied(ins(emp, ORG, { app_name: "a".repeat(501) }));
+  });
+
+  it("refuses timestamps more than a day away", async () => {
+    const emp = await addUser(ORG);
+    await denied(ins(emp, ORG, { recorded_at: new Date(Date.now() + 26 * 3600_000) }));
+    await denied(ins(emp, ORG, { recorded_at: new Date(Date.now() - 26 * 3600_000) }));
+    await denied(ins(emp, ORG, { recorded_at: new Date("2099-01-01") }));
+  });
+
+  it("anonymous callers still cannot insert, and no forged row was stored", async () => {
+    const emp = await addUser(ORG);
+    await denied(asUser(pool, null,
+      "INSERT INTO public.activity_events (organization_id,user_id,event_type,recorded_at) VALUES ($1,$2,'active_tick',now())", [ORG, emp], "anon"));
+    expect((await pool.query("SELECT count(*)::int n FROM public.activity_events WHERE user_id=$1", [emp])).rows[0].n).toBe(0);
+  });
+
+  it("break events written by the attendance functions still work", async () => {
+    const emp = await addUser(ORG);
+    const sid = (await command(emp, "clock_in")).attendance.session!.sessionId;
+    expect((await command(emp, "break_start", sid)).ok).toBe(true);
+    expect((await command(emp, "break_end", sid)).ok).toBe(true);
+    expect((await command(emp, "clock_out", sid)).ok).toBe(true);
+    const ev = await pool.query("SELECT event_type FROM public.activity_events WHERE session_id=$1 ORDER BY recorded_at, id", [sid]);
+    expect(ev.rows.map((r) => r.event_type)).toEqual(["break_start", "break_end"]);
+  });
+
+  it("the earlier policies are all still in place", async () => {
+    const p = await pool.query("SELECT policyname, permissive FROM pg_policies WHERE tablename='activity_events' AND cmd='INSERT' ORDER BY 1");
+    expect(p.rows.map((r) => r.policyname)).toEqual(expect.arrayContaining([
+      "Users can insert their own activity events",
+      "Only approved members can insert activity events",
+      "Clients cannot write attendance events",
+      "Clients write only valid activity ticks",
+    ]));
+  });
+
+  it("rollback removes only the new policy", async () => {
+    await server.createDatabase("rb");
+    const rb = server.pool("rb");
+    await server.applyFile("rb", path.join(__dirname, "../../../supabase/rollbacks/00025_activity_events_insert_guard.down.sql"));
+    const p = await rb.query("SELECT policyname FROM pg_policies WHERE tablename='activity_events' AND cmd='INSERT'");
+    expect(p.rows.map((r) => r.policyname)).not.toContain("Clients write only valid activity ticks");
+    expect(p.rows.map((r) => r.policyname)).toContain("Clients cannot write attendance events");
+  });
+});
+
+suite("00025 payload size and helper security (real PostgreSQL)", () => {
+  const tick = (uid: string, payload: unknown) =>
+    asUser(
+      pool, uid,
+      "INSERT INTO public.activity_events (organization_id,user_id,event_type,recorded_at,payload,idempotency_key) VALUES ($1,$2,'active_tick',now(),$3::jsonb,$4)",
+      [ORG, uid, JSON.stringify(payload), randomUUID()],
+    );
+
+  it("a payload of about 4096 compact bytes made of many small keys passes, though its jsonb text is longer", async () => {
+    const emp = await addUser(ORG);
+    const payload: Record<string, number> = {};
+    for (let i = 0; JSON.stringify({ ...payload, [`k${i}`]: 1 }).length <= 4096; i++) payload[`k${i}`] = 1;
+    const compact = Buffer.byteLength(JSON.stringify(payload));
+    expect(compact).toBeGreaterThan(4080);
+    expect(compact).toBeLessThanOrEqual(4096);
+    const text = (await pool.query("SELECT octet_length($1::jsonb::text) AS n", [JSON.stringify(payload)])).rows[0].n;
+    expect(text).toBeGreaterThan(4096); // the old 4096 limit would have refused this
+    await tick(emp, payload);
+    // the worst case the API can accept (1.5x) still fits
+    await tick(emp, { a: Array(2040).fill(0) });
+    // and the table still has a ceiling
+    await denied(tick(emp, { a: "x".repeat(8300) }));
+  });
+
+  it("owns_work_session is SECURITY DEFINER with an empty pinned search_path", async () => {
+    const r = await pool.query(
+      "SELECT prosecdef, proconfig FROM pg_proc WHERE oid = 'public.owns_work_session(uuid,uuid)'::regprocedure",
+    );
+    expect(r.rows[0].prosecdef).toBe(true);
+    expect(r.rows[0].proconfig).toContain('search_path=""');
+  });
+
+  it("owns_work_session: PUBLIC cannot execute, authenticated and anon can", async () => {
+    const pub = await pool.query(
+      `SELECT count(*)::int n FROM pg_proc p, LATERAL aclexplode(p.proacl) a
+       WHERE p.oid = 'public.owns_work_session(uuid,uuid)'::regprocedure AND a.grantee = 0 AND a.privilege_type = 'EXECUTE'`,
+    );
+    expect(pub.rows[0].n).toBe(0);
+    const can = await pool.query(
+      `SELECT has_function_privilege('authenticated', 'public.owns_work_session(uuid,uuid)', 'EXECUTE') AS auth,
+              has_function_privilege('anon', 'public.owns_work_session(uuid,uuid)', 'EXECUTE') AS anon`,
+    );
+    expect(can.rows[0]).toEqual({ auth: true, anon: true });
+  });
+
+  it("owns_work_session answers per caller: own session yes; other user, other workspace and anon no", async () => {
+    const owner = await addUser(ORG);
+    const other = await addUser(ORG);
+    const sid = (await pool.query(
+      "INSERT INTO public.work_sessions (organization_id, user_id, status) VALUES ($1,$2,'active') RETURNING id", [ORG, owner],
+    )).rows[0].id as string;
+    const owns = async (uid: string | null, session: string, org: string, role: "authenticated" | "anon" = "authenticated") =>
+      (await asUser<{ r: boolean }>(pool, uid, "SELECT public.owns_work_session($1,$2) AS r", [session, org], role))[0].r;
+
+    expect(await owns(owner, sid, ORG)).toBe(true);
+    expect(await owns(other, sid, ORG)).toBe(false); // someone else's session
+    expect(await owns(owner, sid, OTHER)).toBe(false); // wrong workspace
+    expect(await owns(owner, randomUUID(), ORG)).toBe(false); // no such session
+    expect(await owns(null, sid, ORG, "anon")).toBe(false);
+  });
+
+  it("rate_limit_hit as service_role: 120 allowed, the 121st denied, with the event-sync key shape and limits", async () => {
+    const key = `events:user:${randomUUID().replace(/-/g, "").slice(0, 32)}`;
+    const hit = async () =>
+      (await asUser<{ r: { allowed: boolean; retry_after_seconds: number } }>(
+        pool, null, "SELECT public.rate_limit_hit($1,120,60) AS r", [key], "service_role",
+      ))[0].r;
+    for (let i = 1; i <= 120; i++) expect((await hit()).allowed).toBe(true);
+    const denied121 = await hit();
+    expect(denied121.allowed).toBe(false);
+    expect(denied121.retry_after_seconds).toBeGreaterThanOrEqual(1);
+    expect(denied121.retry_after_seconds).toBeLessThanOrEqual(60);
+    // a different person is not affected
+    const other = `events:user:${randomUUID().replace(/-/g, "").slice(0, 32)}`;
+    const r = (await asUser<{ r: { allowed: boolean } }>(pool, null, "SELECT public.rate_limit_hit($1,120,60) AS r", [other], "service_role"))[0].r;
+    expect(r.allowed).toBe(true);
+  });
+
+  it("rate_limit_hit cannot be called by signed-in users or anon", async () => {
+    const emp = await addUser(ORG);
+    await denied(asUser(pool, emp, "SELECT public.rate_limit_hit('x',1,60)"));
+    await denied(asUser(pool, null, "SELECT public.rate_limit_hit('x',1,60)", [], "anon"));
+  });
+});

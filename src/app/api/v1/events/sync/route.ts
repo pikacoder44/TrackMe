@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getTrackingAccess } from "@/lib/tracking-access";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { RATE_LIMITS, rateKey, withinRateLimits } from "@/lib/rate-limit";
 
 interface IngestionEvent {
   idempotency_key?: string;
@@ -38,12 +40,132 @@ function clientEventType(event: { event_type?: unknown; is_active?: unknown }) {
     : null;
 }
 
+// Limits. The database policy (migration 00025) enforces the payload, title and
+// app-name caps and a looser timestamp window; keep these at or below it.
+export const MAX_EVENTS_PER_BATCH = 200;
+// Hard request-body limit. Older extension builds send tab addresses unclipped:
+// 2 MB is about 40 KB per event in a full 50-event batch. Never raise without
+// checking the host limit (Vercel: 4.5 MB).
+export const MAX_BODY_BYTES = 2 * 1024 * 1024;
+export const MAX_PAYLOAD_BYTES = 4096;
+const MAX_TITLE_CHARS = 500;
+const MAX_APP_CHARS = 200;
+const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+
+const SYNC_FAILED = "Could not sync activity. Please try again.";
+
+interface ValidEvent {
+  idempotency_key: string;
+  event_type: string;
+  window_title: string;
+  app_name: string;
+  payload: Record<string, unknown>;
+  recorded_at: string;
+}
+
+function text(value: unknown, fallback: string, max: number): string {
+  return typeof value === "string" && value.trim() ? value.trim().slice(0, max) : fallback;
+}
+
+const MAX_URL_CHARS = 500;
+const jsonBytes = (v: unknown) => Buffer.byteLength(JSON.stringify(v));
+
+/**
+ * A payload within the size limit, or null. Older extension builds send the
+ * whole tab address, which can be huge. The address is the first thing to go
+ * (cut, then removed) so the tick and its domain are kept.
+ */
+function fitPayload(payload: Record<string, unknown>): Record<string, unknown> | null {
+  if (jsonBytes(payload) <= MAX_PAYLOAD_BYTES) return payload;
+  if (typeof payload.url !== "string") return null;
+  for (const url of [payload.url.slice(0, MAX_URL_CHARS), undefined]) {
+    const { url: _drop, ...rest } = payload; // eslint-disable-line @typescript-eslint/no-unused-vars
+    const next = url === undefined ? rest : { ...rest, url };
+    if (jsonBytes(next) <= MAX_PAYLOAD_BYTES) return next;
+  }
+  return null;
+}
+
+/**
+ * One event, or null to drop it. Dropped: wrong type, no valid idempotency key
+ * (a retry could not be deduplicated), oversized payload, or a timestamp that
+ * is unparseable or more than a day from the server clock.
+ */
+function validateEvent(event: IngestionEvent | null, serverNow: number): ValidEvent | null {
+  if (!event || typeof event !== "object") return null;
+  const eventType = clientEventType(event);
+  if (!eventType || !isValidUuid(event.idempotency_key)) return null;
+
+  let recordedAt = serverNow;
+  if (event.timestamp !== undefined && event.timestamp !== null) {
+    recordedAt = typeof event.timestamp === "string" ? Date.parse(event.timestamp) : NaN;
+    if (!Number.isFinite(recordedAt) || Math.abs(recordedAt - serverNow) > MAX_CLOCK_SKEW_MS) {
+      return null;
+    }
+  }
+
+  const isActive = typeof event.is_active === "boolean" ? event.is_active : true;
+  const payload = fitPayload(
+    event.payload && typeof event.payload === "object" && !Array.isArray(event.payload)
+      ? event.payload
+      : { is_active: isActive },
+  );
+  if (!payload) return null;
+
+  return {
+    idempotency_key: event.idempotency_key.trim(),
+    event_type: eventType,
+    window_title: text(event.window_title, "Active Window", MAX_TITLE_CHARS),
+    app_name: text(event.app_name, "Web Browser", MAX_APP_CHARS),
+    payload,
+    recorded_at: new Date(recordedAt).toISOString(),
+  };
+}
+
+/**
+ * The body as text, or null when it is larger than `max` bytes. Bytes are
+ * counted as they arrive and the stream is cancelled at the limit, so an
+ * oversized or endless body is never held in memory. Content-Length is only
+ * a hint and is not trusted here.
+ */
+async function readLimited(request: Request, max: number): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+/** A declared size the client claims, or null when missing or not a plain number. */
+function declaredLength(request: Request): number | null {
+  const v = request.headers.get("content-length");
+  return v !== null && /^\d{1,15}$/.test(v.trim()) ? Number(v) : null;
+}
+
+const tooLarge = (error: string) => NextResponse.json({ error }, { status: 413 });
+
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204 });
 }
 
 export async function POST(request: NextRequest) {
   try {
+    // Cheap refusal first: nothing (no sign-in check, no counter, no database)
+    // runs for a request that says it is too big. A missing or false header
+    // is caught by the byte count below.
+    const declared = declaredLength(request);
+    if (declared !== null && declared > MAX_BODY_BYTES) return tooLarge("Request is too large.");
+
     const supabase = await createClient();
 
     const access = await getTrackingAccess(supabase, request);
@@ -58,9 +180,33 @@ export async function POST(request: NextRequest) {
     }
     const { user } = access;
 
+    // Per person, always. Every outcome except "ok" refuses the request:
+    // no service role, counter errors and timeouts, and a database without the
+    // counter (migration 00024) all answer 503, which the extension retries.
+    const limit = await withinRateLimits(createAdminClient(), [
+      { key: rateKey("events:user", user.id), ...RATE_LIMITS.eventSyncPerUser },
+    ]);
+    if (!limit.allowed || limit.status !== "ok") {
+      const limited = limit.status === "limited";
+      return NextResponse.json(
+        {
+          error: limited
+            ? "Too many requests. Please wait a moment."
+            : "Activity sync is temporarily unavailable.",
+        },
+        {
+          status: limited ? 429 : 503,
+          headers: { "Retry-After": String(limited ? Math.max(1, limit.retryAfterSeconds) : 30) },
+        },
+      );
+    }
+
+    const raw = await readLimited(request, MAX_BODY_BYTES);
+    if (raw === null) return tooLarge("Request is too large.");
+
     let body: IngestionPayload;
     try {
-      body = (await request.json()) as IngestionPayload;
+      body = JSON.parse(raw) as IngestionPayload;
     } catch {
       return NextResponse.json(
         { error: "Invalid JSON body. Please provide a valid JSON payload." },
@@ -87,21 +233,8 @@ export async function POST(request: NextRequest) {
     if (submitted.length === 0) {
       return NextResponse.json({ message: "No events to sync", count: 0 });
     }
-
-    // Disallowed types are dropped, not failed: a 4xx would make the extension
-    // queue retry the same event forever.
-    const events = submitted.filter(
-      (e) => e && typeof e === "object" && clientEventType(e) !== null,
-    );
-    const rejected = submitted.length - events.length;
-    if (events.length === 0) {
-      return NextResponse.json({
-        status: "success",
-        received: submitted.length,
-        synced: 0,
-        rejected,
-        session_verified: false,
-      });
+    if (submitted.length > MAX_EVENTS_PER_BATCH) {
+      return tooLarge(`Send at most ${MAX_EVENTS_PER_BATCH} events at a time.`);
     }
 
     // The organization always comes from the verified membership. A client
@@ -113,6 +246,25 @@ export async function POST(request: NextRequest) {
       organization_id.trim().toLowerCase() !== orgId.toLowerCase()
     ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    // Invalid events are dropped, not failed: a 4xx would make the extension
+    // queue retry the same event forever.
+    const serverNow = Date.now();
+    const valid: ValidEvent[] = [];
+    for (const e of submitted) {
+      const v = validateEvent(e, serverNow);
+      if (v) valid.push(v);
+    }
+    const rejected = submitted.length - valid.length;
+    if (valid.length === 0) {
+      return NextResponse.json({
+        status: "success",
+        received: submitted.length,
+        synced: 0,
+        rejected,
+        session_verified: false,
+      });
     }
 
     let verifiedSessionId: string | null = null;
@@ -127,154 +279,34 @@ export async function POST(request: NextRequest) {
       verifiedSessionId = ownSession?.id ?? null;
     }
 
-    const safeSessionId = verifiedSessionId;
+    const records = valid.map((v) => ({
+      ...v,
+      organization_id: orgId,
+      session_id: verifiedSessionId,
+      user_id: user.id,
+    }));
 
-    const records = events.map((event) => {
-      const idempotencyKey = isValidUuid(event.idempotency_key)
-        ? event.idempotency_key
-        : crypto.randomUUID();
+    // One idempotent upsert: a retried batch inserts nothing twice.
+    const { data, error } = await supabase
+      .from("activity_events")
+      .upsert(records, { onConflict: "idempotency_key", ignoreDuplicates: true })
+      .select("id");
 
-      const isActive =
-        typeof event.is_active === "boolean" ? event.is_active : true;
-      const eventType = clientEventType(event) as string;
-
-      const windowTitle =
-        typeof event.window_title === "string" &&
-        event.window_title.trim().length > 0
-          ? event.window_title.trim()
-          : "Active Window";
-
-      const appName =
-        typeof event.app_name === "string" && event.app_name.trim().length > 0
-          ? event.app_name.trim()
-          : "Web Browser";
-
-      let recordedAt = new Date().toISOString();
-      if (event.timestamp) {
-        const parsed = new Date(event.timestamp);
-        if (!isNaN(parsed.getTime())) {
-          recordedAt = parsed.toISOString();
-        }
-      }
-
-      return {
-        organization_id: orgId,
-        session_id: safeSessionId,
-        user_id: user.id,
-        idempotency_key: idempotencyKey,
-        event_type: eventType,
-        window_title: windowTitle,
-        app_name: appName,
-        payload:
-          event.payload && typeof event.payload === "object"
-            ? event.payload
-            : { is_active: isActive },
-        recorded_at: recordedAt,
-      };
-    });
-
-    try {
-      let { data, error } = await supabase
-        .from("activity_events")
-        .upsert(records, {
-          onConflict: "idempotency_key",
-          ignoreDuplicates: true,
-        })
-        .select("id");
-
-      if (error && error.code === "23503" && safeSessionId) {
-        const fallbackRecords = records.map((r) => ({
-          ...r,
-          session_id: null,
-        }));
-        const retryResult = await supabase
-          .from("activity_events")
-          .upsert(fallbackRecords, {
-            onConflict: "idempotency_key",
-            ignoreDuplicates: true,
-          })
-          .select("id");
-        data = retryResult.data;
-        error = retryResult.error;
-      }
-
-      if (
-        error &&
-        (error.code === "PGRST204" || error.message?.includes("column"))
-      ) {
-        const payloadOnlyRecords = records.map((r) => {
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          const { app_name, window_title, ...rest } = r;
-          return {
-            ...rest,
-            payload: {
-              ...(typeof r.payload === "object" && r.payload !== null
-                ? r.payload
-                : {}),
-              app_name: r.app_name,
-              window_title: r.window_title,
-            },
-          };
-        });
-        const retryPayloadRes = await supabase
-          .from("activity_events")
-          .insert(payloadOnlyRecords)
-          .select("id");
-        data = retryPayloadRes.data;
-        error = retryPayloadRes.error;
-      }
-
-      if (
-        error &&
-        (error.code === "42P10" || error.message?.includes("ON CONFLICT"))
-      ) {
-        const insertResult = await supabase
-          .from("activity_events")
-          .insert(records)
-          .select("id");
-        data = insertResult.data;
-        error = insertResult.error;
-      }
-
-      if (error) {
-        console.error("[SYNC_ERROR]", error);
-        return NextResponse.json(
-          {
-            error: error.message || "Database error during event sync",
-            code: error.code,
-            details: error.details,
-            hint: error.hint,
-          },
-          { status: 500 },
-        );
-      }
-
-      return NextResponse.json({
-        status: "success",
-        received: submitted.length,
-        synced: data?.length ?? events.length,
-        rejected,
-        // false means the session id was not one of the caller's own sessions
-        session_verified: safeSessionId !== null,
-      });
-    } catch (insertErr: unknown) {
-      console.error(
-        "[SYNC_ERROR] Exception during Supabase insert:",
-        insertErr,
-      );
-      const message =
-        insertErr instanceof Error
-          ? insertErr.message
-          : "Database execution error";
-      return NextResponse.json({ error: message }, { status: 500 });
+    if (error) {
+      console.error("[SYNC_ERROR]", error);
+      return NextResponse.json({ error: SYNC_FAILED }, { status: 500 });
     }
+
+    return NextResponse.json({
+      status: "success",
+      received: submitted.length,
+      synced: data?.length ?? valid.length,
+      rejected,
+      // false means the session id was not one of the caller's own sessions
+      session_verified: verifiedSessionId !== null,
+    });
   } catch (err: unknown) {
-    console.error(
-      "[SYNC_ERROR] Unhandled exception in /api/v1/events/sync:",
-      err,
-    );
-    const message =
-      err instanceof Error ? err.message : "Internal Server Error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[SYNC_ERROR] Unhandled exception in /api/v1/events/sync:", err);
+    return NextResponse.json({ error: SYNC_FAILED }, { status: 500 });
   }
 }

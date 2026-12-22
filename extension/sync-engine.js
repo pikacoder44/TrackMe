@@ -23,9 +23,20 @@
 
   const SYNC_MIN_INTERVAL_MS = 2000;
   const BATCH_SIZE = 50;
+  // Request-body budget. The server refuses bodies over 2 MB (HTTP 413); 256 KB
+  // keeps normal traffic far below that, and below the 512 KB of older servers.
+  const BODY_BUDGET_BYTES = 256 * 1024;
+  const SERVER_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
   const MAX_BATCHES_PER_RUN = 10;
   const MAX_BACKOFF_MS = 60000;
   const MAX_QUEUE_SIZE = 1000;
+
+  const utf8Length = (text) => new TextEncoder().encode(text).length;
+
+  /** The exact request body for one upload. Used by the sender and by batching. */
+  function buildSyncBody(sessionId, events) {
+    return JSON.stringify({ session_id: sessionId, events });
+  }
 
   function backoffDelay(failures) {
     return Math.min(MAX_BACKOFF_MS, SYNC_MIN_INTERVAL_MS * 2 ** Math.max(0, failures - 1));
@@ -36,7 +47,8 @@
    *  getStorage(keys) / setStorage(items)  chrome.storage.local wrappers
    *  send(sessionId, batch) -> { ok: true } | { ok: false, kind }
    *      kind: "auth" (not allowed, wait for approval/sign-in),
-   *            "offline" (network down) or "retry" (server error).
+   *            "offline" (network down), "retry" (server error) or
+   *            "too_large" (HTTP 413: the request itself is too big).
    *  now(), setTimer(fn, ms), clearTimer(id)
    */
   function createSyncEngine(deps) {
@@ -51,6 +63,59 @@
     let lastRunAt = 0;
     let rerun = false;
     let lastState = null;
+    // Byte budget for one request body. The server's limit is a fixed number
+    // of bytes, so a 413 teaches it:
+    //  minRefused  smallest body that was refused. A body this big is never
+    //              sent again (until a reset).
+    //  maxAccepted largest body that went through.
+    // After a 413 the budget halves. After successes it grows 25% at a time,
+    // but only up to the midpoint between maxAccepted and minRefused, so each
+    // refusal at least halves the unknown range; once the range is within 10%
+    // the budget stays at maxAccepted and no more probing happens. Resets when
+    // an oversized event is dropped, and when the worker starts (this state is
+    // in memory only).
+    let budget = BODY_BUDGET_BYTES;
+    let minRefused = Infinity;
+    let maxAccepted = 0;
+
+    function resetBudget() {
+      budget = BODY_BUDGET_BYTES;
+      minRefused = Infinity;
+      maxAccepted = 0;
+    }
+
+    function onRefused(bytes, count) {
+      minRefused = Math.min(minRefused, bytes);
+      if (count > 1) budget = Math.max(1, Math.min(budget, Math.floor(bytes / 2)));
+    }
+
+    function onAccepted(bytes) {
+      maxAccepted = Math.max(maxAccepted, bytes);
+      if (minRefused === Infinity) {
+        budget = BODY_BUDGET_BYTES;
+      } else if (minRefused - maxAccepted <= minRefused * 0.1) {
+        budget = maxAccepted;
+      } else {
+        const midpoint = Math.floor((maxAccepted + minRefused) / 2);
+        budget = Math.min(midpoint, Math.ceil(budget * 1.25), minRefused - 1);
+      }
+    }
+
+    // Longest run of queued events, in order, whose exact request body fits
+    // the budget. The first event is always taken (it may be too big alone).
+    function takeBatch(queue, sessionId, defaultSession) {
+      const envelope = utf8Length(buildSyncBody(sessionId, []));
+      const batch = [];
+      let bytes = envelope;
+      for (const e of queue) {
+        if ((e.session_id || defaultSession) !== sessionId) break;
+        const own = utf8Length(JSON.stringify(e)) + (batch.length ? 1 : 0);
+        if (batch.length && (batch.length === BATCH_SIZE || bytes + own > Math.min(budget, minRefused - 1))) break;
+        batch.push(e);
+        bytes += own;
+      }
+      return { batch, bytes };
+    }
 
     function enqueueWrite(fn) {
       const result = writeChain.then(fn);
@@ -116,17 +181,31 @@
         }
 
         await setState("syncing");
-        const batch = [];
-        for (const e of queue) {
-          if ((e.session_id || s.sessionId) !== batchSession) break;
-          batch.push(e);
-          if (batch.length === BATCH_SIZE) break;
+        const { batch, bytes } = takeBatch(queue, batchSession, s.sessionId);
+
+        // One event that cannot fit the server's limit (or a size it already
+        // refused) is dropped without asking again; the events after it go on.
+        if (batch.length === 1 && (bytes > SERVER_BODY_LIMIT_BYTES || bytes >= minRefused)) {
+          await removeSent(new Set([batch[0].idempotency_key]));
+          resetBudget();
+          continue;
         }
         let result;
         try {
           result = await deps.send(batchSession, batch);
         } catch {
           result = { ok: false, kind: "offline" };
+        }
+
+        if (!result.ok && result.kind === "too_large") {
+          // Not a failure to back off from: shrink the request, or, for one
+          // event that is too big by itself, drop only that event.
+          onRefused(bytes, batch.length);
+          if (batch.length === 1) {
+            await removeSent(new Set([batch[0].idempotency_key]));
+            resetBudget(); // the culprit is gone
+          }
+          continue;
         }
 
         if (!result.ok) {
@@ -146,6 +225,7 @@
 
         await removeSent(new Set(batch.map((e) => e.idempotency_key)));
         failures = 0;
+        onAccepted(bytes);
       }
       return "more";
     }
@@ -369,7 +449,7 @@
     isNewerAttendance,
     describeMonitoring,
     planSessionState,
-    createSessionReconciler, createSyncEngine, SYNC_MIN_INTERVAL_MS, BATCH_SIZE, MAX_QUEUE_SIZE, backoffDelay };
+    createSessionReconciler, createSyncEngine, buildSyncBody, BODY_BUDGET_BYTES, SERVER_BODY_LIMIT_BYTES, SYNC_MIN_INTERVAL_MS, BATCH_SIZE, MAX_QUEUE_SIZE, backoffDelay };
   root.TrackMeSync = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof self !== "undefined" ? self : globalThis);
