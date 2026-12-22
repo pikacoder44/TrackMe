@@ -6,6 +6,7 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
+import { getSelectedWorkspace } from "@/lib/manager-work";
 import { PageHeader } from "@/components/ui/page-header";
 import { TeamCodeForm } from "./team-code-form";
 import { SentInvitations, type SentInvitation } from "./sent-invitations";
@@ -26,17 +27,19 @@ export default async function SettingsPage() {
 
   if (!user) redirect("/login");
 
-  const { data: membership } = await supabase
-    .from("organization_members")
-    .select(
-      "role, approval_status, organization:organizations(id, name, team_code, require_approval)",
-    )
-    .eq("user_id", user.id)
-    .eq("role", "manager")
-    .eq("approval_status", "approved")
-    .order("created_at")
-    .limit(1)
-    .maybeSingle();
+  const { selected } = await getSelectedWorkspace(supabase, user.id);
+  const { data: membership } = selected
+    ? await supabase
+        .from("organization_members")
+        .select(
+          "role, approval_status, organization:organizations(id, name, team_code, require_approval)",
+        )
+        .eq("user_id", user.id)
+        .eq("organization_id", selected.id)
+        .eq("role", "manager")
+        .eq("approval_status", "approved")
+        .maybeSingle()
+    : { data: null };
 
   const role = membership?.role;
   const isManager =

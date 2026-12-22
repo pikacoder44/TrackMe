@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
 import {
   TeamDashboardClient,
+  type AttentionItem,
   type EmployeeStatus,
   type ManagerActivityEvent,
 } from "./dashboard-client";
@@ -11,8 +12,7 @@ import {
   type PendingMember,
 } from "@/components/dashboard/pending-approvals";
 import { DailyReportUploader } from "@/components/dashboard/daily-report-uploader";
-import { TeamActivityChart } from "@/components/dashboard/analytics/team-activity-chart";
-import { activityQueryStart, buildTeamActivity } from "@/lib/team-activity";
+import { countPendingWorkApprovals, getSelectedWorkspace } from "@/lib/manager-work";
 
 interface MemberWithProfile {
   id: string;
@@ -69,28 +69,10 @@ export default async function ManagerDashboardPage() {
   }
   if (roleData.approvalStatus !== "approved") redirect("/pending");
 
-  const { data: managerAssignments, error: managerAssignmentsError } =
-    await supabase
-      .from("organization_members")
-      .select("organization_id")
-      .eq("user_id", user.id)
-      .eq("role", "manager")
-      .eq("approval_status", "approved");
-  if (managerAssignmentsError) {
-    logQueryError("approved manager organizations", managerAssignmentsError);
-    throw managerAssignmentsError;
-  }
+  const { selected } = await getSelectedWorkspace(supabase, user.id);
+  if (!selected) redirect("/pending");
 
-  const managerOrganizationIds = [
-    ...new Set(
-      (managerAssignments || []).map(
-        (assignment) => assignment.organization_id,
-      ),
-    ),
-  ];
-  if (managerOrganizationIds.length === 0) redirect("/pending");
-
-  const organizationId = managerOrganizationIds[0];
+  const organizationId = selected.id;
   const todayStart = new Date(
     `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`,
   ).toISOString();
@@ -102,7 +84,7 @@ export default async function ManagerDashboardPage() {
     todayReportResult,
     remindersResult,
     todaySessionsResult,
-    activityEntriesResult,
+    pendingWorkCount,
   ] = await Promise.all([
     supabase
       .from("organizations")
@@ -117,7 +99,7 @@ export default async function ManagerDashboardPage() {
     supabase
       .from("organization_members")
       .select("id, user_id, role, approval_status, created_at")
-      .in("organization_id", managerOrganizationIds)
+      .eq("organization_id", organizationId)
       .eq("role", "member"),
     supabase
       .from("work_sessions")
@@ -145,15 +127,7 @@ export default async function ManagerDashboardPage() {
       .eq("organization_id", organizationId)
       .gte("started_at", todayStart)
       .not("ended_at", "is", null),
-    // Finished shifts (break time already removed) for the activity graph:
-    // the last 7 days plus the 7 before, to show the trend.
-    supabase
-      .from("time_entries")
-      .select("started_at, duration_seconds")
-      .eq("organization_id", organizationId)
-      .neq("approval_status", "rejected")
-      .gte("started_at", activityQueryStart(new Date()))
-      .limit(5000),
+    countPendingWorkApprovals(supabase, [organizationId]),
   ]);
 
   logQueryError("organization", orgResult.error);
@@ -166,11 +140,6 @@ export default async function ManagerDashboardPage() {
   logQueryError("daily report", todayReportResult.error);
   logQueryError("manager reminders", remindersResult.error);
   logQueryError("today's finished shifts", todaySessionsResult.error);
-  logQueryError("team activity", activityEntriesResult.error);
-  const teamActivity = buildTeamActivity(
-    activityEntriesResult.data || [],
-    new Date(),
-  );
 
   const completedTodaySeconds = (todaySessionsResult.data || []).reduce(
     (total, shift) =>
@@ -353,6 +322,39 @@ export default async function ManagerDashboardPage() {
       }
     : null;
 
+  const memberRequestsFailed = Boolean(
+    pendingMemberRequestsResult.error || pendingProfilesResult.error,
+  );
+  // Two separate queues: people asking to join, and hours submitted by
+  // existing members. Each links to the place where it is handled.
+  const attention: AttentionItem[] = [];
+  if (pendingMembers.length > 0) {
+    attention.push({
+      key: "member-requests",
+      count: pendingMembers.length,
+      label: pendingMembers.length === 1 ? "member request" : "member requests",
+      description: "People asking to join your team",
+      href: "#approvals",
+    });
+  }
+  if (pendingWorkCount) {
+    attention.push({
+      key: "work-approvals",
+      count: pendingWorkCount,
+      label: pendingWorkCount === 1 ? "work approval" : "work approvals",
+      description: "Hours submitted by your team, waiting for review",
+      href: "/manager/members",
+    });
+  }
+  if (!todayReport) {
+    attention.push({
+      key: "daily-report",
+      label: "Daily report is due",
+      description: "Upload today's team report",
+      href: "#report",
+    });
+  }
+
   return (
     <div className="space-y-6">
       {remindersResult.data?.map((reminder) => {
@@ -380,20 +382,17 @@ export default async function ManagerDashboardPage() {
         employeeStatuses={employeeStatuses}
         currentUserRole="manager"
         completedTodaySeconds={completedTodaySeconds}
-        pendingRequestCount={pendingMembers.length}
-        reportUploaded={Boolean(todayReport)}
-        below={<TeamActivityChart summary={teamActivity} />}
+        attention={attention}
         aside={
           <>
-            <div id="approvals" className="scroll-mt-20">
-              <PendingApprovals
-                pendingMembers={pendingMembers}
-                loadError={Boolean(
-                  pendingMemberRequestsResult.error ||
-                    pendingProfilesResult.error,
-                )}
-              />
-            </div>
+            {(pendingMembers.length > 0 || memberRequestsFailed) && (
+              <div id="approvals" className="scroll-mt-20">
+                <PendingApprovals
+                  pendingMembers={pendingMembers}
+                  loadError={memberRequestsFailed}
+                />
+              </div>
+            )}
             <div id="report" className="scroll-mt-20">
               <DailyReportUploader
                 organizationId={organizationId}

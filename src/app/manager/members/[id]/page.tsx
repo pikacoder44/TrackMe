@@ -16,6 +16,7 @@ import type {
   ManagerActivityEvent,
 } from "@/app/manager/dashboard-client";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
+import { getSelectedWorkspace } from "@/lib/manager-work";
 
 interface MemberWithProfile {
   user_id: string;
@@ -49,40 +50,23 @@ export default async function EmployeeDetailPage({
     redirect(roleData.role === "super_admin" ? "/admin" : "/member");
   }
 
-  // A manager can lead several teams: look for the member in all of them.
-  const { data: assignments } = await supabase
-    .from("organization_members")
-    .select("organization_id, organization:organizations(id, name)")
-    .eq("user_id", user.id)
-    .eq("role", "manager")
-    .eq("approval_status", "approved")
-    .order("created_at");
-
-  if (!assignments || assignments.length === 0) redirect("/pending");
+  // Same team as every other manager page: the one chosen in the top bar.
+  const { selected } = await getSelectedWorkspace(supabase, user.id);
+  if (!selected) redirect("/pending");
 
   const { data: targetMemberData } = await supabase
     .from("organization_members")
     .select("organization_id, user_id, role, profile:profiles(full_name, email)")
-    .in(
-      "organization_id",
-      assignments.map((a) => a.organization_id),
-    )
+    .eq("organization_id", selected.id)
     .eq("user_id", employeeId)
-    .order("created_at")
-    .limit(1)
     .maybeSingle();
 
   const targetMember = targetMemberData as unknown as
     | (MemberWithProfile & { organization_id: string })
     | null;
 
-  const orgId = targetMember?.organization_id ?? assignments[0].organization_id;
-  const orgName =
-    (
-      assignments.find((a) => a.organization_id === orgId)?.organization as
-        | unknown as { id: string; name: string }
-        | null
-    )?.name ?? "Team";
+  const orgId = selected.id;
+  const orgName = selected.name;
 
   if (!targetMember) {
     return (

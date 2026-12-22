@@ -4,6 +4,8 @@ import { resolveUserSystemRole } from "@/lib/auth-rbac";
 import { AppShell } from "@/components/dashboard/app-shell";
 import { SignOutButton } from "@/components/dashboard/sign-out-button";
 import Link from "next/link";
+import { getSelectedWorkspace } from "@/lib/manager-work";
+import { TeamSwitcher } from "@/components/dashboard/team-switcher";
 import { UserPlus } from "lucide-react";
 
 export default async function ManagerLayout({
@@ -24,27 +26,16 @@ export default async function ManagerLayout({
     redirect("/pending");
   }
 
-  const [profileResult, membershipResult] = await Promise.all([
+  const [profileResult, { workspaces, selected }] = await Promise.all([
     supabase
       .from("profiles")
       .select("full_name, email")
       .eq("id", user.id)
       .maybeSingle(),
-    supabase
-      .from("organization_members")
-      .select("organization:organizations(id, name)")
-      .eq("user_id", user.id)
-      .eq("role", "manager")
-      .eq("approval_status", "approved")
-      .limit(1)
-      .maybeSingle(),
+    getSelectedWorkspace(supabase, user.id),
   ]);
 
-  if (!membershipResult.data) redirect("/pending");
-
-  const organization = membershipResult.data?.organization as {
-    name?: string;
-  } | null;
+  if (!selected) redirect("/pending");
 
   return (
     <AppShell
@@ -53,8 +44,8 @@ export default async function ManagerLayout({
           title: "Team",
           items: [
             { href: "/manager", label: "Overview", icon: "overview", also: ["/manager/members/"] },
-            { href: "/manager/members", label: "Approvals", icon: "approvals", exact: true },
-            { href: "/manager/analytics", label: "Activity", icon: "activity" },
+            { href: "/manager/members", label: "Work approvals", icon: "approvals", exact: true },
+            { href: "/manager/analytics", label: "Activity & reports", icon: "activity" },
           ],
         },
         {
@@ -62,7 +53,7 @@ export default async function ManagerLayout({
           items: [{ href: "/manager/settings", label: "Team settings", icon: "settings" }],
         },
       ]}
-      workspaceName={organization?.name ?? "No team yet"}
+      workspaceName={selected.name}
       userName={
         profileResult.data?.full_name ||
         user.email?.split("@")[0] ||
@@ -71,6 +62,8 @@ export default async function ManagerLayout({
       roleLabel="Manager"
       signOut={<SignOutButton />}
       topAction={
+        <div className="flex items-center gap-3">
+        <TeamSwitcher teams={workspaces} selectedId={selected.id} />
         <Link
           href="/manager/settings#invites"
           aria-label="Invite member"
@@ -79,6 +72,7 @@ export default async function ManagerLayout({
           <UserPlus aria-hidden="true" className="size-4" />
           <span className="hidden sm:inline">Invite member</span>
         </Link>
+        </div>
       }
     >
       {children}

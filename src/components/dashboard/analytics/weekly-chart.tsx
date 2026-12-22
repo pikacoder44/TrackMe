@@ -29,7 +29,7 @@ export function WeeklyChart({ data }: WeeklyChartProps) {
     return (
       <EmptyState
         icon={BarChart3}
-        title="No hours logged this week"
+        title="No hours logged in this period"
         description="Daily hours show up here once your team logs work."
         className="h-72"
       />
