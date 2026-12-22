@@ -5,6 +5,7 @@ import { resolveUserSystemRole } from "@/lib/auth-rbac";
 import { logout } from "@/app/auth/actions";
 import { InvitationsPanel } from "@/components/dashboard/invitations-panel";
 import { Button } from "@/components/ui/button";
+import { BrandMark } from "@/components/ui/brand-mark";
 
 export default async function PendingPage() {
   const supabase = await createClient();
@@ -38,7 +39,10 @@ export default async function PendingPage() {
         {role === "member" && <InvitationsPanel />}
       </div>
       <div className="w-full max-w-md space-y-5 rounded-lg border border-slate-200 bg-card p-8 text-center  ">
-        <span className="text-sm font-semibold text-slate-500">TrackMe</span>
+        <div className="flex items-center justify-center gap-2.5 text-base font-semibold tracking-tight text-slate-900">
+          <BrandMark />
+          TrackMe
+        </div>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900 ">
           {isPendingSignup
             ? "Account pending review"

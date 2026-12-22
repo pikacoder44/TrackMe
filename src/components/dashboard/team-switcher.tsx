@@ -1,6 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { FIELD_CLASS } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { WORKSPACE_COOKIE } from "@/lib/manager-work-constants";
 
 interface TeamSwitcherProps {
@@ -23,7 +25,7 @@ export function TeamSwitcher({ teams, selectedId }: TeamSwitcherProps) {
           document.cookie = `${WORKSPACE_COOKIE}=${event.target.value}; path=/; max-age=31536000; samesite=lax`;
           router.refresh();
         }}
-        className="h-9 max-w-40 rounded-lg border border-slate-300 bg-card px-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        className={cn(FIELD_CLASS, "w-auto max-w-28 px-2 sm:max-w-40")}
       >
         {teams.map((team) => (
           <option key={team.id} value={team.id}>

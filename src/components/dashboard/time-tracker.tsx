@@ -1,5 +1,6 @@
 "use client";
 
+import { FIELD_CLASS } from "@/components/ui/input";
 import { useMemo, useRef, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -221,7 +222,7 @@ export function TimeTracker({
     : null;
 
   return (
-    <Card className="rail animate-rise w-full gap-0 rounded-2xl border-slate-200 py-0 shadow-none">
+    <Card className="animate-rise w-full gap-0 rounded-lg border-slate-200 py-0 shadow-none">
       <CardHeader className="border-b border-slate-200 px-5 py-3.5 sm:px-6">
         <div className="flex items-center justify-between gap-4">
           <CardTitle className="text-sm font-medium text-slate-900">
@@ -293,7 +294,7 @@ export function TimeTracker({
                 role="timer"
                 aria-live="off"
                 className={`font-mono text-3xl font-medium tabular-nums tracking-tight sm:text-4xl ${
-                  isWorking ? "text-slate-950" : isOnBreak ? "text-amber-300" : "text-slate-600"
+                  isWorking ? "text-slate-950" : isOnBreak ? "text-amber-700" : "text-slate-600"
                 }`}
               >
                 {formatTime(elapsedSeconds)}
@@ -338,7 +339,7 @@ export function TimeTracker({
             )}
             <Button
               variant="outline"
-              className="h-11 w-full border-rose-400/40 bg-transparent text-rose-300 hover:bg-rose-500/10 hover:text-rose-200"
+              className="h-11 w-full border-rose-200 bg-card text-rose-700 hover:bg-rose-50 hover:text-rose-800"
               onClick={handleClockOut}
               disabled={isPending}
             >
@@ -367,7 +368,7 @@ export function TimeTracker({
                   <select
                     id="projectId"
                     name="projectId"
-                    className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm text-slate-900 outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+                    className={FIELD_CLASS}
                   >
                     <option value="">No project</option>
                     {projects.map((project) => (

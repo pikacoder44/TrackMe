@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandMark } from "@/components/ui/brand-mark";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import {
@@ -44,9 +45,7 @@ export default function LoginPage() {
               href="/"
               className="group flex items-center gap-2 text-base font-semibold text-slate-900 lg:invisible"
             >
-              <span className="inline-flex size-7 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground">
-                T
-              </span>
+              <BrandMark className="size-7" />
               TrackMe
             </Link>
             <ThemeToggle />

@@ -1,5 +1,6 @@
 "use client";
 
+import { FIELD_CLASS } from "@/components/ui/input";
 import { useState, useTransition } from "react";
 import {
   Dialog,
@@ -75,7 +76,7 @@ export function ManualTimeDialog({
             <select
               id="modal-projectId"
               name="projectId"
-              className="h-10 w-full rounded-lg border border-slate-200 bg-card px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+              className={FIELD_CLASS}
             >
               <option value="">No Project (General)</option>
               {projects.map((p) => (
@@ -90,7 +91,7 @@ export function ManualTimeDialog({
             <label htmlFor="durationHours" className="text-sm font-medium">
               Duration (Hours)
             </label>
-            <Input className="h-10 rounded-lg"
+            <Input
               id="durationHours"
               name="durationHours"
               type="number"
@@ -105,7 +106,7 @@ export function ManualTimeDialog({
             <label htmlFor="description" className="text-sm font-medium">
               Description
             </label>
-            <Input className="h-10 rounded-lg"
+            <Input
               id="description"
               name="description"
               placeholder="What did you work on?"

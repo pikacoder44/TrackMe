@@ -1,5 +1,7 @@
 "use client";
 
+import { FIELD_CLASS } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { useState, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useLiveRefresh } from "@/components/dashboard/use-live-refresh";
@@ -299,7 +301,7 @@ export function TeamDashboardClient({
                   placeholder="Search team members"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-8 w-full rounded-lg border border-slate-200 bg-card pr-3 pl-8 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 "
+                  className={cn(FIELD_CLASS, "pl-8")}
                 />
               </div>
             </div>

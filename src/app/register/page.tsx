@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandMark } from "@/components/ui/brand-mark";
 import { AuthAside } from "@/components/ui/auth-aside";
 import { useState, useTransition, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
@@ -62,9 +63,7 @@ function RegisterContent() {
         <CardHeader className="space-y-2">
           <div className="flex items-center justify-between">
             <Link href="/" className="flex items-center gap-2 group">
-              <div className="size-7 rounded-md bg-primary text-primary-foreground flex items-center justify-center font-semibold text-sm">
-                T
-              </div>
+              <BrandMark className="size-7" />
               <span className="font-semibold text-lg tracking-tight">
                 TrackMe
               </span>

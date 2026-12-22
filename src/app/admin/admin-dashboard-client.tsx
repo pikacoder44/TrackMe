@@ -1,5 +1,7 @@
 "use client";
 
+import { FIELD_CLASS } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { useEffect, useState, useTransition } from "react";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 import {
@@ -511,7 +513,7 @@ export function AdminDashboardClient({
 
       <section
         aria-label="Workspace health"
-        className="rail animate-rise grid gap-px overflow-hidden rounded-2xl border border-slate-200 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_minmax(0,15rem)]"
+        className="animate-rise grid divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-card lg:divide-x lg:divide-y-0 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_minmax(0,15rem)]"
       >
         <div className="flex flex-col justify-between gap-6 p-6">
           <div>
@@ -525,7 +527,7 @@ export function AdminDashboardClient({
               </span>
             </p>
             {pendingManagers.length > 0 ? (
-              <a href="#manager-requests" className="mt-2 inline-block text-sm text-indigo-300 hover:underline">
+              <a href="#manager-requests" className="mt-2 inline-block text-sm text-indigo-700 hover:underline">
                 Review requests
               </a>
             ) : (
@@ -541,7 +543,7 @@ export function AdminDashboardClient({
           </Button>
         </div>
 
-        <div className="p-6 lg:border-x lg:border-slate-200">
+        <div className="p-6">
           <div className="mb-4 flex items-baseline justify-between">
             <h2 className="text-sm font-medium text-slate-900">Who runs what</h2>
             <a href="#teams" className="text-xs text-slate-500 hover:text-slate-900">
@@ -569,7 +571,7 @@ export function AdminDashboardClient({
             </ul>
           )}
           {teamsWithoutManager > 0 && (
-            <p className="mt-3 text-xs text-amber-300">
+            <p className="mt-3 text-xs text-amber-700">
               {teamsWithoutManager} without a manager. {candidateManagers.length} available to assign.
             </p>
           )}
@@ -880,7 +882,7 @@ export function AdminDashboardClient({
                     <select
                       id="managerSelect"
                       name="managerId"
-                      className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-slate-200 bg-card px-3 text-sm text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 "
+                      className={cn(FIELD_CLASS, "cursor-pointer")}
                       defaultValue="none"
                     >
                       <option value="none">Assign Later (No Manager)</option>
@@ -960,7 +962,7 @@ export function AdminDashboardClient({
                       id="assignManagerSelect"
                       value={assignManagerInput}
                       onChange={(e) => setAssignManagerInput(e.target.value)}
-                      className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-slate-200 bg-card px-3 text-sm text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 "
+                      className={cn(FIELD_CLASS, "cursor-pointer")}
                       required
                     >
                       <option value="" disabled>

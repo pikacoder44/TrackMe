@@ -180,7 +180,7 @@ export default async function AnalyticsPage({
     <div className="space-y-6">
       <section
         aria-label="Summary"
-        className="rail animate-rise flex flex-col gap-8 rounded-2xl border border-slate-200 p-6 sm:p-8 lg:flex-row lg:items-end lg:justify-between"
+        className="animate-rise flex flex-col gap-8 rounded-lg border border-slate-200 bg-card p-6 sm:p-8 lg:flex-row lg:items-end lg:justify-between"
       >
         <div>
           <h1 className="text-sm text-slate-500">Team activity and reports</h1>
@@ -197,13 +197,13 @@ export default async function AnalyticsPage({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <nav aria-label="Show hours" className="flex rounded-lg border border-slate-300 p-0.5">
+          <nav aria-label="Show hours" className="flex max-w-full overflow-x-auto rounded-lg border border-slate-300 p-0.5">
             {SHOWS.map((o) => (
               <Link
                 key={o.key}
                 href={`/manager/analytics?range=${rangeDays}&show=${o.key}`}
                 aria-current={o.key === show ? "page" : undefined}
-                className={`inline-flex h-9 items-center rounded-md px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`inline-flex h-9 items-center whitespace-nowrap rounded-md px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   o.key === show ? "bg-primary text-primary-foreground" : "text-slate-700 hover:bg-slate-100"
                 }`}
               >
@@ -217,7 +217,7 @@ export default async function AnalyticsPage({
                 key={r.days}
                 href={`/manager/analytics?range=${r.days}&show=${show}`}
                 aria-current={r.days === rangeDays ? "page" : undefined}
-                className={`inline-flex h-9 items-center rounded-md px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`inline-flex h-9 items-center whitespace-nowrap rounded-md px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   r.days === rangeDays ? "bg-primary text-primary-foreground" : "text-slate-700 hover:bg-slate-100"
                 }`}
               >

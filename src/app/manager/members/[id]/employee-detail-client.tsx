@@ -86,7 +86,7 @@ export function EmployeeDetailClient({
         </div>
       </div>
 
-      <section aria-label="Member summary" className="rail animate-rise grid gap-px overflow-hidden rounded-2xl border border-slate-200 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,14rem)]">
+      <section aria-label="Member summary" className="animate-rise grid divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-card lg:divide-x lg:divide-y-0 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,14rem)]">
         <div className="p-6">
           <div className="flex items-center gap-4">
             <Avatar name={employee.name} size="lg" />
@@ -112,7 +112,7 @@ export function EmployeeDetailClient({
           </div>
         </div>
 
-        <div className="p-6 lg:border-x lg:border-slate-200">
+        <div className="p-6">
           <h2 className="text-sm text-slate-500">Current activity</h2>
           {employee.status === "active" && employee.lastWindow ? (
             <div className="mt-3 flex items-start gap-3">
@@ -120,7 +120,7 @@ export function EmployeeDetailClient({
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-950">
                   {employee.lastApp || "Web Browser"}
-                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-300">Focused tab</span>
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Focused tab</span>
                 </p>
                 <p className="mt-1 truncate text-xs text-slate-500">{employee.lastWindow}</p>
               </div>

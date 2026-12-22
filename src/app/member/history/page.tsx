@@ -118,7 +118,7 @@ export default async function TimesheetsPage() {
       <div className="grid items-start gap-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
         <section
           aria-label="Last 7 days"
-          className="rail animate-rise rounded-2xl border border-slate-200 p-6"
+          className="animate-rise rounded-lg border border-slate-200 bg-card p-6"
         >
           <p className="text-sm text-slate-500">Last 7 days</p>
           <p className="mt-2 text-4xl font-semibold tabular-nums tracking-tight text-slate-950">
@@ -158,7 +158,7 @@ export default async function TimesheetsPage() {
 
       <Card
         style={{ "--i": 4 } as React.CSSProperties}
-        className="animate-rise rounded-lg border-slate-200 bg-card "
+        className="animate-rise gap-0 overflow-hidden rounded-lg border-slate-200 bg-card py-0"
       >
         <CardContent className="p-0">
           {!timeEntries || timeEntries.length === 0 ? (

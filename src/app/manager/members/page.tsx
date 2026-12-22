@@ -79,7 +79,7 @@ export default async function ApprovalsPage() {
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
-        <section aria-label="Queue summary" className="rail animate-rise rounded-2xl border border-slate-200 p-6">
+        <section aria-label="Queue summary" className="animate-rise rounded-lg border border-slate-200 bg-card p-6">
           <p className="text-sm text-slate-500">Waiting for your review</p>
           <p className="mt-2 text-6xl font-semibold tabular-nums tracking-tight text-slate-950">{failed ? "–" : pendingCount}</p>
           <p className="mt-2 text-sm text-slate-500">
@@ -121,7 +121,7 @@ export default async function ApprovalsPage() {
             </Card>
           ) : (
             <>
-              <div className="animate-rise rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+              <div className="animate-rise rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
                 <p>
                   Hours appear here when a team member clocks out of a shift or adds time by hand. Check the date, times and what they worked on.
                 </p>
@@ -138,7 +138,7 @@ export default async function ApprovalsPage() {
                   <li
                     key={entry.id}
                     style={{ "--i": index + 1 } as React.CSSProperties}
-                    className="animate-rise grid gap-4 rounded-xl border border-slate-200 bg-card p-4 sm:grid-cols-[6rem_minmax(0,1fr)_auto] sm:items-center sm:p-5"
+                    className="animate-rise grid gap-4 rounded-lg border border-slate-200 bg-card p-4 sm:grid-cols-[6rem_minmax(0,1fr)_auto] sm:items-center sm:p-5"
                   >
                     <div>
                       <p className="text-2xl font-semibold tabular-nums tracking-tight text-slate-900">{formatSeconds(entry.durationSeconds)}</p>

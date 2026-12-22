@@ -59,7 +59,7 @@ export function BrowserSteps() {
   const browser = BROWSERS[active];
 
   return (
-    <div className="animate-rise rounded-2xl border border-slate-200 bg-card">
+    <div className="animate-rise rounded-lg border border-slate-200 bg-card">
       <div role="tablist" aria-label="Browser" className="flex gap-1 border-b border-slate-200 p-2">
         {BROWSERS.map((item, index) => (
           <button

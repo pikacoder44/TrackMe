@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { BrandMark } from "@/components/ui/brand-mark";
 import { Button } from '@/components/ui/button'
 import { BrowserSteps } from '@/components/install/browser-steps'
 import { ArrowLeft, CheckCircle2 } from 'lucide-react'
@@ -15,9 +16,7 @@ export default async function InstallPage(props: {
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2">
             <ArrowLeft className="h-4 w-4 text-muted-foreground" />
-            <div className="h-7 w-7 rounded-lg bg-primary text-primary-foreground flex items-center justify-center font-semibold text-sm">
-              T
-            </div>
+            <BrandMark className="size-7" />
             <span className="font-semibold text-base tracking-tight">TrackMe</span>
           </Link>
           <div className="flex items-center gap-3">
