@@ -12,6 +12,7 @@ import {
   rateKey,
   withinRateLimits,
 } from "@/lib/rate-limit";
+import { safeNextPath } from "@/lib/extension-oauth";
 import {
   isExistingUserSignup,
   normalizeUsername,
@@ -91,6 +92,8 @@ export async function login(formData: FormData) {
 
     const { role, approvalStatus, isPendingSignup } =
       await resolveUserSystemRole(supabase, authData.user);
+    const next = safeNextPath(formData.get("next"));
+    if (next) redirect(next);
     redirect(getRoleHome(role, approvalStatus, isPendingSignup));
   } catch (err: unknown) {
     if (

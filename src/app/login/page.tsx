@@ -23,6 +23,9 @@ export default function LoginPage() {
     event.preventDefault();
     setError(null);
     const formData = new FormData(event.currentTarget);
+    // Set when the extension sent the person here to sign in; the server checks it again.
+    const next = new URLSearchParams(window.location.search).get("next");
+    if (next) formData.set("next", next);
     startTransition(async () => {
       let res: Awaited<ReturnType<typeof login>> | undefined;
       try {

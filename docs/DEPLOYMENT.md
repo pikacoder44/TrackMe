@@ -369,3 +369,22 @@ roll back with `supabase/rollbacks/00026_latest_activity_ticks.down.sql`. Not ap
 
 Limit: ticks carry the extension's own timestamp (there is no server-received column), so freshness trusts the
 browser clock. Ticks stamped more than a minute in the future are ignored.
+
+## Extension browser sign-in (no migration)
+
+"Connect to TrackMe" in the extension opens `/extension/authorize` through `chrome.identity.launchWebAuthFlow`
+(authorization code with PKCE, S256 only). A signed-in person presses Connect, the server redirects a one-time
+code to the extension, and the extension trades it at `/api/v1/extension/authorize/token` together with its PKCE
+verifier. Codes live 60 seconds, are single use, and only a hash bound to the account, the challenge and the
+redirect address is stored (in the existing `extension_pairing_codes` table). Entering a code by hand still works.
+
+- Redirect addresses are an exact allowlist (`src/lib/extension-oauth.ts`): the Chrome/Edge/Brave id pinned by the
+  `key` in `extension/manifest.json` (`okgjcdhmldmbigdggphijoagcbmkdifb`) and the Firefox host derived from the
+  add-on id. Add more (for example a Chrome Web Store id) with `EXTENSION_REDIRECT_ORIGINS`, comma separated, https only.
+- Rate limits: 10 approvals per person per 15 minutes; 30 code exchanges per address per 15 minutes.
+- Approval is unchanged: a pending account can connect, but the server still refuses tracking until it is approved.
+- Browser limits: verified in Chromium only. Brave uses the same code path but was not run. The Firefox redirect host
+  is derived from the documented rule and was not run in Firefox; if Firefox shows a different address, set it in
+  `EXTENSION_REDIRECT_ORIGINS`. The sign-in runs in the service worker because the popup closes when the window opens;
+  if the browser stops the worker mid-sign-in, select Connect again.
+- A wrong verifier does not use up a code (it simply finds nothing); the 60 second life and the per-address limit bound guessing.

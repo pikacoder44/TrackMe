@@ -27,6 +27,12 @@ describe("extension manifest", () => {
     });
   });
 
+  it("asks for the identity permission, pins the Chrome id, and drops the key for Firefox", () => {
+    expect(source.permissions).toContain("identity");
+    expect(buildManifest(source, "chrome").key).toBe(source.key);
+    expect(buildManifest(source, "firefox").key).toBeUndefined();
+  });
+
   it("packaged zips contain the right manifest and every file the worker loads", async () => {
     for (const [target, name] of [["chrome", "trackme-extension.zip"], ["firefox", "trackme-extension-firefox.zip"]]) {
       const file = (await buildPackage(target)) as string;

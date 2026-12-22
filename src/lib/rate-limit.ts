@@ -9,6 +9,9 @@ export const RATE_LIMITS = {
   teamCodePerIp: { limit: 15, windowSeconds: 900 },
   regenerateTeamCode: { limit: 10, windowSeconds: 3600 },
   pairingPerIp: { limit: 20, windowSeconds: 900 },
+  // Browser sign-in for the extension: approvals per person, code exchanges per address.
+  extensionAuthorizePerUser: { limit: 10, windowSeconds: 900 },
+  extensionTokenPerIp: { limit: 30, windowSeconds: 900 },
   inviteAnswerPerUser: { limit: 30, windowSeconds: 3600 },
   invitePerManager: { limit: 30, windowSeconds: 3600 },
   // The extension sends 50 events per request; 120 a minute covers a long offline backlog.

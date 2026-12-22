@@ -650,8 +650,101 @@
     return { text: "Active", detail: last + " \u00b7 all synced", state: "ok" };
   }
 
+  // ---- Browser sign-in (authorization code + PKCE) -------------------------
+  // The popup closes as soon as the sign-in window opens, so this runs in the worker.
+  // Nothing from the website is trusted: the redirect must match the address this
+  // extension built, `state` must come back unchanged, and the code is useless without
+  // the verifier that only exists here.
+  function base64url(bytes) {
+    let binary = "";
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  async function newPkcePair(cryptoApi) {
+    const verifier = base64url(cryptoApi.getRandomValues(new Uint8Array(32)));
+    const digest = await cryptoApi.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+    return { verifier, challenge: base64url(new Uint8Array(digest)) };
+  }
+
+  /** Pure: what the website redirected back with, checked against what we sent. */
+  function parseAuthorizeResult(resultUrl, expected) {
+    let url;
+    try {
+      url = new URL(resultUrl);
+    } catch {
+      return { ok: false, reason: "failed" };
+    }
+    if (url.origin + url.pathname !== expected.redirectUri) return { ok: false, reason: "failed" };
+    if (url.searchParams.get("state") !== expected.state) return { ok: false, reason: "failed" };
+    const error = url.searchParams.get("error");
+    if (error) return { ok: false, reason: error === "access_denied" ? "denied" : "failed" };
+    const code = url.searchParams.get("code");
+    return code ? { ok: true, code } : { ok: false, reason: "failed" };
+  }
+
+  function createBrowserConnector(deps) {
+    let inflight = null;
+
+    async function run() {
+      const stored = await deps.getStorage(["serverUrl"]);
+      const serverUrl = (stored.serverUrl || deps.defaultServerUrl).replace(/\/+$/, "");
+      const { verifier, challenge } = await newPkcePair(deps.crypto);
+      const state = base64url(deps.crypto.getRandomValues(new Uint8Array(16)));
+      const redirectUri = deps.identity.getRedirectURL("trackme");
+      const authorizeUrl =
+        serverUrl + "/extension/authorize?" +
+        new URLSearchParams({
+          response_type: "code",
+          code_challenge_method: "S256",
+          code_challenge: challenge,
+          redirect_uri: redirectUri,
+          state,
+        });
+
+      let resultUrl;
+      try {
+        resultUrl = await deps.identity.launchWebAuthFlow({ url: authorizeUrl, interactive: true });
+      } catch {
+        return { ok: false, reason: "cancelled" };
+      }
+      const result = parseAuthorizeResult(resultUrl, { redirectUri, state });
+      if (!result.ok) return result;
+
+      let res;
+      try {
+        res = await deps.fetch(serverUrl + "/api/v1/extension/authorize/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: result.code, codeVerifier: verifier, redirectUri }),
+        });
+      } catch {
+        return { ok: false, reason: "network" };
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.accessToken || !data.refreshToken) {
+        return { ok: false, reason: "failed", error: typeof data.error === "string" ? data.error : undefined };
+      }
+      // Replace the old connection only now that a new one is in hand.
+      await deps.setStorage({
+        authToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        tokenExpiresAt: data.expiresAt || null,
+      });
+      return { ok: true };
+    }
+
+    // One sign-in at a time: a second click joins the first instead of opening another window.
+    function connect() {
+      if (!inflight) inflight = run().finally(() => { inflight = null; });
+      return inflight;
+    }
+    return { connect };
+  }
+
   const api = {
     isNewerAttendance,
+    createBrowserConnector, parseAuthorizeResult, newPkcePair,
     describeMonitoring,
     planSessionState,
     createSessionReconciler, createSyncEngine, createAuthManager, tokenExpiryMs, REFRESH_AHEAD_MS, buildSyncBody, BODY_BUDGET_BYTES, SERVER_BODY_LIMIT_BYTES, SYNC_MIN_INTERVAL_MS, BATCH_SIZE, MAX_QUEUE_SIZE, backoffDelay };

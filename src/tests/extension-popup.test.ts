@@ -122,6 +122,21 @@ describe("extension popup", () => {
     );
   });
 
+  it("Connect to TrackMe asks the worker to run browser sign-in, and manual codes still work", async () => {
+    const sent: Array<{ type: string }> = [];
+    loadPopup((msg, cb) => {
+      sent.push(msg);
+      cb({ ok: false, reason: "denied" });
+    });
+    await flush();
+    el("btn-browser-connect").click();
+    await flush();
+    expect(sent.map((m) => m.type)).toContain("CONNECT_BROWSER");
+    expect(el("alert-message").textContent).toBe("Connection cancelled.");
+    expect(el("form-login")).toBeTruthy();
+    expect(el("pair-code")).toBeTruthy();
+  });
+
   describe("stored connection (the popup never refreshes by itself)", () => {
     const connected = () =>
       Object.assign(store, {

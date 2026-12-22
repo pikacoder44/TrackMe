@@ -347,6 +347,27 @@ async function handlePair(e) {
   }
 }
 
+// Browser sign-in: the worker opens the TrackMe sign-in window and stores the
+// session. This popup usually closes meanwhile; it shows the result if it stays open.
+function handleBrowserConnect() {
+  const btn = document.getElementById("btn-browser-connect");
+  btn.disabled = true;
+  chrome.runtime.sendMessage({ type: "CONNECT_BROWSER" }, (result) => {
+    btn.disabled = false;
+    if (chrome.runtime.lastError) result = null;
+    if (result && result.ok) {
+      showAlert("Connected.", "success", 3000);
+      loadState();
+    } else if (result && result.reason === "denied") {
+      showAlert("Connection cancelled.", "info", 3000);
+    } else if (result && result.reason === "cancelled") {
+      showAlert("Sign-in window closed. Select Connect to TrackMe to try again.", "info", 4000);
+    } else {
+      showAlert((result && result.error) || "Could not connect. Try again, or use a code.", "error");
+    }
+  });
+}
+
 // Sign Out Handler
 async function handleSignOut() {
   stopTimer();
@@ -439,6 +460,7 @@ async function handleTestConnection() {
 }
 
 if (formLogin) formLogin.addEventListener("submit", handlePair);
+document.getElementById("btn-browser-connect")?.addEventListener("click", handleBrowserConnect);
 if (btnSignOut) btnSignOut.addEventListener("click", handleSignOut);
 
 btnSaveSettings.addEventListener("click", handleSaveSettings);

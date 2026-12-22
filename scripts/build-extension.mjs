@@ -20,6 +20,8 @@ export function buildManifest(source, target) {
     target === "firefox"
       ? { scripts: ["sync-engine.js", worker] }
       : { service_worker: worker };
+  // "key" pins the Chrome extension id; Firefox does not accept it.
+  if (target === "firefox") delete manifest.key;
   return manifest;
 }
 

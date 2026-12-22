@@ -50,6 +50,18 @@ const auth = self.TrackMeSync.createAuthManager({
   defaultServerUrl: DEFAULT_SERVER_URL,
 });
 
+// Browser sign-in. The popup closes when the sign-in window opens, so the flow
+// runs here and the popup reads the result from storage when it reopens.
+const browserApi = typeof browser !== "undefined" && browser.identity ? browser : chrome;
+const connector = self.TrackMeSync.createBrowserConnector({
+  identity: browserApi.identity,
+  crypto: self.crypto,
+  fetch: (url, init) => fetch(url, init),
+  getStorage,
+  setStorage,
+  defaultServerUrl: DEFAULT_SERVER_URL,
+});
+
 // Authenticated request: refreshes shortly before expiry and once on a 401.
 function authedFetch(serverUrl, path, options = {}) {
   return auth.authedFetch(path, options, serverUrl);
@@ -523,6 +535,20 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       });
     });
     return true; // asynchronous response
+  }
+
+  if (request.type === "CONNECT_BROWSER") {
+    connector
+      .connect()
+      .then(async (result) => {
+        if (result.ok) {
+          await verifyAccount().catch(() => {});
+          await reconcileSessionNow().catch(() => {});
+        }
+        sendResponse(result);
+      })
+      .catch(() => sendResponse({ ok: false, reason: "failed" }));
+    return true;
   }
 
   if (request.type === "CHECK_APPROVAL") {
