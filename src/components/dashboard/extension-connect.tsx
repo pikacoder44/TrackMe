@@ -2,15 +2,15 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useFeedback } from "@/components/ui/feedback";
 
 export function ExtensionConnect() {
   const [code, setCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const feedback = useFeedback();
 
   async function getCode() {
     setLoading(true);
-    setError(null);
     try {
       const res = await fetch("/api/v1/extension/pair", { method: "POST" });
       const data = await res.json().catch(() => ({}));
@@ -18,11 +18,14 @@ export function ExtensionConnect() {
         throw new Error("Could not get a code. Please try again.");
       }
       setCode(`${data.code.slice(0, 4)}-${data.code.slice(4)}`);
-    } catch (err) {
+      feedback.success("Code ready. Enter it in the extension.");
+    } catch {
       setCode(null);
-      setError(
-        err instanceof Error ? err.message : "Could not get a code. Try again.",
-      );
+      feedback.error({
+        title: "Could not get a code",
+        message: "Check your connection, then try again.",
+        retry: () => void getCode(),
+      });
     } finally {
       setLoading(false);
     }
@@ -38,7 +41,7 @@ export function ExtensionConnect() {
         <Button
           type="button"
           onClick={getCode}
-          disabled={loading}
+          loading={loading}
           className="h-11 rounded-lg"
         >
           {loading ? "Getting code..." : code ? "Get a new code" : "Get code"}
@@ -52,7 +55,6 @@ export function ExtensionConnect() {
           </span>
         )}
       </div>
-      {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
     </div>
   );
 }

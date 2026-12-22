@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useFeedback } from "@/components/ui/feedback";
 import {
   approveTimeEntry,
   rejectTimeEntry,
@@ -16,31 +17,50 @@ export function ApprovalActionButtons({
   entryId,
   organizationId,
 }: ApprovalActionButtonsProps) {
-  const [isPending, startTransition] = useTransition();
-  const [failed, setFailed] = useState(false);
+  const feedback = useFeedback();
+  const [approving, setApproving] = useState(false);
 
-  function handleApprove() {
-    startTransition(async () => {
+  async function handleApprove() {
+    if (approving) return;
+    setApproving(true);
+    let failed = false;
+    try {
       const result = await approveTimeEntry(entryId, organizationId);
-      setFailed(Boolean(result?.error));
-    });
+      failed = Boolean(result?.error);
+    } catch {
+      failed = true;
+    }
+    setApproving(false);
+    if (failed) {
+      feedback.error({
+        title: "Could not approve these hours",
+        message: "Nothing was changed. Please try again.",
+        retry: handleApprove,
+      });
+    } else {
+      feedback.success("Hours approved.");
+    }
   }
 
   function handleReject() {
-    startTransition(async () => {
-      const result = await rejectTimeEntry(entryId, organizationId);
-      setFailed(Boolean(result?.error));
+    feedback.confirm({
+      title: "Decline these hours?",
+      description: "They will be marked as not approved and will not count toward approved time.",
+      confirmLabel: "Decline hours",
+      tone: "danger",
+      successMessage: "Hours declined.",
+      errorMessage: "Nothing was changed. Please try again.",
+      onConfirm: () => rejectTimeEntry(entryId, organizationId),
     });
   }
 
   return (
-    <div className="flex flex-col items-start gap-1.5 sm:items-end">
     <div className="flex items-center gap-2">
       <Button
         size="sm"
         variant="outline"
         className="h-9 rounded-lg border-slate-200 px-4 text-sm text-slate-700 hover:bg-slate-50"
-        disabled={isPending}
+        disabled={approving}
         onClick={handleReject}
         title="Mark these hours as not approved"
       >
@@ -49,18 +69,12 @@ export function ApprovalActionButtons({
       <Button
         size="sm"
         className="h-9 rounded-lg px-4 text-sm"
-        disabled={isPending}
+        loading={approving}
         onClick={handleApprove}
         title="Confirm these hours are correct"
       >
         Approve
       </Button>
-    </div>
-    {failed && (
-      <p role="alert" className="text-xs text-rose-700">
-        That did not go through. Please try again.
-      </p>
-    )}
     </div>
   );
 }

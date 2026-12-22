@@ -1,6 +1,6 @@
 "use client";
+import { BrandLogo } from "@/components/ui/brand-mark";
 
-import { BrandMark } from "@/components/ui/brand-mark";
 import { AuthAside } from "@/components/ui/auth-aside";
 import { useState, useTransition, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
@@ -34,8 +34,12 @@ function RegisterContent() {
     setError(null);
     const formData = new FormData(event.currentTarget);
     startTransition(async () => {
-      const res = await register(formData);
-      if (res?.error) setError(res.error);
+      try {
+        const res = await register(formData);
+        if (res?.error) setError(res.error);
+      } catch {
+        setError("Could not reach the server. Check your connection and try again.");
+      }
     });
   }
 
@@ -62,11 +66,8 @@ function RegisterContent() {
       <Card className="w-full max-w-lg  border-slate-200 bg-card">
         <CardHeader className="space-y-2">
           <div className="flex items-center justify-between">
-            <Link href="/" className="flex items-center gap-2 group">
-              <BrandMark className="size-7" />
-              <span className="font-semibold text-lg tracking-tight">
-                TrackMe
-              </span>
+            <Link href="/" className="flex items-center rounded-lg group">
+              <BrandLogo markClassName="size-7" />
             </Link>
           </div>
           <CardTitle className="text-xl font-semibold tracking-tight pt-2">
@@ -82,7 +83,10 @@ function RegisterContent() {
             <input type="hidden" name="role" value={registrationRole} />
 
             {error && (
-              <div className="text-sm font-medium text-destructive bg-destructive/10 p-3 rounded-lg border border-destructive/20 animate-in fade-in">
+              <div
+                role="alert"
+                className="animate-rise rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200"
+              >
                 {error}
               </div>
             )}
@@ -150,7 +154,7 @@ function RegisterContent() {
                       required={registrationRole === "member"}
                       disabled={registrationRole !== "member"}
                     />
-                    <KeyRound className="w-4 h-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
+                    <KeyRound className="size-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
                   </div>
                   <p className="text-xs text-muted-foreground">
                     Ask your manager for the team code.
@@ -208,7 +212,7 @@ function RegisterContent() {
                   required
                   className="pl-9 h-11 dark:hover:border-indigo-500"
                 />
-                <Mail className="w-4 h-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
+                <Mail className="size-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
               </div>
             </div>
 
@@ -230,7 +234,7 @@ function RegisterContent() {
                   required
                   className="pl-9 h-11 dark:hover:border-indigo-500"
                 />
-                <User className="w-4 h-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
+                <User className="size-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
               </div>
             </div>
 
@@ -251,7 +255,7 @@ function RegisterContent() {
                   minLength={6}
                   className="pl-9 h-11 dark:hover:border-indigo-500"
                 />
-                <KeyRound className="w-4 h-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
+                <KeyRound className="size-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
               </div>
             </div>
           </CardContent>
@@ -260,10 +264,10 @@ function RegisterContent() {
             <Button
               type="submit"
               className="h-10 w-full rounded-lg text-sm font-semibold"
-              disabled={isPending}
+              loading={isPending}
             >
               {isPending ? "Creating account..." : "Create account"}
-              {!isPending && <ArrowRight className="w-4 h-4 ml-2" />}
+              {!isPending && <ArrowRight className="size-4 ml-2" />}
             </Button>
 
             <div className="text-xs text-muted-foreground text-center space-y-2">

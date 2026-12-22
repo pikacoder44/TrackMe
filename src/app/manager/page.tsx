@@ -331,6 +331,7 @@ export default async function ManagerDashboardPage() {
   if (pendingMembers.length > 0) {
     attention.push({
       key: "member-requests",
+      kind: "member",
       count: pendingMembers.length,
       label: pendingMembers.length === 1 ? "member request" : "member requests",
       description: "People asking to join your team",
@@ -340,6 +341,7 @@ export default async function ManagerDashboardPage() {
   if (pendingWorkCount) {
     attention.push({
       key: "work-approvals",
+      kind: "approval",
       count: pendingWorkCount,
       label: pendingWorkCount === 1 ? "work approval" : "work approvals",
       description: "Hours submitted by your team, waiting for review",
@@ -349,6 +351,7 @@ export default async function ManagerDashboardPage() {
   if (!todayReport) {
     attention.push({
       key: "daily-report",
+      kind: "report",
       label: "Daily report is due",
       description: "Upload today's team report",
       href: "#report",

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useFeedback } from "@/components/ui/feedback";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { revokeInvitationAction } from "./actions";
@@ -29,26 +29,28 @@ export function SentInvitations({
   invitations: SentInvitation[];
 }) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  const feedback = useFeedback();
 
-  const cancel = (id: string) => {
-    setError(null);
-    startTransition(async () => {
-      const res = await revokeInvitationAction(organizationId, id);
-      if (res?.error) setError(res.error);
-      router.refresh();
+  const cancel = (id: string, email: string) => {
+    feedback.confirm({
+      title: "Cancel this invitation?",
+      description: `${email} will no longer be able to join with this invitation. You can send a new one later.`,
+      confirmLabel: "Cancel invitation",
+      cancelLabel: "Keep it",
+      tone: "danger",
+      successMessage: "Invitation cancelled.",
+      errorMessage: "The invitation was not cancelled. Please try again.",
+      onConfirm: async () => {
+        const res = await revokeInvitationAction(organizationId, id);
+        router.refresh();
+        return res;
+      },
     });
   };
 
   return (
     <Panel id="sent" title="Sent invitations" flush>
       <div className="px-4 py-2 sm:px-5">
-        {error && (
-          <p role="alert" className="text-sm text-rose-700">
-            {error}
-          </p>
-        )}
         {invitations.length === 0 ? (
           <p className="py-3 text-sm text-slate-500">No invitations yet.</p>
         ) : (
@@ -65,9 +67,8 @@ export function SentInvitations({
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={isPending}
                         aria-label={`Cancel invitation for ${i.email}`}
-                        onClick={() => cancel(i.id)}
+                        onClick={() => cancel(i.id, i.email)}
                       >
                         Cancel
                       </Button>

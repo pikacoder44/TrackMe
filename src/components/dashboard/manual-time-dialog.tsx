@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useFeedback } from "@/components/ui/feedback";
 import { logManualTimeEntry } from "@/app/dashboard/actions";
 
 interface Project {
@@ -28,14 +29,21 @@ export function ManualTimeDialog({
   organizationId,
   projects,
 }: ManualTimeDialogProps) {
+  const feedback = useFeedback();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isPending) return;
     setError(null);
     const formData = new FormData(event.currentTarget);
+    const hours = Number(formData.get("durationHours"));
+    if (!Number.isFinite(hours) || hours <= 0 || hours > 24) {
+      setError("Enter a duration between 0.25 and 24 hours.");
+      return;
+    }
     formData.append("organizationId", organizationId);
 
     startTransition(async () => {
@@ -44,6 +52,7 @@ export function ManualTimeDialog({
         setError("Could not save your time. Please try again.");
       } else {
         setOpen(false);
+        feedback.success("Time logged.");
       }
     });
   }
@@ -64,7 +73,10 @@ export function ManualTimeDialog({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="rounded-lg bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+            <div
+              role="alert"
+              className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200"
+            >
               {error}
             </div>
           )}
@@ -97,6 +109,7 @@ export function ManualTimeDialog({
               type="number"
               step="0.25"
               min="0.25"
+              max="24"
               placeholder="1.5"
               required
             />
@@ -119,6 +132,7 @@ export function ManualTimeDialog({
               type="button"
               variant="outline"
               className="h-10 rounded-lg border-slate-200"
+              disabled={isPending}
               onClick={() => setOpen(false)}
             >
               Cancel
@@ -126,9 +140,9 @@ export function ManualTimeDialog({
             <Button
               type="submit"
               className="h-10 rounded-lg px-4"
-              disabled={isPending}
+              loading={isPending}
             >
-              {isPending ? "Logging..." : "Save entry"}
+              {isPending ? "Saving..." : "Save entry"}
             </Button>
           </DialogFooter>
         </form>

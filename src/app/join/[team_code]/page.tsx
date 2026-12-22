@@ -100,7 +100,7 @@ export default async function JoinPage({ params }: JoinPageProps) {
                   <>Manager approval needed</>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Instant access
+                    <CheckCircle2 className="size-3.5" /> Instant access
                   </>
                 )}
               </span>
@@ -117,7 +117,7 @@ export default async function JoinPage({ params }: JoinPageProps) {
             <Link href={`/register?code=${cleanCode}`} className="w-full">
               <Button className="w-full h-11 text-sm font-medium">
                 Continue
-                <ArrowRight className="w-4 h-4 ml-2" />
+                <ArrowRight className="size-4 ml-2" />
               </Button>
             </Link>
           ) : (
@@ -125,7 +125,7 @@ export default async function JoinPage({ params }: JoinPageProps) {
               <Link href={`/register?code=${cleanCode}`} className="w-full">
                 <Button className="w-full h-11 text-sm font-medium">
                   Create account with this team
-                  <ArrowRight className="w-4 h-4 ml-2" />
+                  <ArrowRight className="size-4 ml-2" />
                 </Button>
               </Link>
               <Link href={`/login`} className="w-full">

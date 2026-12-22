@@ -55,7 +55,8 @@ test.describe("manager with two teams", () => {
 
     // Decline in Beta; Alpha's queue is untouched.
     await page.goto("/manager/members");
-    await page.getByRole("button", { name: "Decline" }).click();
+    await page.getByRole("button", { name: "Decline", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Decline hours" }).click();
     await expect(page.getByText("There's nothing to review right now")).toBeVisible();
     const { rows } = await db().query("SELECT approval_status s FROM public.time_entries WHERE description='beta work'");
     expect(rows[0].s).toBe("rejected");

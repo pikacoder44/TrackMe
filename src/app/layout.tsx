@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { SupabaseHealthBanner } from "@/components/supabase-health-banner";
+import { FeedbackProvider } from "@/components/ui/feedback";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -38,8 +39,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col">
-        <SupabaseHealthBanner />
-        {children}
+        <FeedbackProvider>
+          <SupabaseHealthBanner />
+          {children}
+        </FeedbackProvider>
       </body>
     </html>
   );

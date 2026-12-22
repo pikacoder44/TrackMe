@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { IconTile } from "@/components/ui/icon-tile";
 
 interface EmptyStateProps {
   icon: LucideIcon;
@@ -27,7 +28,7 @@ export function EmptyState({
       )}
     >
       {illustration ?? (
-        <Icon aria-hidden="true" className="mb-3 size-6 text-slate-400" strokeWidth={1.5} />
+        <IconTile icon={Icon} tone="neutral" size="lg" className="mb-4" />
       )}
       <p className="text-sm font-medium text-slate-900">{title}</p>
       {description && (

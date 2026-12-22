@@ -4,6 +4,7 @@ import { useState, useTransition, useRef } from "react";
 import { Panel } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
+import { useFeedback } from "@/components/ui/feedback";
 import { FileCheck, Download } from "lucide-react";
 import { uploadDailyReportAction } from "@/app/dashboard/actions";
 
@@ -23,10 +24,7 @@ export function DailyReportUploader({
 }: DailyReportUploaderProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadedReport, setUploadedReport] = useState(todayReport);
-  const [message, setMessage] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const feedback = useFeedback();
   const [isPending, startTransition] = useTransition();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -39,8 +37,6 @@ export function DailyReportUploader({
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!selectedFile) return;
-    setMessage(null);
-
     const formData = new FormData();
     formData.append("organizationId", organizationId);
     formData.append("reportFile", selectedFile);
@@ -48,15 +44,12 @@ export function DailyReportUploader({
     startTransition(async () => {
       const res = await uploadDailyReportAction(formData);
       if (res.error) {
-        setMessage({
-          type: "error",
-          text: "Could not upload the report. Please try again.",
+        feedback.error({
+          title: "Report not uploaded",
+          message: "We could not upload the report. Check the file and try again.",
         });
       } else {
-        setMessage({
-          type: "success",
-          text: `Daily report "${res.fileName}" uploaded successfully.`,
-        });
+        feedback.success("Daily report uploaded.");
         setUploadedReport({
           id: "temp-" + Date.now(),
           fileName: res.fileName!,
@@ -82,28 +75,10 @@ export function DailyReportUploader({
       }
     >
       <div className="space-y-4">
-        {message && (
-          <div
-            className={`flex items-center justify-between gap-4 rounded-lg px-4 py-3 text-sm font-medium ${
-              message.type === "success"
-                ? "bg-emerald-50 text-emerald-800"
-                : "bg-rose-50 text-rose-800"
-            }`}
-          >
-            <span>{message.text}</span>
-            <button
-              onClick={() => setMessage(null)}
-              className="text-xs font-medium text-current underline-offset-4 hover:underline"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
         {uploadedReport && (
           <div className="flex items-center justify-between gap-4 rounded-lg bg-slate-50 p-4 text-sm">
             <div className="flex items-center gap-2 truncate">
-              <FileCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+              <FileCheck className="size-4 text-emerald-700 shrink-0" />
               <div className="truncate">
                 <span className="font-semibold text-foreground">
                   {uploadedReport.fileName}
@@ -123,7 +98,7 @@ export function DailyReportUploader({
                 size="sm"
                 className="h-8 text-xs gap-1.5"
               >
-                <Download className="w-3.5 h-3.5" />
+                <Download className="size-3.5" />
                 Download
               </Button>
             </a>

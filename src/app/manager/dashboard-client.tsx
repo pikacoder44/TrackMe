@@ -7,6 +7,8 @@ import { useState, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useLiveRefresh } from "@/components/dashboard/use-live-refresh";
 import {
   ChevronRight,
+  ClipboardCheck,
+  FileText,
   Search,
   UserPlus,
 } from "lucide-react";
@@ -15,6 +17,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Avatar } from "@/components/ui/avatar";
 import { AppIcon } from "@/components/ui/app-icon";
+import { IconTile } from "@/components/ui/icon-tile";
 import { Panel } from "@/components/ui/panel";
 
 export interface ManagerActivityEvent {
@@ -60,7 +63,14 @@ export interface AttentionItem {
   href: string;
   /** Shown as a count badge when set. */
   count?: number;
+  kind: "member" | "approval" | "report";
 }
+
+const ATTENTION_ICONS = {
+  member: { icon: UserPlus, tone: "brand" },
+  approval: { icon: ClipboardCheck, tone: "warning" },
+  report: { icon: FileText, tone: "neutral" },
+} as const;
 
 function NeedsAttention({ items }: { items: AttentionItem[] }) {
   return (
@@ -70,9 +80,10 @@ function NeedsAttention({ items }: { items: AttentionItem[] }) {
           <li key={item.key}>
             <Link
               href={item.href}
-              className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 sm:px-5"
+              className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 sm:px-5"
             >
-              <span className="min-w-0">
+              <IconTile {...ATTENTION_ICONS[item.kind]} />
+              <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium text-slate-900">
                   {item.count !== undefined ? `${item.count} ` : ""}
                   {item.label}
@@ -277,7 +288,7 @@ export function TeamDashboardClient({
                     onClick={() => setStatusFilter(item.key)}
                     className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                       statusFilter === item.key
-                        ? "bg-primary text-primary-foreground"
+                        ? "gloss bg-primary text-primary-foreground"
                         : "text-slate-600 hover:bg-slate-100 "
                     }`}
                   >

@@ -1,17 +1,12 @@
+import { BrandLogo } from "@/components/ui/brand-mark";
 import Link from "next/link";
 
 /** Brand panel shown beside the sign-in and registration forms on wide screens. */
 export function AuthAside({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
     <aside className="rail relative hidden flex-col justify-between p-10 lg:flex">
-      <Link href="/" aria-label="TrackMe home" className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-slate-900">
-        <span className="inline-flex size-8 items-center justify-center rounded-lg bg-indigo-500 text-white">
-          <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="8" />
-            <path d="M12 7.5V12l3 2" />
-          </svg>
-        </span>
-        TrackMe
+      <Link href="/" aria-label="TrackMe home" className="flex items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <BrandLogo />
       </Link>
       <div>
         <svg viewBox="0 0 120 120" aria-hidden="true" className="mb-8 size-40" fill="none" strokeLinecap="round">

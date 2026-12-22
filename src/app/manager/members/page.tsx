@@ -79,7 +79,7 @@ export default async function ApprovalsPage() {
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
-        <section aria-label="Queue summary" className="animate-rise rounded-lg border border-slate-200 bg-card p-6">
+        <section aria-label="Queue summary" className="lift animate-rise rounded-lg border border-slate-200 bg-card p-6">
           <p className="text-sm text-slate-500">Waiting for your review</p>
           <p className="mt-2 text-6xl font-semibold tabular-nums tracking-tight text-slate-950">{failed ? "–" : pendingCount}</p>
           <p className="mt-2 text-sm text-slate-500">

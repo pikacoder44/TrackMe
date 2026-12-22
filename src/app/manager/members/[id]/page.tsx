@@ -81,7 +81,7 @@ export default async function EmployeeDetailPage({
           <CardContent>
             <Link href="/manager">
               <Button variant="outline" className="gap-2">
-                <ArrowLeft className="w-4 h-4" />
+                <ArrowLeft className="size-4" />
                 Back to Team Overview
               </Button>
             </Link>

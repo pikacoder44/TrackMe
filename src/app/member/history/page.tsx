@@ -118,7 +118,7 @@ export default async function TimesheetsPage() {
       <div className="grid items-start gap-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
         <section
           aria-label="Last 7 days"
-          className="animate-rise rounded-lg border border-slate-200 bg-card p-6"
+          className="lift animate-rise rounded-lg border border-slate-200 bg-card p-6"
         >
           <p className="text-sm text-slate-500">Last 7 days</p>
           <p className="mt-2 text-4xl font-semibold tabular-nums tracking-tight text-slate-950">

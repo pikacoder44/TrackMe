@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandLogo } from "@/components/ui/brand-mark";
 import { ArrowRight, Puzzle } from "lucide-react";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 import { Avatar } from "@/components/ui/avatar";
@@ -98,14 +99,8 @@ export default async function HomePage() {
     <main className="min-h-screen bg-slate-50 text-slate-900">
       <div className="rail relative">
         <header className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
-          <Link href="/" aria-label="TrackMe home" className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-slate-900">
-            <span className="inline-flex size-8 items-center justify-center rounded-lg bg-indigo-500 text-white">
-              <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="8" />
-                <path d="M12 7.5V12l3 2" />
-              </svg>
-            </span>
-            TrackMe
+          <Link href="/" aria-label="TrackMe home" className="flex items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <BrandLogo />
           </Link>
           <nav className="flex items-center gap-1">
             <Link href="/extension" className={linkClass}>Extension</Link>

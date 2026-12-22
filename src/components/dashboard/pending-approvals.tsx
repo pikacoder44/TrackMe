@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { CheckCircle2, UserCheck } from "lucide-react";
+import { useState } from "react";
+import { UserCheck } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
+import { useFeedback } from "@/components/ui/feedback";
 import { approveEmployee, rejectEmployee } from "@/app/dashboard/actions";
 
 export interface PendingMember {
@@ -28,12 +29,8 @@ export function PendingApprovals({
   loadError = false,
 }: PendingApprovalsProps) {
   const [members, setMembers] = useState<PendingMember[]>(initialMembers);
-  const [isPending, startTransition] = useTransition();
-  const [feedback, setFeedback] = useState<{
-    id: string;
-    message: string;
-    type: "success" | "error";
-  } | null>(null);
+  const feedback = useFeedback();
+  const [approvingId, setApprovingId] = useState<string | null>(null);
 
   // Re-sync when the server sends a fresh list (state adjusted during render).
   const [syncedFrom, setSyncedFrom] = useState(initialMembers);
@@ -42,45 +39,41 @@ export function PendingApprovals({
     setMembers(initialMembers);
   }
 
-  const handleApprove = (memberId: string) => {
-    setFeedback(null);
-    startTransition(async () => {
-      const res = await approveEmployee(memberId);
-      if (res?.error) {
-        setFeedback({
-          id: memberId,
-          message: "Could not approve this request. Please try again.",
-          type: "error",
-        });
-      } else {
-        setMembers((prev) => prev.filter((m) => m.id !== memberId));
-        setFeedback({
-          id: memberId,
-          message: "Member approved.",
-          type: "success",
-        });
-      }
-    });
+  const handleApprove = async (member: PendingMember) => {
+    if (approvingId) return;
+    setApprovingId(member.id);
+    let failed = false;
+    try {
+      failed = Boolean((await approveEmployee(member.id))?.error);
+    } catch {
+      failed = true;
+    }
+    setApprovingId(null);
+    if (failed) {
+      feedback.error({
+        title: "Could not approve this request",
+        message: `${member.fullName} was not approved. Please try again.`,
+        retry: () => void handleApprove(member),
+      });
+    } else {
+      setMembers((prev) => prev.filter((m) => m.id !== member.id));
+      feedback.success(`${member.fullName} approved.`);
+    }
   };
 
-  const handleReject = (memberId: string) => {
-    setFeedback(null);
-    startTransition(async () => {
-      const res = await rejectEmployee(memberId);
-      if (res?.error) {
-        setFeedback({
-          id: memberId,
-          message: "Could not decline this request. Please try again.",
-          type: "error",
-        });
-      } else {
-        setMembers((prev) => prev.filter((m) => m.id !== memberId));
-        setFeedback({
-          id: memberId,
-          message: "Request declined.",
-          type: "success",
-        });
-      }
+  const handleReject = (member: PendingMember) => {
+    feedback.confirm({
+      title: `Decline ${member.fullName}?`,
+      description: "They will not join your team. They can ask again with the Team Code.",
+      confirmLabel: "Decline request",
+      tone: "danger",
+      successMessage: "Request declined.",
+      errorMessage: "The request was not declined. Please try again.",
+      onConfirm: async () => {
+        const res = await rejectEmployee(member.id);
+        if (res?.error) return res;
+        setMembers((prev) => prev.filter((m) => m.id !== member.id));
+      },
     });
   };
 
@@ -94,22 +87,6 @@ export function PendingApprovals({
       }
     >
       <div className="space-y-4">
-        {feedback && (
-          <div
-            role={feedback.type === "error" ? "alert" : "status"}
-            className={`animate-rise flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
-              feedback.type === "success"
-                ? "bg-emerald-50 text-emerald-800"
-                : "bg-rose-50 text-rose-800"
-            }`}
-          >
-            {feedback.type === "success" && (
-              <CheckCircle2 aria-hidden="true" className="size-4" />
-            )}
-            <span>{feedback.message}</span>
-          </div>
-        )}
-
         {members.length === 0 && (
           <EmptyState
             icon={UserCheck}
@@ -143,8 +120,9 @@ export function PendingApprovals({
                 <Button
                   size="sm"
                   className="h-8 flex-1 rounded-lg px-4 text-sm"
-                  disabled={isPending}
-                  onClick={() => handleApprove(m.id)}
+                  loading={approvingId === m.id}
+                  disabled={approvingId !== null}
+                  onClick={() => void handleApprove(m)}
                 >
                   Approve
                 </Button>
@@ -152,8 +130,8 @@ export function PendingApprovals({
                   size="sm"
                   variant="outline"
                   className="h-8 flex-1 rounded-lg border-slate-200 px-4 text-sm text-slate-700 hover:bg-slate-50"
-                  disabled={isPending}
-                  onClick={() => handleReject(m.id)}
+                  disabled={approvingId !== null}
+                  onClick={() => handleReject(m)}
                 >
                   Decline
                 </Button>

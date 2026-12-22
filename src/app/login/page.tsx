@@ -1,6 +1,6 @@
 "use client";
+import { BrandLogo } from "@/components/ui/brand-mark";
 
-import { BrandMark } from "@/components/ui/brand-mark";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import {
@@ -24,7 +24,13 @@ export default function LoginPage() {
     setError(null);
     const formData = new FormData(event.currentTarget);
     startTransition(async () => {
-      const res = await login(formData);
+      let res: Awaited<ReturnType<typeof login>> | undefined;
+      try {
+        res = await login(formData);
+      } catch {
+        setError("Could not reach the server. Check your connection and try again.");
+        return;
+      }
       if (res?.error)
         setError(
           "safe" in res && res.safe
@@ -43,10 +49,9 @@ export default function LoginPage() {
           <div className="flex items-center justify-between">
             <Link
               href="/"
-              className="group flex items-center gap-2 text-base font-semibold text-slate-900 lg:invisible"
+              className="group flex items-center rounded-lg lg:invisible"
             >
-              <BrandMark className="size-7" />
-              TrackMe
+              <BrandLogo markClassName="size-7" />
             </Link>
             <ThemeToggle />
           </div>
@@ -62,7 +67,7 @@ export default function LoginPage() {
             {error && (
               <div
                 role="alert"
-                className="animate-rise rounded-lg bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 dark:bg-rose-950 dark:text-rose-200"
+                className="animate-rise rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200"
               >
                 {error}
               </div>
@@ -110,7 +115,7 @@ export default function LoginPage() {
             <Button
               type="submit"
               className="h-10 w-full rounded-lg text-sm font-semibold"
-              disabled={isPending}
+              loading={isPending}
             >
               {isPending ? "Signing in..." : "Sign in"}
             </Button>

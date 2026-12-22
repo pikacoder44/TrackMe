@@ -180,7 +180,7 @@ export default async function AnalyticsPage({
     <div className="space-y-6">
       <section
         aria-label="Summary"
-        className="animate-rise flex flex-col gap-8 rounded-lg border border-slate-200 bg-card p-6 sm:p-8 lg:flex-row lg:items-end lg:justify-between"
+        className="lift animate-rise flex flex-col gap-8 rounded-lg border border-slate-200 bg-card p-6 sm:p-8 lg:flex-row lg:items-end lg:justify-between"
       >
         <div>
           <h1 className="text-sm text-slate-500">Team activity and reports</h1>
@@ -204,7 +204,7 @@ export default async function AnalyticsPage({
                 href={`/manager/analytics?range=${rangeDays}&show=${o.key}`}
                 aria-current={o.key === show ? "page" : undefined}
                 className={`inline-flex h-9 items-center whitespace-nowrap rounded-md px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  o.key === show ? "bg-primary text-primary-foreground" : "text-slate-700 hover:bg-slate-100"
+                  o.key === show ? "gloss bg-primary text-primary-foreground" : "text-slate-700 hover:bg-slate-100"
                 }`}
               >
                 {o.label}
@@ -218,7 +218,7 @@ export default async function AnalyticsPage({
                 href={`/manager/analytics?range=${r.days}&show=${show}`}
                 aria-current={r.days === rangeDays ? "page" : undefined}
                 className={`inline-flex h-9 items-center whitespace-nowrap rounded-md px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  r.days === rangeDays ? "bg-primary text-primary-foreground" : "text-slate-700 hover:bg-slate-100"
+                  r.days === rangeDays ? "gloss bg-primary text-primary-foreground" : "text-slate-700 hover:bg-slate-100"
                 }`}
               >
                 {r.label}

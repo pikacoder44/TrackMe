@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FeedbackProvider } from "@/components/ui/feedback";
 
 const h = vi.hoisted(() => ({
   clockOut: vi.fn(),
@@ -38,14 +39,25 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const render_ = () => render(<TimeTracker organizationId="o1" activeSession={session} projects={[]} />);
+const render_ = () => render(
+  <FeedbackProvider>
+    <TimeTracker organizationId="o1" activeSession={session} projects={[]} />
+  </FeedbackProvider>,
+);
+
+// Clock Out asks first; confirm in the dialog.
+async function clockOutAndConfirm() {
+  fireEvent.click(screen.getByRole("button", { name: /clock out/i }));
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Clock Out" }));
+}
 
 describe("TimeTracker", () => {
   it("keeps the shift on screen until the server confirms the clock out", async () => {
     let finish!: (v: unknown) => void;
     h.clockOut.mockReturnValue(new Promise((r) => { finish = r; }));
     render_();
-    fireEvent.click(screen.getByRole("button", { name: /clock out/i }));
+    await clockOutAndConfirm();
     expect(await screen.findByText("Clocking out...")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^clock in$/i })).toBeNull();
     await act(async () => { finish({ success: true, outcome: "applied", attendance: att(2, false) }); });
@@ -55,7 +67,7 @@ describe("TimeTracker", () => {
   it("a refused clock out shows a short message and keeps the shift", async () => {
     h.clockOut.mockResolvedValue({ error: "You're not clocked in.", code: "no_open_session" });
     render_();
-    fireEvent.click(screen.getByRole("button", { name: /clock out/i }));
+    await clockOutAndConfirm();
     expect(await screen.findByText("You're not clocked in.")).toBeTruthy();
   });
 
@@ -65,7 +77,7 @@ describe("TimeTracker", () => {
       .mockResolvedValueOnce({ error: "You're not clocked in.", code: "no_open_session" })
       .mockResolvedValue({ error: "x", code: "no_open_session" });
     render_();
-    const click = async () => { fireEvent.click(screen.getByRole("button", { name: /clock out/i })); await screen.findAllByRole("alert"); };
+    const click = async () => { await clockOutAndConfirm(); await screen.findAllByRole("alert"); await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull()); };
     await click(); await click(); await click(); await click();
     const keys = h.clockOut.mock.calls.map((c) => c[1]);
     expect(keys[1]).toBe(keys[0]);
@@ -78,5 +90,17 @@ describe("TimeTracker", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ attendance: att(1, true, true) }) }));
     render_();
     return screen.findByText(/clocked in for a very long time/i);
+  });
+});
+
+describe("Clock Out confirmation", () => {
+  it("explains the action and Keep working does not call the server", async () => {
+    render_();
+    fireEvent.click(screen.getByRole("button", { name: /clock out/i }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(/current work session will be completed/i);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep working" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(h.clockOut).not.toHaveBeenCalled();
   });
 });

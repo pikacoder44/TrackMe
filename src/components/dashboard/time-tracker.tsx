@@ -13,6 +13,7 @@ import {
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useFeedback } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/input";
 import {
   clockIn,
@@ -84,6 +85,7 @@ export function TimeTracker({
   projects,
 }: TimeTrackerProps) {
   const router = useRouter();
+  const feedback = useFeedback();
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [pending, setPending] = useState<AttendanceOperation | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -149,8 +151,8 @@ export function TimeTracker({
     sessionId: string | null,
     call: (key: string) => Promise<ActionResult>,
     failure: string,
-  ) {
-    if (pending) return;
+  ): Promise<boolean> {
+    if (pending) return false;
     setError(null);
     setNotice(null);
     setPending(operation);
@@ -162,16 +164,18 @@ export function TimeTracker({
       if (result.error) {
         setError(result.code === "internal" ? failure : result.error);
         void refresh();
-        return;
+        return false;
       }
       if (operation === "clock_in" && result.outcome === "noop") {
         setNotice("You were already clocked in. Showing your current shift.");
       }
       router.refresh(); // history and activity are server rendered
+      return true;
     } catch {
       keys.settle(operation, "unknown", sessionId);
       setError("Connection problem. Check your shift below, then try again.");
       void refresh();
+      return false;
     } finally {
       setPending(null);
     }
@@ -206,7 +210,19 @@ export function TimeTracker({
   function handleClockOut() {
     if (!currentSession) return;
     const id = currentSession.id;
-    void run("clock_out", id, (key) => clockOut(id, key), "Could not clock out. Please try again.");
+    feedback.confirm({
+      title: "Clock out and end this shift?",
+      description:
+        "Your current work session will be completed and your time saved. You can clock in again any time.",
+      confirmLabel: "Clock Out",
+      cancelLabel: "Keep working",
+      successMessage: "You are clocked out. Your time is saved.",
+      onConfirm: async () => {
+        // Failures are shown by the tracker itself, next to the shift.
+        const ok = await run("clock_out", id, (key) => clockOut(id, key), "Could not clock out. Please try again.");
+        if (!ok) return { error: "failed", silent: true };
+      },
+    });
   }
 
   const isWorking = currentSession?.status === "active";
@@ -222,7 +238,7 @@ export function TimeTracker({
     : null;
 
   return (
-    <Card className="animate-rise w-full gap-0 rounded-lg border-slate-200 py-0 shadow-none">
+    <Card className="lift animate-rise w-full gap-0 rounded-lg border-slate-200 py-0 shadow-none">
       <CardHeader className="border-b border-slate-200 px-5 py-3.5 sm:px-6">
         <div className="flex items-center justify-between gap-4">
           <CardTitle className="text-sm font-medium text-slate-900">
@@ -322,6 +338,7 @@ export function TimeTracker({
                 variant="outline"
                 className="h-11 w-full"
                 onClick={handlePause}
+                loading={pending === "break_start"}
                 disabled={isPending}
               >
                 <Coffee aria-hidden="true" />
@@ -331,6 +348,7 @@ export function TimeTracker({
               <Button
                 className="h-11 w-full text-[0.9375rem]"
                 onClick={handleResume}
+                loading={pending === "break_end"}
                 disabled={isPending}
               >
                 <Play aria-hidden="true" />
@@ -341,6 +359,7 @@ export function TimeTracker({
               variant="outline"
               className="h-11 w-full border-rose-200 bg-card text-rose-700 hover:bg-rose-50 hover:text-rose-800"
               onClick={handleClockOut}
+              loading={pending === "clock_out"}
               disabled={isPending}
             >
               <Square aria-hidden="true" />
@@ -397,6 +416,7 @@ export function TimeTracker({
             <Button
               type="submit"
               className="h-11 w-full text-[0.9375rem]"
+              loading={pending === "clock_in"}
               disabled={isPending}
             >
               <Play aria-hidden="true" />

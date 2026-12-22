@@ -8,7 +8,7 @@ import {
   BarChart3,
   ChevronsLeft,
   ClipboardCheck,
-  Clock,
+  Timer,
   History,
   LayoutDashboard,
   LogOut,
@@ -20,6 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { BrandLogo, BrandMark } from "@/components/ui/brand-mark";
 import { Avatar } from "@/components/ui/avatar";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 
@@ -28,7 +29,7 @@ const ICONS = {
   approvals: ClipboardCheck,
   activity: BarChart3,
   settings: Settings,
-  shift: Clock,
+  shift: Timer,
   history: History,
   extension: Puzzle,
 } satisfies Record<string, LucideIcon>;
@@ -100,18 +101,7 @@ function Brand({ collapsed }: { collapsed?: boolean }) {
       aria-label="TrackMe home"
       className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span
-        aria-hidden="true"
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500 text-white"
-      >
-        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="8" />
-          <path d="M12 7.5V12l3 2" />
-        </svg>
-      </span>
-      {!collapsed && (
-        <span className="text-base font-semibold tracking-tight text-slate-900">TrackMe</span>
-      )}
+      {collapsed ? <BrandMark /> : <BrandLogo />}
     </Link>
   );
 }
@@ -149,7 +139,7 @@ function NavList({
                   "group relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   collapsed && "justify-center px-0",
                   active
-                    ? "bg-slate-100 text-slate-900 shadow-[inset_0_0_0_1px_var(--color-slate-200)]"
+                    ? "bg-slate-100 text-slate-900 shadow-[inset_0_1px_0_oklch(1_0_0/0.07),inset_0_0_0_1px_var(--color-slate-200)] before:absolute before:inset-y-2 before:-left-px before:w-0.5 before:rounded-full before:bg-indigo-400"
                     : "text-slate-600 hover:bg-slate-100/60 hover:text-slate-900",
                 )}
               >

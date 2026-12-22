@@ -171,7 +171,7 @@ export function AppUsageTable({
               key={label}
               className="bg-muted/40 rounded-lg p-3 flex items-center gap-2.5"
             >
-              <Icon className={`w-4 h-4 shrink-0 ${color}`} />
+              <Icon className={`size-4 shrink-0 ${color}`} />
               <div className="min-w-0">
                 <p className="text-xs text-muted-foreground font-medium  truncate">
                   {label}

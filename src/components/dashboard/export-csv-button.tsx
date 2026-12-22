@@ -2,6 +2,7 @@
 
 import { Button } from '@/components/ui/button'
 import { csvText } from '@/lib/csv'
+import { useFeedback } from '@/components/ui/feedback'
 
 export interface CSVEntry {
   id: string
@@ -25,8 +26,23 @@ export function ExportCsvButton({
   filename = 'trackme-timesheets.csv',
   label = 'Export CSV',
 }: ExportCsvButtonProps) {
+  const feedback = useFeedback()
+
   function handleExport() {
     if (!entries || entries.length === 0) return
+    try {
+      download()
+      feedback.success(`Exported ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} to CSV.`)
+    } catch {
+      feedback.error({
+        title: 'Export failed',
+        message: 'The file could not be created. Please try again.',
+        retry: handleExport,
+      })
+    }
+  }
+
+  function download() {
 
     const headers = [
       'ID',

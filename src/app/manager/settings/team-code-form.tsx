@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import { Panel } from "@/components/ui/panel";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, Copy, Check, ShieldCheck, AlertCircle } from "lucide-react";
+import { useFeedback } from "@/components/ui/feedback";
+import { RefreshCw, Copy, Check } from "lucide-react";
 import {
   updateTeamCode,
   regenerateTeamCode,
@@ -34,10 +35,15 @@ export function TeamCodeForm({
   );
   const [inviteEmail, setInviteEmail] = useState<string>("");
 
-  const [message, setMessage] = useState<{
-    text: string;
-    type: "success" | "error";
-  } | null>(null);
+  const feedback = useFeedback();
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const setMessage = (
+    next: { text: string; type: "success" | "error" } | null,
+  ) => {
+    if (!next) return;
+    if (next.type === "success") feedback.success(next.text);
+    else feedback.error({ message: next.text });
+  };
   const [isPending, startTransition] = useTransition();
 
   const handleCopyCode = async () => {
@@ -84,19 +90,19 @@ export function TeamCodeForm({
   };
 
   const handleRegenerate = () => {
-    setMessage(null);
-    startTransition(async () => {
-      const res = await regenerateTeamCode(organizationId);
-      if (res?.error) {
-        setMessage({
-          text: "Could not create a new team code. Please try again.",
-          type: "error",
-        });
-      } else if (res?.teamCode) {
+    feedback.confirm({
+      title: "Create a new team code?",
+      description: "The current code and join link stop working. People already in your team are not affected.",
+      confirmLabel: "Create new code",
+      tone: "danger",
+      successMessage: "New team code created.",
+      errorMessage: "The team code was not changed. Please try again.",
+      onConfirm: async () => {
+        const res = await regenerateTeamCode(organizationId);
+        if (res?.error || !res?.teamCode) return { error: "failed" };
         setCurrentCode(res.teamCode);
         setInputCode(res.teamCode);
-        setMessage({ text: "New team code created.", type: "success" });
-      }
+      },
     });
   };
 
@@ -124,17 +130,14 @@ export function TeamCodeForm({
   const handleSendInvite = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!inviteEmail) return;
-    setMessage(null);
+    setInviteError(null);
 
     startTransition(async () => {
       const res = await sendEmployeeInviteAction(organizationId, inviteEmail);
       if (res?.error) {
-        setMessage({
-          text: res.error.length < 90 ? res.error : "Could not send the invite. Please try again.",
-          type: "error",
-        });
+        setInviteError(res.error.length < 90 ? res.error : "Could not send the invite. Please try again.");
       } else {
-        setMessage({ text: "Invite sent.", type: "success" });
+        feedback.success("Invite sent.");
         setInviteEmail("");
       }
     });
@@ -142,33 +145,6 @@ export function TeamCodeForm({
 
   return (
     <div className="space-y-6">
-      {message && (
-        <div
-          role="status"
-          className={`flex items-center justify-between gap-4 rounded-lg border px-4 py-3 text-sm ${
-            message.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-rose-200 bg-rose-50 text-rose-800"
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {message.type === "success" ? (
-              <ShieldCheck aria-hidden="true" className="size-4 shrink-0" />
-            ) : (
-              <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
-            )}
-            <span>{message.text}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setMessage(null)}
-            className="rounded px-1 text-xs font-medium underline-offset-2 hover:underline"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
       <Panel id="invites" title="Invite members" flush>
         <SettingRow title="Join link" hint="Anyone with the link can ask to join.">
           <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
@@ -195,11 +171,18 @@ export function TeamCodeForm({
               onChange={(e) => setInviteEmail(e.target.value)}
               placeholder="name@company.com"
               required
+              aria-invalid={inviteError ? true : undefined}
+              aria-describedby={inviteError ? "inviteError" : undefined}
             />
-            <Button type="submit" disabled={isPending}>
+            <Button type="submit" loading={isPending}>
               {isPending ? "Sending…" : "Send invite"}
             </Button>
           </form>
+          {inviteError && (
+            <p id="inviteError" role="alert" className="mt-2 text-sm text-rose-700">
+              {inviteError}
+            </p>
+          )}
         </SettingRow>
       </Panel>
 
@@ -239,10 +222,7 @@ export function TeamCodeForm({
                 {isCopiedCode ? "Copied" : "Copy code"}
               </Button>
               <Button variant="outline" size="sm" disabled={isPending} onClick={handleRegenerate}>
-                <RefreshCw
-                  aria-hidden="true"
-                  className={isPending ? "animate-spin" : undefined}
-                />
+                <RefreshCw aria-hidden="true" />
                 Regenerate
               </Button>
             </div>
@@ -264,7 +244,7 @@ export function TeamCodeForm({
               minLength={8}
               maxLength={20}
             />
-            <Button type="submit" disabled={isPending || inputCode === currentCode}>
+            <Button type="submit" loading={isPending} disabled={inputCode === currentCode}>
               {isPending ? "Saving…" : "Save code"}
             </Button>
           </form>

@@ -135,6 +135,14 @@
   --sidebar-accent-foreground: var(--color-slate-900);
   --sidebar-border: var(--color-slate-200);
   --sidebar-ring: var(--color-indigo-500);
+
+  /* Finish: used sparingly (primary actions, selected nav, tiles, key surfaces). */
+  --gloss-top: oklch(1 0 0 / 0.16);
+  --gloss-bottom: oklch(0 0 0 / 0.1);
+  --edge-light: oklch(1 0 0 / 0.14);
+  --edge-soft: oklch(1 0 0 / 0.7);
+  --shadow-ink: oklch(0.2 0.02 262 / 0.24);
+  --shadow-soft: 0 1px 2px oklch(0.2 0.02 262 / 0.06), 0 0 0 0 transparent;
 }
 
 .dark {
@@ -196,6 +204,14 @@
   --sidebar: oklch(0.19 0.009 260);
   --sidebar-primary: oklch(0.95 0.004 260);
   --sidebar-primary-foreground: oklch(0.17 0.01 260);
+
+  /* The primary button is light in dark mode, so its finish shades down, not up. */
+  --gloss-top: oklch(1 0 0 / 0);
+  --gloss-bottom: oklch(0 0 0 / 0.06);
+  --edge-light: oklch(1 0 0 / 0.55);
+  --edge-soft: oklch(1 0 0 / 0.06);
+  --shadow-ink: oklch(0 0 0 / 0.45);
+  --shadow-soft: 0 1px 2px oklch(0 0 0 / 0.3), 0 0 0 0 transparent;
 }
 
 @layer base {
@@ -225,6 +241,10 @@
   }
   input[type="file"]::file-selector-button {
     @apply mr-3 h-8 cursor-pointer rounded-md border border-slate-200 bg-slate-100 px-3 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-200;
+  }
+  /* One stroke weight for every Lucide icon. A utility class (stroke-[1.5]) still wins. */
+  :where(svg.lucide) {
+    stroke-width: 1.75;
   }
   input::placeholder,
   textarea::placeholder {
@@ -271,6 +291,22 @@
 }
 
 @layer utilities {
+  /* Finish for primary actions: soft top light, edge highlight, contact shadow. */
+  .gloss {
+    background-image: linear-gradient(
+      to bottom,
+      var(--gloss-top),
+      transparent 55%,
+      var(--gloss-bottom)
+    );
+    box-shadow:
+      inset 0 1px 0 var(--edge-light),
+      0 1px 2px var(--shadow-ink);
+  }
+  /* Quiet lift for secondary controls and key surfaces. */
+  .lift {
+    box-shadow: inset 0 1px 0 var(--edge-soft), var(--shadow-soft);
+  }
   /* Entrance: `animate-rise`, optionally staggered with style={{ "--i": n }}. */
   .animate-rise {
     animation: rise-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -284,7 +320,7 @@
     position: relative;
     overflow: hidden;
     border-radius: 0.375rem;
-    background-color: var(--muted);
+    background-color: var(--color-slate-100);
   }
   .skeleton::after {
     content: "";
@@ -294,7 +330,7 @@
     background-image: linear-gradient(
       90deg,
       transparent,
-      color-mix(in oklch, var(--color-slate-50) 70%, transparent),
+      color-mix(in oklch, var(--foreground) 7%, transparent),
       transparent
     );
     animation: shimmer 1.4s infinite;

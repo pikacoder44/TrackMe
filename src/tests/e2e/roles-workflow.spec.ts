@@ -79,6 +79,7 @@ test.describe("manager invitations and approvals", () => {
 
     // Cancel one.
     await page.getByRole("button", { name: `Cancel invitation for ${other.email}` }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Cancel invitation", exact: true }).click();
     await expect(page.getByRole("listitem").filter({ hasText: other.email }).getByText("Cancelled")).toBeVisible();
 
     // Approve the pending member from the team overview.
@@ -148,6 +149,7 @@ test.describe("member attendance", () => {
     await expect(page.getByRole("button", { name: "Clock Out" })).toBeVisible(); // state comes from the server
 
     await page.getByRole("button", { name: "Clock Out" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Clock Out" }).click();
     await expect(page.getByRole("button", { name: "Clock In" })).toBeVisible();
     const { rows } = await db().query("SELECT count(*)::int n FROM public.time_entries WHERE user_id=$1", [member.id]);
     expect(rows[0].n).toBe(1);

@@ -13,8 +13,8 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { useFeedback } from "@/components/ui/feedback";
 import {
-  AlertCircle,
   Check,
   ChevronDown,
   Download,
@@ -316,10 +316,14 @@ export function AdminDashboardClient({
   const [selectedColor, setSelectedColor] = useState<string>(
     PRESET_COLORS[0].value,
   );
-  const [message, setMessage] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const feedback = useFeedback();
+  const setMessage = (
+    next: { type: "success" | "error"; text: string } | null,
+  ) => {
+    if (!next) return;
+    if (next.type === "success") feedback.success(next.text);
+    else feedback.error({ message: next.text });
+  };
   const [isPending, startTransition] = useTransition();
 
   useScrollLock(showNewTeamModal || assigningTeam !== null);
@@ -433,20 +437,17 @@ export function AdminDashboardClient({
   };
 
   const handleUnassignManager = (team: TeamItem, manager: TeamManagerInfo) => {
-    setMessage(null);
-    startTransition(async () => {
-      const res = await unassignManagerFromTeamAction(team.id, manager.userId);
-      if (res.error) {
-        setMessage({
-          type: "error",
-          text: "Could not update the team. Please try again.",
-        });
-      } else {
-        setMessage({
-          type: "success",
-          text: `${manager.fullName} removed from ${team.name}.`,
-        });
-      }
+    feedback.confirm({
+      title: `Remove ${manager.fullName} from ${team.name}?`,
+      description: "They lose access to this team's activity right away. You can add them back later.",
+      confirmLabel: "Remove manager",
+      tone: "danger",
+      successMessage: `${manager.fullName} removed from ${team.name}.`,
+      errorMessage: "The team was not changed. Please try again.",
+      onConfirm: async () => {
+        const res = await unassignManagerFromTeamAction(team.id, manager.userId);
+        return res;
+      },
     });
   };
 
@@ -466,54 +467,25 @@ export function AdminDashboardClient({
   };
 
   const handleRejectManager = (managerId: string, managerName: string) => {
-    setMessage(null);
-    startTransition(async () => {
-      const res = await rejectManagerAction(managerId);
-      if (res.error) {
-        setMessage({
-          type: "error",
-          text: "Could not decline this request. Please try again.",
-        });
-      } else {
-        setMessage({
-          type: "success",
-          text: `${managerName}'s request declined.`,
-        });
-      }
+    feedback.confirm({
+      title: `Decline ${managerName}?`,
+      description: "They will not get access to any team. They can register again later.",
+      confirmLabel: "Decline request",
+      tone: "danger",
+      successMessage: `${managerName}'s request declined.`,
+      errorMessage: "The request was not declined. Please try again.",
+      onConfirm: async () => {
+        const res = await rejectManagerAction(managerId);
+        return res;
+      },
     });
   };
 
   return (
     <div className="space-y-6">
-      {message && (
-        <div
-          role={message.type === "error" ? "alert" : "status"}
-          className={`animate-rise flex items-center justify-between gap-4 rounded-lg border px-4 py-3 text-sm font-medium ${
-            message.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
-              : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {message.type === "success" ? (
-              <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-            ) : (
-              <AlertCircle className="w-4 h-4" />
-            )}
-            <span>{message.text}</span>
-          </div>
-          <button
-            onClick={() => setMessage(null)}
-            className="text-xs font-medium text-current underline-offset-4 hover:underline"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
       <section
         aria-label="Workspace health"
-        className="animate-rise grid divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-card lg:divide-x lg:divide-y-0 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_minmax(0,15rem)]"
+        className="lift animate-rise grid divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-card lg:divide-x lg:divide-y-0 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_minmax(0,15rem)]"
       >
         <div className="flex flex-col justify-between gap-6 p-6">
           <div>
@@ -854,7 +826,7 @@ export function AdminDashboardClient({
                         title={c.label}
                       >
                         {selectedColor === c.value && (
-                          <Check className="w-3.5 h-3.5 text-white" />
+                          <Check className="size-3.5 text-white" />
                         )}
                       </button>
                     ))}
@@ -913,7 +885,7 @@ export function AdminDashboardClient({
                   type="submit"
                   size="sm"
                   className="h-10 rounded-lg px-4"
-                  disabled={isPending}
+                  loading={isPending}
                 >
                   {isPending ? "Creating team..." : "Create team"}
                 </Button>
@@ -1005,7 +977,8 @@ export function AdminDashboardClient({
                   type="submit"
                   size="sm"
                   className="h-10 rounded-lg px-4"
-                  disabled={isPending || !assignManagerInput.trim()}
+                  loading={isPending}
+                  disabled={!assignManagerInput.trim()}
                 >
                   {isPending ? "Assigning..." : "Assign manager"}
                 </Button>
