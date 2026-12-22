@@ -290,7 +290,76 @@
   }
 }
 
+@keyframes float-y {
+  50% {
+    transform: translate3d(0, var(--float-y, -8px), 0);
+  }
+}
+
+/* Landing hero orbit (lg and up). One ellipse of radii --ax / --ay around the stage
+ * centre. Sideways and vertical motion are two half-period sine-eased sweeps a quarter
+ * turn apart, so the card moves on an ellipse without ever rotating. Vertical position
+ * is the depth: the back of the orbit is smaller, dimmer and behind the dashboard. */
+@keyframes orbit-x {
+  from { translate: calc(var(--ax) * -1) 0; }
+  to { translate: var(--ax) 0; }
+}
+@keyframes orbit-y {
+  from { translate: 0 calc(var(--ay) * -1); scale: 0.88; opacity: 0.7; z-index: 10; }
+  to { translate: 0 var(--ay); scale: 1.04; opacity: 1; z-index: 30; }
+}
+
 @layer utilities {
+  @media (min-width: 64rem) {
+    .orbit-y,
+    .orbit-x {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 0;
+      height: 0;
+      --orbit-t: 32s;
+      --turn: calc(var(--ph) * 1turn);
+    }
+    .orbit-card {
+      position: absolute;
+      width: 13rem;
+      transform: translate(-50%, -50%);
+    }
+    @media (min-width: 80rem) {
+      .orbit-card { width: 14rem; }
+    }
+    .orbit-x {
+      left: 0;
+      top: 0;
+      translate: calc(var(--ax) * -1 * cos(var(--turn))) 0;
+    }
+    /* Resting place (also the reduced-motion layout), same maths as the keyframes. */
+    .orbit-y {
+      translate: 0 calc(var(--ay) * sin(var(--turn)));
+      scale: calc(0.96 + 0.08 * sin(var(--turn)));
+      opacity: calc(0.85 + 0.15 * sin(var(--turn)));
+      z-index: calc(20 + 10 * sin(var(--turn)));
+    }
+    /* Still layout: no depth fade, so no card is left half-hidden behind the dashboard. */
+    @media (prefers-reduced-motion: reduce) {
+      .orbit-y { opacity: 1; z-index: 30; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .orbit-x {
+        animation: orbit-x calc(var(--orbit-t) / 2) cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+        animation-delay: calc(var(--orbit-t) * var(--ph) * -1);
+      }
+      .orbit-y {
+        animation: orbit-y calc(var(--orbit-t) / 2) cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+        animation-delay: calc(var(--orbit-t) * (var(--ph) + 0.25) * -1);
+      }
+    }
+  }
+  /* Slow independent bob for the landing hero cards (transform only). */
+  .animate-float {
+    animation: float-y var(--float-d, 7s) ease-in-out var(--float-delay, 0s) infinite;
+  }
   /* Finish for primary actions: soft top light, edge highlight, contact shadow. */
   .gloss {
     background-image: linear-gradient(

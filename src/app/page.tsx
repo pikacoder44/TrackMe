@@ -2,65 +2,8 @@ import Link from "next/link";
 import { BrandLogo } from "@/components/ui/brand-mark";
 import { ArrowRight, Puzzle } from "lucide-react";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
-import { Avatar } from "@/components/ui/avatar";
+import { HeroStage } from "@/components/landing/hero-stage";
 import { createClient } from "@/lib/supabase/server";
-
-const floor = [
-  { name: "Maya Rivera", state: "work", ring: "ring-emerald-400/70" },
-  { name: "Jonah Weiss", state: "work", ring: "ring-emerald-400/70" },
-  { name: "Priya Nair", state: "break", ring: "ring-amber-400/70" },
-  { name: "Leo Santos", state: "off", ring: "ring-slate-300/30" },
-  { name: "Ana Costa", state: "work", ring: "ring-emerald-400/70" },
-] as const;
-
-/** Example data only: a picture of the manager and member screens. */
-function HeroPreview() {
-  const size = 2 * Math.PI * 54;
-  return (
-    <div aria-hidden="true" className="relative mx-auto w-full max-w-xl select-none lg:mx-0 lg:justify-self-end">
-      <div className="animate-rise rounded-2xl border border-slate-200 bg-slate-100/40 p-5" style={{ "--i": 2 } as React.CSSProperties}>
-        <div className="flex items-baseline justify-between">
-          <p className="flex items-baseline gap-2">
-            <span className="text-5xl font-semibold tabular-nums tracking-tight text-slate-950">3</span>
-            <span className="text-sm text-slate-500">working now</span>
-          </p>
-          <span className="text-xs text-slate-500">Example data</span>
-        </div>
-        <ul className="mt-5 flex gap-4">
-          {floor.map((p) => (
-            <li key={p.name} className="text-center">
-              <span className={`block rounded-full ring-2 ring-offset-2 ring-offset-[var(--rail-bg)] ${p.ring}`}>
-                <Avatar name={p.name} size="md" />
-              </span>
-              <span className="mt-2 block text-xs text-slate-500">{p.name.split(" ")[0]}</span>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-5 flex h-1.5 overflow-hidden rounded-full bg-slate-200">
-          <span className="h-full w-3/5 bg-emerald-400" />
-          <span className="h-full w-1/5 bg-amber-400" />
-        </div>
-      </div>
-
-      <div className="animate-rise mt-4 ml-auto w-64 rounded-2xl border border-slate-200 bg-slate-50 p-5 sm:-mr-6" style={{ "--i": 4 } as React.CSSProperties}>
-        <div className="relative mx-auto size-36">
-          <svg viewBox="0 0 120 120" className="size-full -rotate-90">
-            <circle cx="60" cy="60" r="54" fill="none" strokeWidth="5" className="stroke-slate-200" />
-            <circle cx="60" cy="60" r="54" fill="none" strokeWidth="5" strokeLinecap="round" strokeDasharray={size} strokeDashoffset={size * 0.38} className="stroke-emerald-400" />
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-xs text-slate-500">Time on shift</span>
-            <span className="font-mono text-xl tabular-nums text-slate-950">04:58:12</span>
-          </div>
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-2 text-center text-sm">
-          <span className="rounded-lg border border-slate-300 py-1.5 text-slate-700">Take a break</span>
-          <span className="rounded-lg border border-rose-400/40 py-1.5 text-rose-300">Clock Out</span>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 const roles = [
   {
@@ -97,7 +40,8 @@ export default async function HomePage() {
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
-      <div className="rail relative">
+      <div className="relative isolate overflow-hidden">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60rem_32rem_at_50%_-8%,color-mix(in_oklch,var(--color-indigo-500)_22%,transparent),transparent),radial-gradient(40rem_26rem_at_90%_60%,color-mix(in_oklch,var(--color-indigo-500)_10%,transparent),transparent)]" />
         <header className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
           <Link href="/" aria-label="TrackMe home" className="flex items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <BrandLogo />
@@ -111,30 +55,29 @@ export default async function HomePage() {
           </nav>
         </header>
 
-        <section className="mx-auto grid max-w-6xl items-center gap-14 px-5 pb-24 pt-12 sm:px-8 md:pt-20 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-16 lg:pb-32">
-          <div>
-            <h1 style={{ "--i": 1 } as React.CSSProperties} className="animate-rise max-w-xl text-5xl font-semibold leading-[1.05] tracking-tight text-slate-950 sm:text-6xl">
-              Know how your team&apos;s day is going
-            </h1>
-            <p style={{ "--i": 2 } as React.CSSProperties} className="animate-rise mt-6 max-w-md text-lg leading-8 text-slate-600">
-              Members clock in with one tap. Managers see who is working right now and review hours without the clutter.
-            </p>
-            <div style={{ "--i": 3 } as React.CSSProperties} className="animate-rise mt-9 flex flex-wrap items-center gap-3">
-              <Link
-                href={user ? "/dashboard" : "/register"}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--rail-bg)]"
-              >
-                {user ? "Go to dashboard" : "Get started"}
-                <ArrowRight aria-hidden="true" className="size-4" />
+        <section className="mx-auto max-w-6xl px-5 pb-20 pt-10 text-center sm:px-8 md:pt-12 lg:pb-28">
+          <h1 style={{ "--i": 1 } as React.CSSProperties} className="animate-rise mx-auto max-w-4xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-slate-950 sm:text-6xl lg:text-[3.5rem]">
+            Your team&apos;s time.
+            <span className="block text-brand">Clear. Connected. Accountable.</span>
+          </h1>
+          <p style={{ "--i": 2 } as React.CSSProperties} className="animate-rise mx-auto mt-6 max-w-xl text-balance text-lg leading-8 text-slate-600">
+            Track work hours, manage attendance, review timesheets, and understand your team&apos;s productivity, all in one place.
+          </p>
+          <div style={{ "--i": 3 } as React.CSSProperties} className="animate-rise mt-9 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href={user ? "/dashboard" : "/register"}
+              className="gloss inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              {user ? "Go to dashboard" : "Get started free"}
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </Link>
+            {!user && (
+              <Link href="/login" className="inline-flex h-12 items-center justify-center rounded-lg border border-slate-300 bg-card/60 px-6 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                Sign in
               </Link>
-              {!user && (
-                <Link href="/login" className="inline-flex h-12 items-center justify-center rounded-lg border border-slate-300 px-6 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  Sign in
-                </Link>
-              )}
-            </div>
+            )}
           </div>
-          <HeroPreview />
+          <HeroStage />
         </section>
       </div>
 
