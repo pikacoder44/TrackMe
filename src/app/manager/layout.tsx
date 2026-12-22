@@ -67,7 +67,7 @@ export default async function ManagerLayout({
         <Link
           href="/manager/settings#invites"
           aria-label="Invite member"
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           <UserPlus aria-hidden="true" className="size-4" />
           <span className="hidden sm:inline">Invite member</span>

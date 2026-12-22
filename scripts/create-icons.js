@@ -89,8 +89,8 @@ function crc32(buf) {
 const dir = path.join(__dirname, '../extension/icons');
 fs.mkdirSync(dir, { recursive: true });
 
-fs.writeFileSync(path.join(dir, 'icon16.png'), createPng(16, 16, 79, 70, 229));
-fs.writeFileSync(path.join(dir, 'icon48.png'), createPng(48, 48, 79, 70, 229));
-fs.writeFileSync(path.join(dir, 'icon128.png'), createPng(128, 128, 79, 70, 229));
+fs.writeFileSync(path.join(dir, 'icon16.png'), createPng(16, 16, 175, 243, 62));
+fs.writeFileSync(path.join(dir, 'icon48.png'), createPng(48, 48, 175, 243, 62));
+fs.writeFileSync(path.join(dir, 'icon128.png'), createPng(128, 128, 175, 243, 62));
 
 console.log('Icons generated successfully.');

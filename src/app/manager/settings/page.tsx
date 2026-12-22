@@ -55,7 +55,7 @@ export default async function SettingsPage() {
         />
         <Card className="border-destructive/20 bg-destructive/5">
           <CardHeader>
-            <CardTitle className="text-destructive text-base">
+            <CardTitle className="text-destructive-ink text-base">
               Access Restricted
             </CardTitle>
             <CardDescription>

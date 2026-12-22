@@ -39,9 +39,9 @@ export default async function HomePage() {
   } = await supabase.auth.getUser();
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900">
+    <main className="min-h-screen bg-background text-foreground">
       <div className="relative isolate overflow-hidden">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60rem_32rem_at_50%_-8%,color-mix(in_oklch,var(--color-indigo-500)_22%,transparent),transparent),radial-gradient(40rem_26rem_at_90%_60%,color-mix(in_oklch,var(--color-indigo-500)_10%,transparent),transparent)]" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60rem_32rem_at_50%_-8%,color-mix(in_oklch,var(--brand)_26%,transparent),transparent)]" />
         <header className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
           <Link href="/" aria-label="TrackMe home" className="flex items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <BrandLogo />
@@ -58,7 +58,7 @@ export default async function HomePage() {
         <section className="mx-auto max-w-6xl px-5 pb-20 pt-10 text-center sm:px-8 md:pt-12 lg:pb-28">
           <h1 style={{ "--i": 1 } as React.CSSProperties} className="animate-rise mx-auto max-w-4xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-slate-950 sm:text-6xl lg:text-[3.5rem]">
             Your team&apos;s time.
-            <span className="block text-brand">Clear. Connected. Accountable.</span>
+            <span className="block text-accent-foreground">Clear. Connected. Accountable.</span>
           </h1>
           <p style={{ "--i": 2 } as React.CSSProperties} className="animate-rise mx-auto mt-6 max-w-xl text-balance text-lg leading-8 text-slate-600">
             Track work hours, manage attendance, review timesheets, and understand your team&apos;s productivity, all in one place.
@@ -77,7 +77,9 @@ export default async function HomePage() {
               </Link>
             )}
           </div>
-          <HeroStage />
+          <div style={{ "--px": "36px" } as React.CSSProperties} className="parallax-scroll">
+            <HeroStage />
+          </div>
         </section>
       </div>
 

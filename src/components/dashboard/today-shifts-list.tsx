@@ -65,7 +65,7 @@ export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
       action={
         <Link
           href="/member/history"
-          className="text-xs font-medium text-indigo-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          className="text-xs font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Work history
         </Link>

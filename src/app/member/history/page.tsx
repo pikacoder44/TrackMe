@@ -134,7 +134,7 @@ export default async function TimesheetsPage() {
               <div key={i} className="flex flex-1 flex-col items-center gap-2">
                 <div className="flex h-20 w-full items-end">
                   <div
-                    className={`w-full rounded-sm ${d.today ? "bg-indigo-400" : "bg-slate-400"}`}
+                    className={`w-full rounded-sm ${d.today ? "bg-primary" : "bg-slate-400"}`}
                     style={{ height: `${Math.max((d.seconds / maxDay) * 100, d.seconds > 0 ? 6 : 2)}%`, opacity: d.seconds > 0 ? 1 : 0.35 }}
                   />
                 </div>

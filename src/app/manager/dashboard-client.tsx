@@ -80,7 +80,7 @@ function NeedsAttention({ items }: { items: AttentionItem[] }) {
           <li key={item.key}>
             <Link
               href={item.href}
-              className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 sm:px-5"
+              className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
             >
               <IconTile {...ATTENTION_ICONS[item.kind]} />
               <span className="min-w-0 flex-1">
@@ -100,9 +100,9 @@ function NeedsAttention({ items }: { items: AttentionItem[] }) {
 }
 
 export const STATUS_CONFIG = {
-  active: { label: "Working", bg: "#EDF3EC", text: "#346538", dot: "#22c55e" },
-  paused: { label: "On Break", bg: "#FBF3DB", text: "#956400", dot: "#f59e0b" },
-  offline: { label: "Offline", bg: "#F3F4F6", text: "#6B7280", dot: "#D1D5DB" },
+  active: { label: "Working", bg: "bg-emerald-50", text: "text-emerald-700", dot: "bg-success" },
+  paused: { label: "On Break", bg: "bg-amber-50", text: "text-amber-700", dot: "bg-warning" },
+  offline: { label: "Offline", bg: "bg-slate-100", text: "text-slate-500", dot: "bg-slate-300" },
 };
 
 export const PRODUCTIVITY_STYLES: Record<
@@ -286,7 +286,7 @@ export function TeamDashboardClient({
                     type="button"
                     aria-pressed={statusFilter === item.key}
                     onClick={() => setStatusFilter(item.key)}
-                    className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                       statusFilter === item.key
                         ? "gloss bg-primary text-primary-foreground"
                         : "text-slate-600 hover:bg-slate-100 "
@@ -357,7 +357,7 @@ export function TeamDashboardClient({
                       <Link
                         id={`employee-card-${emp.userId}`}
                         href={`/manager/members/${emp.userId}`}
-                        className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 sm:px-5 md:grid-cols-[minmax(0,1.4fr)_8rem_minmax(0,1fr)_6rem_1rem] "
+                        className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5 md:grid-cols-[minmax(0,1.4fr)_8rem_minmax(0,1fr)_6rem_1rem] "
                       >
                         <div className="flex min-w-0 items-center gap-3">
                           <Avatar name={emp.name} size="sm" />

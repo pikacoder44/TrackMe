@@ -139,7 +139,7 @@ function NavList({
                   "group relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   collapsed && "justify-center px-0",
                   active
-                    ? "bg-slate-100 text-slate-900 shadow-[inset_0_1px_0_oklch(1_0_0/0.07),inset_0_0_0_1px_var(--color-slate-200)] before:absolute before:inset-y-2 before:-left-px before:w-0.5 before:rounded-full before:bg-indigo-400"
+                    ? "bg-slate-100 text-slate-900 before:absolute before:inset-y-2 before:-left-px before:w-1 before:rounded-full before:bg-primary"
                     : "text-slate-600 hover:bg-slate-100/60 hover:text-slate-900",
                 )}
               >
@@ -147,7 +147,7 @@ function NavList({
                   aria-hidden="true"
                   className={cn(
                     "size-4 shrink-0",
-                    active ? "text-indigo-300" : "text-slate-400 group-hover:text-slate-600",
+                    active ? "text-accent-foreground" : "text-slate-400 group-hover:text-slate-600",
                   )}
                 />
                 {!collapsed && <span className="truncate">{item.label}</span>}
@@ -218,11 +218,11 @@ export function AppShell({
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-background">
       {/* Desktop rail */}
       <aside
         className={cn(
-          "rail fixed inset-y-0 left-0 z-40 hidden flex-col lg:flex",
+          "fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex",
           collapsed ? "w-16" : "w-60",
         )}
       >
@@ -274,7 +274,7 @@ export function AppShell({
             onClick={() => setDrawerPath(null)}
             className="absolute inset-0 bg-black/50"
           />
-          <aside className="rail animate-fade absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col shadow-xl">
+          <aside className="animate-fade absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-xl">
             <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
               <Brand />
               <button

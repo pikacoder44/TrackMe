@@ -146,7 +146,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
             {toast.tone === "success" ? (
               <CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-emerald-700" />
             ) : (
-              <Info aria-hidden="true" className="size-4 shrink-0 text-indigo-700" />
+              <Info aria-hidden="true" className="size-4 shrink-0 text-accent-foreground" />
             )}
             <span className="min-w-0 flex-1">{toast.message}</span>
             <button

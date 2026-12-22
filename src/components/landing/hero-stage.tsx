@@ -43,7 +43,7 @@ function FloatCard({
             style={{ "--float-delay": `-${delay}s`, "--float-d": `${duration}s` } as CSSProperties}
           >
             <p className="flex items-center gap-2 text-sm font-medium text-slate-900">
-              <span className="grid size-7 place-items-center rounded-lg bg-brand-soft text-brand">{icon}</span>
+              <span className="grid size-7 place-items-center rounded-lg bg-brand-soft text-accent-foreground">{icon}</span>
               {title}
             </p>
             {children}
@@ -98,7 +98,7 @@ function Dashboard() {
                 <circle cx="60" cy="60" r="54" fill="none" strokeWidth="6" className="stroke-slate-200" />
                 <circle
                   cx="60" cy="60" r="54" fill="none" strokeWidth="6" strokeLinecap="round"
-                  strokeDasharray={RING} strokeDashoffset={RING * 0.32} className="stroke-brand"
+                  strokeDasharray={RING} strokeDashoffset={RING * 0.32} className="stroke-primary"
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
@@ -117,7 +117,7 @@ function Dashboard() {
                 {week.map((h, i) => (
                   <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
                     <span
-                      className={cn("w-full flex-none rounded-t-md", i === 3 ? "bg-brand" : "bg-brand/30")}
+                      className={cn("w-full flex-none rounded-t-md", i === 3 ? "bg-primary" : "bg-primary/30")}
                       style={{ height: `${h}%` }}
                     />
                     <span className="text-[10px] text-slate-500">{days[i]}</span>
@@ -168,7 +168,7 @@ export function HeroStage() {
           </ul>
           <div className="mt-3 flex h-8 items-end gap-1">
             {[30, 55, 40, 80, 60, 90, 70, 50].map((h, i) => (
-              <span key={i} className="flex-1 rounded-sm bg-chart-2/60" style={{ height: `${h}%` }} />
+              <span key={i} className="flex-1 rounded-sm bg-success/60" style={{ height: `${h}%` }} />
             ))}
           </div>
         </FloatCard>
@@ -194,8 +194,8 @@ export function HeroStage() {
             1,284 <span className="text-sm font-normal text-slate-500">hours tracked</span>
           </p>
           <svg viewBox="0 0 200 48" className="mt-2 h-12 w-full" preserveAspectRatio="none">
-            <path d="M0 40 C25 36 35 20 60 24 S100 38 125 18 S170 8 200 6 V48 H0Z" className="fill-brand/15" />
-            <path d="M0 40 C25 36 35 20 60 24 S100 38 125 18 S170 8 200 6" fill="none" strokeWidth="2" strokeLinecap="round" className="stroke-brand" />
+            <path d="M0 40 C25 36 35 20 60 24 S100 38 125 18 S170 8 200 6 V48 H0Z" className="fill-primary/20" />
+            <path d="M0 40 C25 36 35 20 60 24 S100 38 125 18 S170 8 200 6" fill="none" strokeWidth="2" strokeLinecap="round" className="stroke-primary" />
           </svg>
           <p className="mt-1 text-xs text-slate-500">Attendance trends · Team reports</p>
         </FloatCard>

@@ -79,7 +79,7 @@ export function EmployeeDetailClient({
           </span>
           <Link
             href="/manager/members"
-            className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-card px-3 text-sm font-medium text-slate-700  hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-card px-3 text-sm font-medium text-slate-700  hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Approvals
           </Link>

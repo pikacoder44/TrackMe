@@ -40,7 +40,7 @@ interface WorkSession {
 }
 
 const REMINDER_STYLES = {
-  1: "border-sky-500/40 bg-sky-500/10 text-sky-800 dark:text-sky-300",
+  1: "border-slate-300 bg-slate-500/10 text-slate-700",
   2: "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300",
   3: "border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-300",
 } as const;

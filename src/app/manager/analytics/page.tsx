@@ -257,7 +257,7 @@ export default async function AnalyticsPage({
                   </div>
                   <div className="mt-1.5 h-1.5 rounded-full bg-slate-100">
                     <div
-                      className={i === 0 ? "h-full rounded-full bg-indigo-500" : "h-full rounded-full bg-slate-400"}
+                      className={i === 0 ? "h-full rounded-full bg-primary" : "h-full rounded-full bg-slate-400"}
                       style={{ width: `${(project.hours / topHours) * 100}%` }}
                     />
                   </div>

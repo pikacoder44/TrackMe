@@ -125,7 +125,7 @@ export default function LoginPage() {
                 Invited to a team?{" "}
                 <Link
                   href="/register"
-                  className="font-medium text-slate-800 underline-offset-4 transition-colors duration-150 hover:text-indigo-600 hover:underline dark:hover:text-indigo-300"
+                  className="font-medium text-slate-800 underline-offset-4 transition-colors duration-150 hover:text-accent-foreground hover:underline dark:hover:text-accent-foreground"
                 >
                   Join with a Team Code
                 </Link>
@@ -133,7 +133,7 @@ export default function LoginPage() {
               <p>
                 <Link
                   href="/register"
-                  className="font-medium text-slate-800 underline-offset-4 transition-colors duration-150 hover:text-indigo-600 hover:underline dark:hover:text-indigo-300"
+                  className="font-medium text-slate-800 underline-offset-4 transition-colors duration-150 hover:text-accent-foreground hover:underline dark:hover:text-accent-foreground"
                 >
                   New manager? Register for an account
                 </Link>

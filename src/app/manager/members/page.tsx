@@ -49,7 +49,7 @@ export default async function ApprovalsPage() {
         />
         <Card className="border-destructive/20 bg-destructive/5">
           <CardHeader>
-            <CardTitle className="text-destructive text-base">
+            <CardTitle className="text-destructive-ink text-base">
               Access Restricted
             </CardTitle>
             <CardDescription>
@@ -155,7 +155,7 @@ export default async function ApprovalsPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           <Link
                             href={`/manager/members/${entry.userId}`}
-                            className="font-medium text-slate-900 hover:text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            className="font-medium text-slate-900 hover:text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             {entry.memberName}
                           </Link>

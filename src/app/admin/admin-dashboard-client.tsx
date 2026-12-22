@@ -182,7 +182,7 @@ function TeamRow({
             aria-label={`${isOpen ? "Collapse" : "Expand"} ${team.name}`}
             aria-expanded={isOpen}
             title={`${isOpen ? "Collapse" : "Expand"} ${team.name}`}
-            className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:hover:text-indigo-300"
+            className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:text-accent-foreground"
             onClick={() => setIsOpen((open) => !open)}
           >
             <ChevronDown
@@ -248,7 +248,7 @@ function TeamRow({
                                   download={report.fileName}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 "
+                                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 "
                                 >
                                   <Download
                                     aria-hidden="true"
@@ -499,7 +499,7 @@ export function AdminDashboardClient({
               </span>
             </p>
             {pendingManagers.length > 0 ? (
-              <a href="#manager-requests" className="mt-2 inline-block text-sm text-indigo-700 hover:underline">
+              <a href="#manager-requests" className="mt-2 inline-block text-sm text-accent-foreground hover:underline">
                 Review requests
               </a>
             ) : (
@@ -742,7 +742,7 @@ export function AdminDashboardClient({
                     className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 "
                   >
                     <div
-                      className="h-full rounded-full bg-indigo-600"
+                      className="h-full rounded-full bg-primary"
                       style={{ width: `${(reportsIn / reportsExpected) * 100}%` }}
                     />
                   </div>

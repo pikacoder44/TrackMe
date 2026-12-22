@@ -9,11 +9,10 @@ export const TONE_STYLES: Record<
   { icon: string; badge: string; dot: string; bar: string }
 > = {
   brand: {
-    icon: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300",
-    badge:
-      "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300",
-    dot: "bg-indigo-500",
-    bar: "bg-indigo-500",
+    icon: "bg-brand-soft text-accent-foreground",
+    badge: "bg-brand-soft text-accent-foreground",
+    dot: "bg-primary",
+    bar: "bg-primary",
   },
   success: {
     icon: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",

@@ -105,7 +105,7 @@ function RegisterContent() {
                   type="button"
                   aria-pressed={registrationRole === "member"}
                   onClick={() => setRegistrationRole("member")}
-                  className={`relative z-10 min-h-11 rounded-lg px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${registrationRole === "member" ? "text-slate-900 dark:text-white" : "text-slate-600 hover:text-slate-900"}`}
+                  className={`relative z-10 min-h-11 rounded-lg px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${registrationRole === "member" ? "text-slate-900 dark:text-white" : "text-slate-600 hover:text-slate-900"}`}
                 >
                   Employee
                 </button>
@@ -113,7 +113,7 @@ function RegisterContent() {
                   type="button"
                   aria-pressed={registrationRole === "manager"}
                   onClick={() => setRegistrationRole("manager")}
-                  className={`relative z-10 min-h-11 rounded-lg px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${registrationRole === "manager" ? "text-slate-900 dark:text-white" : "text-slate-600 hover:text-slate-900"}`}
+                  className={`relative z-10 min-h-11 rounded-lg px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${registrationRole === "manager" ? "text-slate-900 dark:text-white" : "text-slate-600 hover:text-slate-900"}`}
                 >
                   Manager
                 </button>
@@ -150,7 +150,7 @@ function RegisterContent() {
                       name="teamCode"
                       placeholder="e.g. TRACK-8821"
                       defaultValue={initialCode}
-                      className="pl-9 h-11 font-mono uppercase font-medium dark:hover:border-indigo-500"
+                      className="pl-9 h-11 font-mono uppercase font-medium hover:border-ring"
                       required={registrationRole === "member"}
                       disabled={registrationRole !== "member"}
                     />
@@ -176,7 +176,7 @@ function RegisterContent() {
                   name="firstName"
                   placeholder="Alex"
                   required
-                  className="h-11 dark:hover:border-indigo-500"
+                  className="h-11 hover:border-ring"
                 />
               </div>
               <div className="space-y-1.5">
@@ -191,7 +191,7 @@ function RegisterContent() {
                   name="lastName"
                   placeholder="Chen"
                   required
-                  className="h-11 dark:hover:border-indigo-500"
+                  className="h-11 hover:border-ring"
                 />
               </div>
             </div>
@@ -210,7 +210,7 @@ function RegisterContent() {
                   type="email"
                   placeholder="alex.chen@company.com"
                   required
-                  className="pl-9 h-11 dark:hover:border-indigo-500"
+                  className="pl-9 h-11 hover:border-ring"
                 />
                 <Mail className="size-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
               </div>
@@ -232,7 +232,7 @@ function RegisterContent() {
                   autoCorrect="off"
                   placeholder="alex.chen"
                   required
-                  className="pl-9 h-11 dark:hover:border-indigo-500"
+                  className="pl-9 h-11 hover:border-ring"
                 />
                 <User className="size-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
               </div>
@@ -253,7 +253,7 @@ function RegisterContent() {
                   placeholder="••••••••"
                   required
                   minLength={6}
-                  className="pl-9 h-11 dark:hover:border-indigo-500"
+                  className="pl-9 h-11 hover:border-ring"
                 />
                 <KeyRound className="size-4 text-muted-foreground absolute left-3 top-3.5 pointer-events-none" />
               </div>
@@ -275,7 +275,7 @@ function RegisterContent() {
                 Already registered?{" "}
                 <Link
                   href="/login"
-                  className="font-medium text-primary underline-offset-4 transition-colors duration-150 hover:text-indigo-600 hover:underline dark:hover:text-indigo-300"
+                  className="font-medium text-accent-foreground underline-offset-4 transition-colors duration-150 hover:text-accent-foreground hover:underline dark:hover:text-accent-foreground"
                 >
                   Sign in
                 </Link>
@@ -283,7 +283,7 @@ function RegisterContent() {
               <p>
                 <Link
                   href="/"
-                  className="text-muted-foreground transition-colors duration-150 hover:text-indigo-600 dark:hover:text-indigo-300"
+                  className="text-muted-foreground transition-colors duration-150 hover:text-accent-foreground"
                 >
                   Back to home
                 </Link>

@@ -15,7 +15,7 @@ export function AuthAside({ title, children }: { title: string; children?: React
             <line key={i} x1="60" y1="12" x2="60" y2={i % 3 === 0 ? 20 : 16} strokeWidth={i % 3 === 0 ? 3 : 2} className={i % 3 === 0 ? "stroke-slate-400" : "stroke-slate-200"} transform={`rotate(${i * 30} 60 60)`} />
           ))}
           <path d="M60 60V32" strokeWidth="4" className="stroke-slate-950" />
-          <path d="M60 60L82 72" strokeWidth="4" className="stroke-indigo-400" />
+          <path d="M60 60L82 72" strokeWidth="4" className="stroke-primary" />
         </svg>
         <h2 className="max-w-sm text-4xl font-semibold leading-tight tracking-tight text-slate-950">{title}</h2>
         {children && <div className="mt-4 max-w-sm text-base leading-7 text-slate-600">{children}</div>}
@@ -30,7 +30,7 @@ export function AuthSplit({ title, aside, children }: { title: string; aside?: R
   return (
     <div className="grid min-h-screen lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <AuthAside title={title}>{aside}</AuthAside>
-      <div className="flex flex-col items-center justify-center bg-slate-50 p-4">{children}</div>
+      <div className="flex flex-col items-center justify-center bg-background p-4">{children}</div>
     </div>
   );
 }

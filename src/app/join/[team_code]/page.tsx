@@ -42,7 +42,7 @@ export default async function JoinPage({ params }: JoinPageProps) {
       <AuthSplit title="You have been invited to a team">
         <Card className="w-full max-w-md  border-slate-200">
           <CardHeader className="space-y-2 text-center">
-            <div className="mx-auto size-10 rounded-md bg-destructive/10 text-destructive flex items-center justify-center">
+            <div className="mx-auto size-10 rounded-md bg-destructive/10 text-destructive-ink flex items-center justify-center">
               <AlertCircle className="w-6 h-6" />
             </div>
             <CardTitle className="text-xl font-semibold">Invalid Team Link</CardTitle>
