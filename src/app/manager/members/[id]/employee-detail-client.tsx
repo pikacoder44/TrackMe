@@ -19,7 +19,7 @@ import {
   type EmployeeStatus,
 } from "@/app/manager/dashboard-client";
 import { Avatar } from "@/components/ui/avatar";
-import { deriveLiveStatus } from "@/lib/live-status";
+import { deriveLiveStatus, splitCurrentActivity } from "@/lib/live-status";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import {
@@ -58,6 +58,10 @@ export function EmployeeDetailClient({
   const employeeEvents = useMemo(() => {
     return rawEvents.filter((e) => e.userId === employee.userId);
   }, [rawEvents, employee.userId]);
+  const { current, history } = useMemo(
+    () => splitCurrentActivity(employeeEvents, employee.status, now, freshSeconds * 1000),
+    [employeeEvents, employee.status, now, freshSeconds],
+  );
 
   const appUsage = useMemo(() => {
     return aggregateEventsToAppUsage(
@@ -101,7 +105,7 @@ export function EmployeeDetailClient({
         </div>
       </div>
 
-      <section aria-label="Member summary" className="animate-rise grid divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-card lg:divide-x lg:divide-y-0 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,14rem)]">
+      <section aria-label="Member summary" className="animate-rise grid grid-cols-1 divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-card lg:divide-x lg:divide-y-0 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,14rem)]">
         <div className="p-6">
           <div className="flex items-center gap-4">
             <Avatar name={employee.name} size="lg" />
@@ -175,7 +179,7 @@ export function EmployeeDetailClient({
         </div>
       </section>
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
       <div style={{ "--i": 2 } as React.CSSProperties} className="animate-rise space-y-4 rounded-lg border border-slate-200 bg-card p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-4">
           <div>
@@ -307,7 +311,7 @@ export function EmployeeDetailClient({
           </div>
         </div>
 
-        {employeeEvents.length === 0 ? (
+        {!current && history.length === 0 ? (
           <div className="py-12 text-center text-muted-foreground">
             <Sparkles className="w-8 h-8 opacity-30 mx-auto mb-2" />
             <p className="text-sm font-semibold">No activity yet.</p>
@@ -316,7 +320,24 @@ export function EmployeeDetailClient({
           <ol
             className="max-h-[34rem] overflow-y-auto" tabIndex={0} aria-label="Recent activity"
           >
-            {employeeEvents.slice(0, 30).map((event) => {
+            {current && (
+              <li
+                data-testid="current-tab"
+                className="mb-2 flex items-start gap-3 rounded-lg border border-lime-300 bg-lime-50 p-3"
+              >
+                <AppIcon app={current.appName} size={32} className="mt-0.5 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-lime-800">
+                    <span aria-hidden="true" className="relative size-1.5 rounded-full bg-lime-600 live-dot" />
+                    {employee.status === "idle" ? "Current tab · Idle" : "Currently working"}
+                  </p>
+                  <p className="mt-1 truncate text-sm font-medium text-slate-950">{current.appName || "Web Browser"}</p>
+                  <p className="truncate text-xs text-slate-600">{current.windowTitle || "Active browser tab"}</p>
+                </div>
+                <p className="shrink-0 text-xs text-slate-600">{formatLastSeen(current.recordedAt, now)}</p>
+              </li>
+            )}
+            {history.slice(0, 30).map((event) => {
               const eventDate = new Date(event.recordedAt);
               const formattedTime = mounted
                 ? eventDate.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })

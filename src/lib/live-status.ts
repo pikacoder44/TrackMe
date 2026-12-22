@@ -161,3 +161,41 @@ export async function fetchLatestTicks(
   if (error) return { ticks: new Map(), failed: true };
   return { ticks: pickLatestTicks((data || []) as TickRow[], shiftStartByUser, nowMs), failed: false };
 }
+
+export interface FeedEntry {
+  id: string;
+  eventType: string;
+  recordedAt: string;
+}
+
+/**
+ * The Activity list as shown: the current tab first (only when the member is
+ * Working or Idle and that tick is still fresh), then everything else newest
+ * first. Sorting uses the timestamps, never display text; duplicate ids are
+ * dropped; unparseable timestamps sort last.
+ */
+export function splitCurrentActivity<T extends FeedEntry>(
+  events: T[],
+  status: LiveStatus,
+  nowMs: number,
+  freshMs: number,
+): { current: T | null; history: T[] } {
+  const time = (e: T) => {
+    const t = Date.parse(e.recordedAt);
+    return Number.isFinite(t) ? t : -Infinity;
+  };
+  const seen = new Set<string>();
+  const sorted = events
+    .filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)))
+    .sort((a, b) => time(b) - time(a));
+  let current: T | null = null;
+  if (status === "working" || status === "idle") {
+    current =
+      sorted.find((e) => {
+        if (e.eventType !== "active_tick" && e.eventType !== "idle_tick") return false;
+        const t = time(e);
+        return t <= nowMs + FUTURE_TOLERANCE_MS && nowMs - t <= freshMs;
+      }) ?? null;
+  }
+  return { current, history: current ? sorted.filter((e) => e !== current) : sorted };
+}
