@@ -100,3 +100,67 @@ describe("Activity list", () => {
     expect(screen.queryByTestId("current-tab")).toBeNull();
   });
 });
+
+// Rows exactly as PostgREST returns them from the hosted database (microseconds, +00:00 offset,
+// uuid ids, a null title from an older extension build, a break event, a row with a broken time).
+describe("production-shaped records", () => {
+  const NOW = Date.parse("2026-12-22T19:30:00.000Z");
+  const row = (id: string, at: string, over: Partial<ManagerActivityEvent> = {}): ManagerActivityEvent => ({
+    id, userId: "u", sessionId: "5b1c3a52-7d0e-4c5a-9f27-0a1b2c3d4e5f", eventType: "active_tick",
+    appName: "GitHub", windowTitle: "Pull request 42", recordedAt: at, ...over,
+  });
+  const feed = [
+    row("11111111-0000-4000-8000-000000000001", "2026-12-22T19:00:03.481516+00:00", { appName: "Web Browser", windowTitle: null }),
+    row("11111111-0000-4000-8000-000000000002", "2026-12-22T19:29:41.120+00:00"),
+    row("11111111-0000-4000-8000-000000000003", "2026-12-22T19:29:12.5+00:00", { eventType: "idle_tick", appName: "Docs", windowTitle: "Plan" }),
+    row("11111111-0000-4000-8000-000000000004", "2026-12-22T19:29:50.000+00:00", { eventType: "break_start", appName: null, windowTitle: null }),
+    row("11111111-0000-4000-8000-000000000005", "not-a-date"),
+  ];
+
+  it("a recent tick wins over a newer break event, and the rest is newest first with the broken row last", () => {
+    const { current, history } = splitCurrentActivity(feed, "working", NOW, 150_000);
+    expect(current?.id.endsWith("2")).toBe(true);
+    expect(history.map((e) => e.id.slice(-1))).toEqual(["4", "3", "1", "5"]);
+  });
+  it("idle member: the recent idle tick is current when it is the newest tick", () => {
+    const only = feed.filter((e) => e.id.endsWith("3") || e.id.endsWith("1"));
+    expect(splitCurrentActivity(only, "idle", NOW, 150_000).current?.id.endsWith("3")).toBe(true);
+  });
+  it("stale newest tick: nothing is current", () => {
+    expect(splitCurrentActivity(feed, "working", NOW + 10 * 60_000, 150_000).current).toBeNull();
+  });
+  it("only broken timestamps: nothing is current and nothing crashes", () => {
+    expect(splitCurrentActivity([feed[4]], "working", NOW, 150_000)).toEqual({ current: null, history: [feed[4]] });
+  });
+
+  function page(events: ManagerActivityEvent[], asOfMs: number) {
+    const last = events.filter((e) => e.eventType.endsWith("_tick")).map((e) => e.recordedAt).sort().at(-1) ?? null;
+    const live = { sessionStatus: "active" as const, sessionStartedAt: "2026-12-22T18:00:00+00:00", lastTickType: "active_tick" as const, lastActivityAt: last };
+    const employee: EmployeeStatus = {
+      userId: "u", name: "Ann", email: "a@x.io", role: "member", status: deriveLiveStatus(live, asOfMs, 150_000),
+      live, sessionId: "s", startedAt: live.sessionStartedAt, lastApp: "GitHub", lastWindow: "x",
+    };
+    return (
+      <EmployeeDetailClient employee={employee} asOf={new Date(asOfMs).toISOString()} freshSeconds={150} rawEvents={events} organizationId="o" organizationName="T" />
+    );
+  }
+
+  it("a refresh that brings newer activity replaces the current tab and demotes the old one to history", () => {
+    vi.useFakeTimers({ now: NOW });
+    try {
+      const first = [row("a1", "2026-12-22T19:29:40+00:00", { windowTitle: "First page" })];
+      const { rerender } = render(page(first, NOW));
+      expect(screen.getByTestId("current-tab").textContent).toContain("First page");
+      const later = NOW + 30_000;
+      const second = [row("a2", "2026-12-22T19:30:20+00:00", { windowTitle: "Second page" }), ...first];
+      rerender(page(second, later));
+      expect(screen.getByTestId("current-tab").textContent).toContain("Second page");
+      const items = within(screen.getByLabelText("Recent activity")).getAllByRole("listitem");
+      expect(items).toHaveLength(2);
+      expect(items[1].textContent).toContain("First page");
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  });
+});
