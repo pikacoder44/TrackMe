@@ -104,4 +104,12 @@ describe("formatLastSeen", () => {
     expect(formatLastSeen(ago(130), ASOF)).toBe("2 min ago");
     expect(formatLastSeen(ago(7300), ASOF)).toBe("2 h ago");
   });
+
+  it("shows a plain fallback, not a blank, when a working member has no app or title yet", () => {
+    const bare = { ...emp("f", "Fay Bare"), lastApp: null, lastWindow: null };
+    renderDash([bare, emp("g", "Gus Titled")]);
+    expect(within(row("Fay Bare")).getByText("Active in browser")).toBeTruthy();
+    expect(within(row("Fay Bare")).getByText("Working")).toBeTruthy();
+    expect(within(row("Gus Titled")).getByText("GitHub")).toBeTruthy();
+  });
 });

@@ -28,15 +28,17 @@ vi.mock("@/lib/supabase/server", () => ({
             },
           }
         : {
-            // Like ON CONFLICT DO NOTHING: only unseen keys come back.
-            upsert: (rows: Record<string, unknown>[]) => {
+            // Like the real table: a repeated idempotency key is a unique violation (23505).
+            insert: (input: Record<string, unknown> | Record<string, unknown>[]) => {
+              const rows = Array.isArray(input) ? input : [input];
               h.upserts.push(rows);
               return {
                 select: async () => {
                   if (h.dbError) return { data: null, error: h.dbError };
-                  const fresh = rows.filter((r) => !h.seen.has(r.idempotency_key as string));
-                  fresh.forEach((r) => h.seen.add(r.idempotency_key as string));
-                  return { data: fresh.map((_, i) => ({ id: i })), error: null };
+                  const keys = rows.map((r) => r.idempotency_key as string);
+                  if (keys.some((k) => h.seen.has(k))) return { data: null, error: { code: "23505", message: "duplicate key" } };
+                  keys.forEach((k) => h.seen.add(k));
+                  return { data: rows.map((_, i) => ({ id: i })), error: null };
                 },
               };
             },
@@ -109,34 +111,26 @@ describe("sync route validation", () => {
     expect(await res.json()).toMatchObject({ synced: 0, rejected: 2 });
   });
 
-  it("drops a payload that is oversized for a reason other than the address, and keeps the rest of the batch", async () => {
-    const res = await send({ events: [ev({ payload: { note: "x".repeat(5000) } }), ev()] });
-    expect(await res.json()).toMatchObject({ synced: 1, rejected: 1 });
+  it("keeps only the host name, reason and active flag, however large the sender's payload", async () => {
+    const res = await send({ events: [ev({ payload: { note: "x".repeat(5000), domain: "example.com", token: "t" } }), ev()] });
+    expect(await res.json()).toMatchObject({ synced: 2, rejected: 0 });
+    expect(rows()[0].payload).toEqual({ domain: "example.com", is_active: true });
   });
 
-  it("keeps a tick whose tab address is huge, with a cut address, and keeps its siblings", async () => {
-    const url = "https://example.com/" + "a".repeat(5000);
+  it("never stores a page address: older builds' url is reduced to its host name", async () => {
+    const url = "https://example.com/reports/q3?token=SECRET#frag" + "a".repeat(5000);
     const res = await send({
       events: [
         ev({ payload: { domain: "example.com", url, reason: "tick" } }),
-        ev({ payload: { domain: "other.com", url: "https://other.com/", reason: "tick" } }),
+        ev({ payload: { url: "https://user:pw@Other.com:8443/a?b=1", reason: "tick" } }),
+        ev({ payload: { domain: "https://third.com/x?y=1" } }),
       ],
     });
-    expect(await res.json()).toMatchObject({ synced: 2, rejected: 0 });
-    expect(rows()[0].payload).toEqual({ domain: "example.com", url: url.slice(0, 500), reason: "tick" });
-    expect(rows()[1].payload).toEqual({ domain: "other.com", url: "https://other.com/", reason: "tick" });
-  });
-
-  it("removes the address when cutting it is not enough, and still rejects other oversized payloads", async () => {
-    const res = await send({
-      events: [
-        ev({ payload: { domain: "example.com", url: "u".repeat(6000), note: "n".repeat(3800) } }),
-        ev({ payload: { domain: "x", note: "n".repeat(5000) } }),
-        ev(),
-      ],
-    });
-    expect(await res.json()).toMatchObject({ synced: 2, rejected: 1 });
-    expect(rows()[0].payload).toEqual({ domain: "example.com", note: "n".repeat(3800) });
+    expect(await res.json()).toMatchObject({ synced: 3, rejected: 0 });
+    expect(rows()[0].payload).toEqual({ domain: "example.com", reason: "tick", is_active: true });
+    expect(rows()[1].payload).toEqual({ domain: "other.com", reason: "tick", is_active: true });
+    expect(rows()[2].payload).toEqual({ domain: "third.com", is_active: true });
+    expect(JSON.stringify(rows())).not.toMatch(/SECRET|reports|token|pw|user:/);
   });
 
   it("shortens long titles instead of rejecting the event", async () => {
@@ -209,7 +203,7 @@ describe("request body limit (2 MB, counted as it streams)", () => {
   const post = (init: RequestInit & { duplex?: "half" }) =>
     POST(new Request("http://x/api/v1/events/sync", { method: "POST", ...init }) as never);
 
-  it("accepts 1 MB: 50 events with 20 KB addresses are all stored, addresses cut", async () => {
+  it("accepts 1 MB: 50 events with 20 KB addresses are all stored, addresses dropped", async () => {
     const events = Array.from({ length: 50 }, () =>
       ev({ payload: { domain: "example.com", url: "https://example.com/" + "a".repeat(20_000) } }),
     );
@@ -219,7 +213,7 @@ describe("request body limit (2 MB, counted as it streams)", () => {
     expect(await res.json()).toMatchObject({ synced: 50, rejected: 0 });
     expect(rows()).toHaveLength(50);
     for (const r of rows()) {
-      expect((r.payload as { url: string }).url).toHaveLength(500);
+      expect(r.payload as object).not.toHaveProperty("url");
       expect((r.payload as { domain: string }).domain).toBe("example.com");
     }
   });
@@ -410,7 +404,6 @@ describe("retries", () => {
     expect(await (await send({ events })).json()).toMatchObject({ synced: 2, rejected: 0 });
     expect(await (await send({ events })).json()).toMatchObject({ synced: 0, rejected: 0 });
     expect(h.seen.size).toBe(2);
-    expect(rows().slice(0, 2).map((r) => r.idempotency_key)).toEqual(rows().slice(2).map((r) => r.idempotency_key));
   });
 
   it("a partly new batch stores only the new events", async () => {

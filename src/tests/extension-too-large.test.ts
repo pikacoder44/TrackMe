@@ -261,22 +261,25 @@ describe("captureTick (the real background.js)", () => {
     };
   }
 
-  it("clips a 100 KB tab address to 2000 characters and keeps the domain", async () => {
-    const url = "https://docs.example.com/" + "a".repeat(100_000);
+  it("captures app, title and host name from the tab and never puts the address in the tick", async () => {
+    const url = "https://docs.example.com/private/path?token=SECRET" + "a".repeat(100_000);
     const { store, captureTick } = loadBackground(url);
     await captureTick("test");
-    const [tick] = store.eventQueue as { payload: { url: string; domain: string }; idempotency_key: string; session_id: string }[];
-    expect(tick.payload.url).toHaveLength(2000);
-    expect(tick.payload.url).toBe(url.slice(0, 2000));
-    expect(tick.payload.domain).toBe("docs.example.com");
+    const [tick] = store.eventQueue as {
+      payload: Record<string, unknown>;
+      app_name: string;
+      window_title: string;
+      event_type: string;
+      idempotency_key: string;
+      session_id: string;
+    }[];
+    expect(tick.payload).toEqual({ domain: "docs.example.com", reason: "test" });
+    expect(JSON.stringify(tick)).not.toMatch(/SECRET|private\/path/);
+    expect(tick.event_type).toBe("active_tick");
+    expect(tick.app_name).toBe("Example");
+    expect(tick.window_title).toBeTruthy();
     expect(tick.session_id).toBe("s1");
     expect(tick.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
-  });
-
-  it("leaves an ordinary address untouched", async () => {
-    const { store, captureTick } = loadBackground("https://example.com/a?b=1");
-    await captureTick("test");
-    expect((store.eventQueue as { payload: { url: string } }[])[0].payload.url).toBe("https://example.com/a?b=1");
   });
 
   const reply = (body: unknown, status = 200) =>

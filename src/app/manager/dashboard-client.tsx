@@ -148,13 +148,15 @@ export const PRODUCTIVITY_STYLES: Record<
 };
 
 function LiveActivity({ emp, now }: { emp: EmployeeStatus; now: number }) {
-  const showing = (emp.status === "working" || emp.status === "idle") && emp.lastApp;
+  const showing = emp.status === "working" || emp.status === "idle";
   if (showing) {
+    // Older or incomplete activity may carry no app name: say so instead of leaving a blank.
+    const app = emp.lastApp || (emp.lastWindow ? "Browser" : "Active in browser");
     return (
       <div className="min-w-0">
         <p className="flex min-w-0 items-center gap-1.5 text-slate-700">
-          <AppIcon app={emp.lastApp} size={16} />
-          <span className="truncate">{emp.lastApp}</span>
+          <AppIcon app={app} size={16} />
+          <span className="truncate">{app}</span>
         </p>
         {emp.lastWindow && (
           <p className="truncate text-xs text-slate-500" title={emp.lastWindow}>

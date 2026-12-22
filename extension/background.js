@@ -8,8 +8,6 @@
 
 const DEFAULT_SERVER_URL = "https://track-me-wine.vercel.app";
 const IDLE_DETECTION_SECONDS = 300; // 5-minute threshold
-// Longest tab address kept in a tick. The server cuts longer ones anyway.
-const MAX_URL_CHARS = 2000;
 const SYNC_ALARM_NAME = "sync_events";
 // Fallback wake-up and activity tick. Browsers clamp alarms (Chrome: 30s
 // minimum), so this is only a safety net. Uploads are event driven, see
@@ -229,7 +227,6 @@ async function captureTick(reason = "tick") {
   const isActive = idleState === "active";
   const eventType = isActive ? "active_tick" : "idle_tick";
   const fullUrl = activeTab?.url || "";
-  const url = fullUrl.slice(0, MAX_URL_CHARS);
   const domain = extractDomain(fullUrl);
   const windowTitle =
     activeTab?.title || (isActive ? "Active Browser Window" : "Idle");
@@ -243,9 +240,9 @@ async function captureTick(reason = "tick") {
     event_type: eventType,
     window_title: windowTitle,
     app_name: appName,
+    // Host name only. The page address (path, query, tokens) never leaves the browser.
     payload: {
       domain,
-      url,
       reason,
     },
   };
@@ -255,7 +252,6 @@ async function captureTick(reason = "tick") {
     lastCaptureTime: Date.now(),
     lastActiveTab: {
       domain,
-      url,
       title: windowTitle,
       appName,
       isActive,

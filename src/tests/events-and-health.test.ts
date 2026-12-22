@@ -8,7 +8,7 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: () => ({
       select: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) }),
-      upsert: (rows: Record<string, unknown>[]) => {
+      insert: (rows: Record<string, unknown>[]) => {
         h.upserted.push(...rows);
         return { select: async () => ({ data: rows.map((_, i) => ({ id: i })), error: null }) };
       },

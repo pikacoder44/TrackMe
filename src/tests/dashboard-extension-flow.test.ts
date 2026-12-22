@@ -98,6 +98,14 @@ class Query implements PromiseLike<Result> {
             return { data: null, error: { message: "duplicate key", code: "23505" } };
           }
         }
+        if (
+          this.op === "insert" &&
+          this.table === "activity_events" &&
+          row.idempotency_key &&
+          rows.some((r) => r.idempotency_key === row.idempotency_key)
+        ) {
+          return { data: null, error: { message: "duplicate key", code: "23505" } };
+        }
         const key = this.upsertOpts.onConflict;
         if (this.op === "upsert" && key && rows.some((r) => r[key] === row[key])) continue;
         rows.push(row);

@@ -63,27 +63,60 @@ interface ValidEvent {
   recorded_at: string;
 }
 
+type Db = Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>;
+
+/**
+ * Insert events once. A retried batch trips the unique key (23505); then each event
+ * is inserted on its own and only the duplicates are skipped, so a retry stores
+ * what was missing and nothing twice.
+ * shortcut: one insert per event on that retry path (batches are at most 200);
+ * upgrade by making the unique index non-partial and using upsert.
+ */
+async function storeEvents(
+  supabase: Db,
+  records: Record<string, unknown>[],
+): Promise<{ count: number; error?: unknown }> {
+  const all = await supabase.from("activity_events").insert(records).select("id");
+  if (!all.error) return { count: all.data?.length ?? records.length };
+  if (all.error.code !== "23505") return { count: 0, error: all.error };
+  let count = 0;
+  for (const record of records) {
+    const one = await supabase.from("activity_events").insert(record).select("id");
+    if (!one.error) count++;
+    else if (one.error.code !== "23505") return { count, error: one.error };
+  }
+  return { count };
+}
+
 function text(value: unknown, fallback: string, max: number): string {
   return typeof value === "string" && value.trim() ? value.trim().slice(0, max) : fallback;
 }
 
-const MAX_URL_CHARS = 500;
-const jsonBytes = (v: unknown) => Buffer.byteLength(JSON.stringify(v));
+/** Host name only: no scheme, path, query, fragment, port or credentials. */
+function hostOnly(value: unknown): string | null {
+  if (typeof value !== "string" || !value.trim() || value.length > 4096) return null;
+  const raw = value.trim();
+  try {
+    const host = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `http://${raw}`).hostname;
+    return host && host.length <= 253 ? host.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
- * A payload within the size limit, or null. Older extension builds send the
- * whole tab address, which can be huge. The address is the first thing to go
- * (cut, then removed) so the tick and its domain are kept.
+ * What is kept of a tick's payload: the site's host name, the reason and the
+ * active flag, nothing else. Page addresses (paths, query strings, tokens) are
+ * never stored, even when an older extension build sends them; the host name is
+ * taken from the address when no domain came with it.
  */
-function fitPayload(payload: Record<string, unknown>): Record<string, unknown> | null {
-  if (jsonBytes(payload) <= MAX_PAYLOAD_BYTES) return payload;
-  if (typeof payload.url !== "string") return null;
-  for (const url of [payload.url.slice(0, MAX_URL_CHARS), undefined]) {
-    const { url: _drop, ...rest } = payload; // eslint-disable-line @typescript-eslint/no-unused-vars
-    const next = url === undefined ? rest : { ...rest, url };
-    if (jsonBytes(next) <= MAX_PAYLOAD_BYTES) return next;
-  }
-  return null;
+function cleanPayload(raw: Record<string, unknown>, isActive: boolean): Record<string, unknown> {
+  const domain = hostOnly(raw.domain) ?? hostOnly(raw.url);
+  return {
+    ...(domain ? { domain } : {}),
+    ...(typeof raw.reason === "string" ? { reason: raw.reason.slice(0, 40) } : {}),
+    is_active: isActive,
+  };
 }
 
 /**
@@ -105,12 +138,12 @@ function validateEvent(event: IngestionEvent | null, serverNow: number): ValidEv
   }
 
   const isActive = typeof event.is_active === "boolean" ? event.is_active : true;
-  const payload = fitPayload(
+  const payload = cleanPayload(
     event.payload && typeof event.payload === "object" && !Array.isArray(event.payload)
       ? event.payload
-      : { is_active: isActive },
+      : {},
+    isActive,
   );
-  if (!payload) return null;
 
   return {
     idempotency_key: event.idempotency_key.trim(),
@@ -286,21 +319,18 @@ export async function POST(request: NextRequest) {
       user_id: user.id,
     }));
 
-    // One idempotent upsert: a retried batch inserts nothing twice.
-    const { data, error } = await supabase
-      .from("activity_events")
-      .upsert(records, { onConflict: "idempotency_key", ignoreDuplicates: true })
-      .select("id");
-
-    if (error) {
-      console.error("[SYNC_ERROR]", error);
+    // Not an upsert: the unique index on idempotency_key is partial (WHERE key IS NOT NULL),
+    // and ON CONFLICT (idempotency_key) cannot use a partial index, so every upsert failed.
+    const stored = await storeEvents(supabase, records);
+    if (stored.error) {
+      console.error("[SYNC_ERROR]", stored.error);
       return NextResponse.json({ error: SYNC_FAILED }, { status: 500 });
     }
 
     return NextResponse.json({
       status: "success",
       received: submitted.length,
-      synced: data?.length ?? valid.length,
+      synced: stored.count,
       rejected,
       // false means the session id was not one of the caller's own sessions
       session_verified: verifiedSessionId !== null,
