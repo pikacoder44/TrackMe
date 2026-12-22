@@ -206,13 +206,17 @@ describe("sync engine: byte-sized batches and HTTP 413", () => {
 });
 
 describe("captureTick (the real background.js)", () => {
-  function loadBackground(tabUrl: string) {
+  function loadBackground(
+    tabUrl: string,
+    opts: { store?: Record<string, unknown>; fetch?: (url: string, init: RequestInit) => Promise<Response> } = {},
+  ) {
     const store: Record<string, unknown> = {
       approvalStatus: "approved",
       sessionStatus: "active",
       sessionId: "s1",
       organizationId: "o1",
       eventQueue: [],
+      ...opts.store,
     };
     // Any chrome API the file touches at load that the test does not model is a no-op.
     const noop: unknown = new Proxy(function () {}, {
@@ -241,15 +245,20 @@ describe("captureTick (the real background.js)", () => {
       { get: (t, k) => (k in t ? (t as Record<string | symbol, unknown>)[k] : noop) },
     );
     const context: Record<string, unknown> = {
-      chrome, console, URL, crypto, Date, JSON, Math, Promise, queueMicrotask,
-      setTimeout: () => 0, clearTimeout: () => {}, fetch: async () => { throw new Error("offline"); },
+      chrome, console, URL, crypto, Date, JSON, Math, Promise, queueMicrotask, TextEncoder, atob, Response,
+      setTimeout: () => 0, clearTimeout: () => {},
+      fetch: opts.fetch ?? (async () => { throw new Error("offline"); }),
     };
     context.self = context;
     context.importScripts = (file: string) =>
       vm.runInContext(fs.readFileSync(path.join(root, "extension", file), "utf8"), context);
     vm.createContext(context);
     vm.runInContext(fs.readFileSync(path.join(root, "extension/background.js"), "utf8"), context);
-    return { store, captureTick: context.captureTick as (reason?: string) => Promise<void> };
+    return {
+      store,
+      captureTick: context.captureTick as (reason?: string) => Promise<void>,
+      verifyAccount: context.verifyAccount as () => Promise<{ status: string | null }>,
+    };
   }
 
   it("clips a 100 KB tab address to 2000 characters and keeps the domain", async () => {
@@ -268,5 +277,77 @@ describe("captureTick (the real background.js)", () => {
     const { store, captureTick } = loadBackground("https://example.com/a?b=1");
     await captureTick("test");
     expect((store.eventQueue as { payload: { url: string } }[])[0].payload.url).toBe("https://example.com/a?b=1");
+  });
+
+  const reply = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const approvedStatus = { authenticated: true, status: "approved", canTrack: true, userId: "u", email: "a@b.c", organizationId: "o1" };
+  const queue = [{ idempotency_key: "k1" }, { idempotency_key: "k2" }];
+
+  it("an unapproved account records no ticks", async () => {
+    const { store, captureTick } = loadBackground("https://example.com/", { store: { approvalStatus: "pending" } });
+    await captureTick("test");
+    expect(store.eventQueue).toEqual([]);
+  });
+
+  it("the worker's own check keeps a pending account blocked, with the connection kept", async () => {
+    const { store, captureTick, verifyAccount } = loadBackground("https://example.com/", {
+      store: { authToken: "at", refreshToken: "rt", approvalStatus: "approved" },
+      fetch: async () => reply({ authenticated: true, status: "pending", canTrack: false }),
+    });
+    expect(await verifyAccount()).toMatchObject({ status: "pending" });
+    expect(store).toMatchObject({ approvalStatus: "pending", authToken: "at" });
+    await captureTick("test");
+    expect(store.eventQueue).toEqual([]);
+  });
+
+  describe("the worker's real account check after the access token expired", () => {
+    const expired = { authToken: "old", refreshToken: "rt0", tokenExpiresAt: 1, eventQueue: queue };
+
+    it("refreshes, stays connected and keeps the queue", async () => {
+      const seen: string[] = [];
+      const { store, verifyAccount } = loadBackground("https://example.com/", {
+        store: expired,
+        fetch: async (url, init) => {
+          seen.push(url.replace(/^.*\/api/, "/api"));
+          if (url.endsWith("/extension/refresh"))
+            return reply({ accessToken: "new", refreshToken: "rt1", expiresAt: 4_000_000_000 });
+          const bearer = (init.headers as Record<string, string>).Authorization;
+          return reply(bearer === "Bearer new" ? approvedStatus : { authenticated: false, status: "unauthenticated" });
+        },
+      });
+      expect(await verifyAccount()).toMatchObject({ status: "approved" });
+      expect(store).toMatchObject({ authToken: "new", refreshToken: "rt1", tokenExpiresAt: 4_000_000_000, approvalStatus: "approved" });
+      expect(store.eventQueue).toEqual(queue);
+      expect(seen.filter((u) => u.endsWith("/refresh"))).toHaveLength(1);
+    });
+
+    it("keeps everything when the refresh endpoint answers 503", async () => {
+      const { store, verifyAccount } = loadBackground("https://example.com/", {
+        store: expired,
+        fetch: async (url) =>
+          url.endsWith("/extension/refresh") ? reply({ code: "temporary" }, 503) : reply({ authenticated: false }),
+      });
+      expect(await verifyAccount()).toEqual({ status: null });
+      expect(store).toMatchObject({ authToken: "old", refreshToken: "rt0" });
+      expect(store.eventQueue).toEqual(queue);
+    });
+
+    it("keeps everything when the network is down", async () => {
+      const { store, verifyAccount } = loadBackground("https://example.com/", { store: expired });
+      expect(await verifyAccount()).toEqual({ status: null });
+      expect(store).toMatchObject({ authToken: "old", refreshToken: "rt0" });
+    });
+
+    it("clears only the tokens when the refresh token is refused, and keeps the queue", async () => {
+      const { store, verifyAccount } = loadBackground("https://example.com/", {
+        store: expired,
+        fetch: async (url) =>
+          url.endsWith("/extension/refresh") ? reply({ code: "reauthorize" }, 401) : reply({ authenticated: false }),
+      });
+      expect(await verifyAccount()).toEqual({ status: "unauthenticated" });
+      expect(store).toMatchObject({ authToken: "", refreshToken: "", approvalStatus: "unknown" });
+      expect(store.eventQueue).toEqual(queue);
+    });
   });
 });

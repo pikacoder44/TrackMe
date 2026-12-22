@@ -298,6 +298,211 @@
     };
   }
 
+  // ---- Account connection: tokens, refresh and verification ---------------
+  // One place owns the Supabase session tokens kept in storage. The popup never
+  // refreshes on its own; it asks the background worker, which uses this.
+  const REFRESH_AHEAD_MS = 5 * 60 * 1000;
+
+  /**
+   * When the access token expires, in ms since epoch, or null when unknown.
+   * `tokenExpiresAt` is Supabase's `expires_at` (seconds); a malformed value
+   * falls back to the token's own `exp` claim.
+   */
+  function tokenExpiryMs(tokenExpiresAt, accessToken) {
+    const n = Number(tokenExpiresAt);
+    if (tokenExpiresAt !== null && tokenExpiresAt !== "" && Number.isFinite(n) && n > 0) {
+      return n < 1e11 ? n * 1000 : n;
+    }
+    try {
+      const part = String(accessToken || "").split(".")[1];
+      if (!part) return null;
+      const claims = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
+      const exp = Number(claims.exp);
+      return Number.isFinite(exp) && exp > 0 ? exp * 1000 : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * deps: getStorage, setStorage, fetch(url, init), defaultServerUrl, now().
+   *
+   * refresh() results: { ok: true } | { ok: false, kind }
+   *   kind "none"       no refresh token is stored
+   *   kind "invalid"    the server said the refresh token is dead (HTTP 401):
+   *                     the only case that clears credentials
+   *   kind "transient"  offline, 5xx, rate limit, unreadable answer: nothing
+   *                     is changed, try again later
+   */
+  function createAuthManager(deps) {
+    const now = deps.now || Date.now;
+    let inflight = null;
+
+    const baseUrl = async () =>
+      (await deps.getStorage(["serverUrl"])).serverUrl || deps.defaultServerUrl;
+
+    // Tokens only. Queued activity events and shift data are never touched.
+    async function clearCredentials() {
+      await deps.setStorage({
+        authToken: "",
+        refreshToken: "",
+        tokenExpiresAt: null,
+        approvalStatus: "unknown",
+      });
+    }
+
+    async function refreshOnce() {
+      const { refreshToken: sent } = await deps.getStorage(["refreshToken"]);
+      if (!sent) return { ok: false, kind: "none" };
+      let res;
+      try {
+        res = await deps.fetch(`${await baseUrl()}/api/v1/extension/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refreshToken: sent }),
+        });
+      } catch {
+        return { ok: false, kind: "transient" };
+      }
+      // Whatever happened, only act if the stored token is still the one that
+      // was sent. A re-pair, or a rotation by another caller, wins.
+      const { refreshToken: current } = await deps.getStorage(["refreshToken"]);
+      if (current !== sent) return { ok: true, superseded: true };
+
+      if (res.status === 401) {
+        await clearCredentials();
+        return { ok: false, kind: "invalid" };
+      }
+      if (!res.ok) return { ok: false, kind: "transient" };
+      let data;
+      try {
+        data = await res.json();
+      } catch {
+        return { ok: false, kind: "transient" };
+      }
+      if (!data || typeof data.accessToken !== "string" || typeof data.refreshToken !== "string") {
+        return { ok: false, kind: "transient" };
+      }
+      await deps.setStorage({
+        authToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        tokenExpiresAt: Number.isFinite(Number(data.expiresAt)) ? Number(data.expiresAt) : null,
+      });
+      return { ok: true };
+    }
+
+    // Single flight: callers that arrive while a refresh runs share its result.
+    // The worker can be suspended, so this is only an optimisation; the check
+    // against the stored token above is what keeps a stale token from winning.
+    function refresh() {
+      if (!inflight) {
+        inflight = refreshOnce().finally(() => {
+          inflight = null;
+        });
+      }
+      return inflight;
+    }
+
+    // Refresh before the access token runs out, so no request has to fail first.
+    async function ensureFresh() {
+      const s = await deps.getStorage(["authToken", "refreshToken", "tokenExpiresAt"]);
+      if (!s.authToken || !s.refreshToken) return { ok: true, refreshed: false };
+      const expiry = tokenExpiryMs(s.tokenExpiresAt, s.authToken);
+      if (expiry === null || expiry - now() > REFRESH_AHEAD_MS) {
+        return { ok: true, refreshed: false };
+      }
+      return refresh();
+    }
+
+    /**
+     * fetch with the stored bearer token. Refreshes first when it is about to
+     * expire, and once more on a 401. Throws when the answer is unknown because
+     * the refresh could not run (callers treat that like being offline).
+     */
+    async function authedFetch(path, options = {}, serverUrl) {
+      const base = serverUrl || (await baseUrl());
+      await ensureFresh();
+      let used = "";
+      const send = async () => {
+        const { authToken } = await deps.getStorage(["authToken"]);
+        used = authToken || "";
+        const headers = { "Content-Type": "application/json" };
+        if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+        return deps.fetch(`${base}${path}`, { ...options, headers });
+      };
+      const res = await send();
+      if (res.status !== 401) return res;
+      // Another caller may have refreshed while this request was in flight:
+      // then just retry with the newer token instead of rotating again.
+      const { authToken: latest } = await deps.getStorage(["authToken"]);
+      if (latest && latest !== used) return send();
+      const r = await refresh();
+      if (r.ok) return send();
+      if (r.kind === "transient") throw new Error("Could not refresh the sign-in right now");
+      return res;
+    }
+
+    /**
+     * Ask the server who this connection is and store the answer.
+     * Resolves to { status: "unauthenticated" } only when the connection is
+     * genuinely gone; { status: null } when it could not be checked.
+     */
+    async function verifyAccount() {
+      const unauthenticated = { status: "unauthenticated" };
+      const held = await deps.getStorage(["authToken", "refreshToken"]);
+      if (!held.authToken && !held.refreshToken) return unauthenticated;
+
+      const readStatus = async () => {
+        const res = await authedFetch("/api/v1/auth/status");
+        if (res.status === 401) return { res, data: null };
+        if (!res.ok) return { res, data: null };
+        return { res, data: await res.json() };
+      };
+
+      try {
+        let { res, data } = await readStatus();
+
+        if (res.status === 401 || (data && data.authenticated === false)) {
+          // The token was refused (or the server did not know it). Try to get a
+          // new one before deciding anything.
+          const { refreshToken } = await deps.getStorage(["refreshToken"]);
+          if (!refreshToken) {
+            await clearCredentials();
+            return unauthenticated;
+          }
+          const r = await refresh();
+          if (!r.ok) {
+            return r.kind === "invalid" ? unauthenticated : { status: null };
+          }
+          ({ res, data } = await readStatus());
+          // A brand-new token that is still refused is not proof the
+          // connection is gone: keep it and say we could not check.
+          if (!data || data.authenticated === false) return { status: null };
+        }
+
+        if (!res.ok || !data) return { status: null };
+        await deps.setStorage({
+          approvalStatus: data.status || "unknown",
+          organizationId: data.canTrack ? data.organizationId : null,
+          organizationName: data.organizationName || null,
+          userProfile: {
+            id: data.userId,
+            email: data.email,
+            fullName: data.fullName,
+            username: data.username,
+            role: data.role,
+          },
+          lastStatusCheck: now(),
+        });
+        return { status: data.status, canTrack: data.canTrack === true };
+      } catch {
+        return { status: null }; // offline or unreadable: keep what we have
+      }
+    }
+
+    return { refresh, ensureFresh, authedFetch, verifyAccount, clearCredentials };
+  }
+
   const OPEN = ["active", "paused"];
 
   /**
@@ -449,7 +654,7 @@
     isNewerAttendance,
     describeMonitoring,
     planSessionState,
-    createSessionReconciler, createSyncEngine, buildSyncBody, BODY_BUDGET_BYTES, SERVER_BODY_LIMIT_BYTES, SYNC_MIN_INTERVAL_MS, BATCH_SIZE, MAX_QUEUE_SIZE, backoffDelay };
+    createSessionReconciler, createSyncEngine, createAuthManager, tokenExpiryMs, REFRESH_AHEAD_MS, buildSyncBody, BODY_BUDGET_BYTES, SERVER_BODY_LIMIT_BYTES, SYNC_MIN_INTERVAL_MS, BATCH_SIZE, MAX_QUEUE_SIZE, backoffDelay };
   root.TrackMeSync = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof self !== "undefined" ? self : globalThis);

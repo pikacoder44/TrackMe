@@ -40,82 +40,25 @@ function setStorage(items) {
 // a one-time code. It stores only session tokens, never a password.
 const STATUS_CHECK_INTERVAL_MS = 60 * 1000;
 
-async function refreshAccessToken(serverUrl) {
-  const { refreshToken } = await getStorage(["refreshToken"]);
-  if (!refreshToken) return false;
-  try {
-    const res = await fetch(`${serverUrl}/api/v1/extension/refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken }),
-    });
-    if (!res.ok) return false;
-    const data = await res.json();
-    await setStorage({
-      authToken: data.accessToken,
-      refreshToken: data.refreshToken,
-      tokenExpiresAt: data.expiresAt || null,
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
+// Token refresh, expiry handling and account verification live in
+// sync-engine.js (createAuthManager) so they run once, in this worker, and are
+// unit tested. The popup asks this worker instead of refreshing itself.
+const auth = self.TrackMeSync.createAuthManager({
+  getStorage,
+  setStorage,
+  fetch: (url, init) => fetch(url, init),
+  defaultServerUrl: DEFAULT_SERVER_URL,
+});
 
-// Authenticated request with one silent token refresh on 401.
-async function authedFetch(serverUrl, path, options = {}) {
-  const send = async () => {
-    const { authToken } = await getStorage(["authToken"]);
-    const headers = { "Content-Type": "application/json" };
-    if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
-    return fetch(`${serverUrl}${path}`, { ...options, headers });
-  };
-  let res = await send();
-  if (res.status === 401 && (await refreshAccessToken(serverUrl))) {
-    res = await send();
-    // A fresh token usually means the browser was idle for a long time: check
-    // what the server says now. Joins a reconcile already running (no loop).
-    queueMicrotask(() => reconcileSessionNow().catch(() => {}));
-  }
-  return res;
+// Authenticated request: refreshes shortly before expiry and once on a 401.
+function authedFetch(serverUrl, path, options = {}) {
+  return auth.authedFetch(path, options, serverUrl);
 }
 
 // Ask the server for the verified account state and store it. Approval
 // changes made on the website show up here without reinstalling anything.
-async function verifyAccount() {
-  const storage = await getStorage(["serverUrl", "authToken"]);
-  if (!storage.authToken) return { status: "unauthenticated" };
-  const serverUrl = storage.serverUrl || DEFAULT_SERVER_URL;
-  try {
-    const res = await authedFetch(serverUrl, "/api/v1/auth/status");
-    if (res.status === 401) {
-      await setStorage({
-        authToken: "",
-        refreshToken: "",
-        approvalStatus: "unknown",
-      });
-      return { status: "unauthenticated" };
-    }
-    if (!res.ok) return { status: null };
-    const data = await res.json();
-    if (!data.authenticated) {
-      await setStorage({
-        authToken: "",
-        refreshToken: "",
-        approvalStatus: "unknown",
-      });
-      return { status: "unauthenticated" };
-    }
-    await setStorage({
-      approvalStatus: data.status || "unknown",
-      organizationId: data.canTrack ? data.organizationId : null,
-      organizationName: data.organizationName || null,
-      lastStatusCheck: Date.now(),
-    });
-    return { status: data.status, canTrack: data.canTrack === true };
-  } catch {
-    return { status: null }; // offline: keep the last verified state
-  }
+function verifyAccount() {
+  return auth.verifyAccount();
 }
 
 async function verifyAccountIfDue() {
@@ -480,6 +423,7 @@ initialize();
 if (chrome.alarms) {
   chrome.alarms.onAlarm.addListener(async (alarm) => {
     if (alarm.name === SYNC_ALARM_NAME) {
+      await auth.ensureFresh().catch(() => {});
       await verifyAccountIfDue();
       await reconcileSessionNow({ capture: false });
       const storage = await getStorage(["sessionStatus"]);

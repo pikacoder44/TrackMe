@@ -13,7 +13,6 @@ let isAuthenticated = false;
 let currentStatus = "offline";
 let sessionStartedAt = null;
 let sessionId = null;
-let organizationId = null;
 let organizationName = null;
 let employeeProfile = null;
 let serverUrl = DEFAULT_SERVER_URL;
@@ -111,54 +110,8 @@ function stopTimer() {
   }
 }
 
-// Trade the stored refresh token for a new access token (same Supabase account).
-async function refreshAccessToken() {
-  if (!refreshToken) return false;
-  try {
-    const res = await fetch(`${serverUrl}/api/v1/extension/refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken }),
-    });
-    if (!res.ok) return false;
-    const data = await res.json();
-    authToken = data.accessToken;
-    refreshToken = data.refreshToken;
-    await chrome.storage.local.set({
-      authToken,
-      refreshToken,
-      tokenExpiresAt: data.expiresAt || null,
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// Authenticated request: one silent refresh on 401, then give up.
-async function authedFetch(path, options = {}) {
-  const send = () =>
-    fetch(`${serverUrl}${path}`, {
-      ...options,
-      headers: { ...getHeaders(), ...(options.headers || {}) },
-    });
-  let res = await send();
-  if (res.status === 401 && (await refreshAccessToken())) {
-    res = await send();
-  }
-  return res;
-}
-
-// Fetch headers helper
-function getHeaders() {
-  const headers = {
-    "Content-Type": "application/json",
-  };
-  if (authToken) {
-    headers["Authorization"] = `Bearer ${authToken}`;
-  }
-  return headers;
-}
+// Sign-in tokens are refreshed only by the background worker. The popup shows
+// what is stored and asks the worker to verify it (CHECK_APPROVAL).
 
 // Render UI according to auth state and current session status
 function renderUI() {
@@ -253,7 +206,6 @@ async function loadState() {
       "sessionStatus",
       "approvalStatus",
       "sessionId",
-      "organizationId",
       "organizationName",
       "sessionStartedAt",
       "eventQueue",
@@ -270,7 +222,6 @@ async function loadState() {
       currentStatus = items.sessionStatus || "offline";
       approvalStatus = items.approvalStatus || "unknown";
       sessionId = items.sessionId || null;
-      organizationId = items.organizationId || null;
       organizationName = items.organizationName || null;
       sessionStartedAt = items.sessionStartedAt || null;
 
@@ -290,48 +241,44 @@ async function loadState() {
           "Active Page";
       }
 
-      // Ask the server for the verified account state.
-      try {
-        const res = authToken
-          ? await authedFetch("/api/v1/auth/status")
-          : null;
-
-        if (res && res.ok) {
-          const data = await res.json();
-          if (data.authenticated) {
-            isAuthenticated = true;
-            employeeProfile = {
-              id: data.userId,
-              email: data.email,
-              fullName: data.fullName,
-              username: data.username,
-              role: data.role,
-            };
-            organizationId = data.organizationId || null;
-            organizationName = data.organizationName || null;
-            approvalStatus = data.status || "unknown";
-
-            await chrome.storage.local.set({
-              userProfile: employeeProfile,
-              organizationId,
-              organizationName,
-              approvalStatus,
-            });
-          } else {
-            // Signed out or the connection was revoked.
-            await clearConnection();
-          }
-        } else if (res && res.status === 401) {
-          await clearConnection();
-        } else {
-          // Server error or offline: keep what we last verified.
-          isAuthenticated = Boolean(authToken && employeeProfile);
-        }
-      } catch {
-        isAuthenticated = Boolean(authToken && employeeProfile);
-      }
-
+      // A stored connection is shown as connected right away, from storage.
+      isAuthenticated = Boolean(authToken);
       renderUI();
+      if (!authToken && !refreshToken) return;
+
+      // The background worker checks the account (and refreshes the sign-in if
+      // needed). A failed check is never a reason to ask for a new code.
+      chrome.runtime.sendMessage({ type: "CHECK_APPROVAL" }, async (res) => {
+        const answered = !chrome.runtime.lastError && res;
+        if (answered && res.success && res.authenticated === false) {
+          // The server refused the stored connection for good.
+          await clearConnection();
+          renderUI();
+          showAlert("Your connection ended. Enter a new code to reconnect.", "warning");
+          return;
+        }
+        // Whatever the worker stored (profile, team, approval) is now current.
+        const fresh = await new Promise((resolve) =>
+          chrome.storage.local.get(
+            ["authToken", "refreshToken", "userProfile", "approvalStatus", "organizationName"],
+            (v) => resolve(v || {}),
+          ),
+        );
+        authToken = fresh.authToken || "";
+        refreshToken = fresh.refreshToken || "";
+        employeeProfile = fresh.userProfile || employeeProfile;
+        approvalStatus = fresh.approvalStatus || approvalStatus;
+        organizationName = fresh.organizationName || null;
+        isAuthenticated = Boolean(authToken);
+        renderUI();
+        if (!(answered && res.success)) {
+          showAlert(
+            "Can't reach TrackMe right now. You are still connected and will sync again soon.",
+            "warning",
+            8000,
+          );
+        }
+      });
     },
   );
 }
@@ -549,9 +496,6 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   }
   if (changes.sessionId) {
     sessionId = changes.sessionId.newValue || null;
-  }
-  if (changes.organizationId) {
-    organizationId = changes.organizationId.newValue || null;
   }
   if (changes.sessionStartedAt) {
     sessionStartedAt = changes.sessionStartedAt.newValue || null;

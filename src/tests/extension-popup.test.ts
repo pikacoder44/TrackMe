@@ -12,7 +12,10 @@ const popupSource = fs.readFileSync(path.join(dir, "popup.js"), "utf8");
 const store: Record<string, unknown> = {};
 const fetchMock = vi.fn();
 
-function loadPopup() {
+type Send = (msg: { type: string }, cb: (res?: unknown) => void) => void;
+let lastError: unknown;
+
+function loadPopup(send: Send = () => {}) {
   document.body.innerHTML = /<body[^>]*>([\s\S]*)<\/body>/.exec(html)![1].replace(
     /<script[\s\S]*?<\/script>/g,
     "",
@@ -29,7 +32,12 @@ function loadPopup() {
       },
       onChanged: { addListener: () => {} },
     },
-    runtime: { sendMessage: () => {}, lastError: undefined },
+    runtime: {
+      sendMessage: (msg: { type: string }, cb?: (res?: unknown) => void) => send(msg, cb ?? (() => {})),
+      get lastError() {
+        return lastError;
+      },
+    },
   };
   // Run as a classic script, like <script src="popup.js">; throws if it breaks.
   (0, eval)(popupSource);
@@ -41,6 +49,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 beforeEach(() => {
   for (const k of Object.keys(store)) delete store[k];
   fetchMock.mockReset();
+  lastError = undefined;
 });
 
 describe("extension popup", () => {
@@ -111,5 +120,93 @@ describe("extension popup", () => {
       expect.stringContaining("/api/v1/extension/pair/exchange"),
       expect.objectContaining({ method: "POST" }),
     );
+  });
+
+  describe("stored connection (the popup never refreshes by itself)", () => {
+    const connected = () =>
+      Object.assign(store, {
+        authToken: "at",
+        refreshToken: "rt",
+        userProfile: { id: "u", email: "a@b.c", fullName: "A B", role: "member" },
+        approvalStatus: "approved",
+        organizationName: "Team",
+      });
+    const asks = (handler: (cb: (res?: unknown) => void) => void) => {
+      const sent: string[] = [];
+      const send: Send = (msg, cb) => {
+        sent.push(msg.type);
+        if (msg.type === "CHECK_APPROVAL") handler(cb);
+        else cb({});
+      };
+      return { sent, send };
+    };
+
+    it("shows the connection from storage, asks the worker to verify, and makes no network call itself", async () => {
+      connected();
+      const { sent, send } = asks((cb) => cb({ success: true, authenticated: true, approvalStatus: "approved" }));
+      loadPopup(send);
+      await flush();
+      expect(el("view-authenticated").classList.contains("hidden")).toBe(false);
+      expect(el("view-auth").classList.contains("hidden")).toBe(true);
+      expect(sent).toContain("CHECK_APPROVAL");
+      expect(fetchMock).not.toHaveBeenCalled(); // no refresh, no status call from the popup
+    });
+
+    it("a temporary failure keeps the connection and shows a warning, not the pairing screen", async () => {
+      connected();
+      const { send } = asks((cb) => cb({ success: false, error: "Could not reach the server." }));
+      loadPopup(send);
+      await flush();
+      await flush();
+      expect(el("view-auth").classList.contains("hidden")).toBe(true);
+      expect(el("view-authenticated").classList.contains("hidden")).toBe(false);
+      expect(el("alert-banner").className).toContain("warning");
+      expect(el("alert-message").textContent).toContain("still connected");
+      expect(store).toMatchObject({ authToken: "at", refreshToken: "rt" });
+    });
+
+    it("no answer from the worker (it was asleep or errored) is also only a warning", async () => {
+      connected();
+      lastError = { message: "Could not establish connection" };
+      loadPopup((_m, cb) => cb(undefined));
+      await flush();
+      await flush();
+      expect(el("view-auth").classList.contains("hidden")).toBe(true);
+      expect(store).toMatchObject({ authToken: "at", refreshToken: "rt" });
+    });
+
+    it("only a definitive loss of the connection shows the pairing screen and clears the tokens", async () => {
+      connected();
+      const { send } = asks((cb) => cb({ success: true, authenticated: false, approvalStatus: "unauthenticated" }));
+      loadPopup(send);
+      await flush();
+      await flush();
+      expect(el("view-auth").classList.contains("hidden")).toBe(false);
+      expect(store).toMatchObject({ authToken: "", refreshToken: "" });
+    });
+
+    it("an unapproved account is shown as waiting and the controls stay locked", async () => {
+      connected();
+      store.approvalStatus = "pending";
+      const { send } = asks((cb) => cb({ success: true, authenticated: true, approvalStatus: "pending" }));
+      loadPopup(send);
+      await flush();
+      await flush();
+      expect(el("view-pending").classList.contains("hidden")).toBe(false);
+      expect(el("badge-approval").textContent).toBe("Pending Approval");
+    });
+
+    it("nothing stored: no verification is requested and the connect screen is shown", async () => {
+      const { sent, send } = asks(() => {});
+      loadPopup(send);
+      await flush();
+      expect(sent).not.toContain("CHECK_APPROVAL");
+      expect(el("view-auth").classList.contains("hidden")).toBe(false);
+    });
+
+    it("the popup source has no refresh code of its own", () => {
+      expect(popupSource).not.toMatch(/extension\/refresh/);
+      expect(popupSource).not.toMatch(/refreshAccessToken/);
+    });
   });
 });
