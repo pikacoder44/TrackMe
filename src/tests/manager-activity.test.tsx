@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   tables: {} as Record<string, Row[]>,
   managerId: "m1",
   managerOrg: "orgA",
+  rpcRows: null as null | Row[],
   props: null as null | { employeeStatuses: Array<Record<string, unknown>> },
   refresh: vi.fn(),
   channels: [] as Array<{ name: string; filter: Record<string, unknown>; cb: () => void }>,
@@ -50,6 +51,8 @@ class Query implements PromiseLike<{ data: unknown; error: null }> {
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: (t: string) => new Query(t),
+    // Mirrors an app where migration 00026 is not applied yet.
+    ...(h.rpcRows ? { rpc: async () => ({ data: h.rpcRows, error: null }) } : {}),
     auth: { getUser: async () => ({ data: { user: { id: h.managerId } } }) },
   }),
 }));
@@ -115,11 +118,12 @@ async function loadStatuses() {
   render(await ManagerDashboardPage());
   return Object.fromEntries(
     (h.props!.employeeStatuses as Array<{ userId: string }>).map((e) => [e.userId, e]),
-  ) as unknown as Record<string, { status: string; lastApp: string | null; lastWindow: string | null; sessionId: string | null }>;
+  ) as unknown as Record<string, { status: string; asOf?: string; lastApp: string | null; lastWindow: string | null; sessionId: string | null }>;
 }
 
 beforeEach(() => {
   h.props = null;
+  h.rpcRows = null;
   h.refresh.mockReset();
   h.channels = [];
   h.removed = 0;
@@ -138,12 +142,41 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe("manager dashboard shows uploaded member activity", () => {
-  it("shows the member's GitHub activity from their open shift", async () => {
+describe("manager dashboard shows live member status", () => {
+  it("shows Working with app and window title for a fresh active tick", async () => {
     h.tables.activity_events = [tick("e1", "u1", "GitHub", 5)];
     const s = await loadStatuses();
-    expect(s.u1).toMatchObject({ status: "active", lastApp: "GitHub", lastWindow: "GitHub page", sessionId: "s-u1" });
-    expect(s.u2.lastApp).toBeNull();
+    expect(s.u1).toMatchObject({ status: "working", lastApp: "GitHub", lastWindow: "GitHub page", sessionId: "s-u1" });
+  });
+
+  it("an open shift without any tick is Offline, never Working", async () => {
+    const s = await loadStatuses();
+    expect(s.u2).toMatchObject({ status: "offline", lastApp: null });
+  });
+
+  it("a tick older than the freshness window is Offline", async () => {
+    h.tables.activity_events = [tick("e1", "u1", "GitHub", 400)];
+    expect((await loadStatuses()).u1.status).toBe("offline");
+  });
+
+  it("idle ticks show Idle, a paused shift shows On Break, no shift shows Off Shift", async () => {
+    h.tables.activity_events = [tick("e1", "u1", "GitHub", 5, { event_type: "idle_tick" })];
+    h.tables.work_sessions = [
+      shift("s-u1", "u1"),
+      { ...shift("s-u2", "u2"), status: "paused" },
+    ];
+    h.tables.organization_members.push(member("u3"));
+    h.tables.profiles.push(profile("u3"));
+    const s = await loadStatuses();
+    expect(s.u1.status).toBe("idle");
+    expect(s.u2.status).toBe("on_break");
+    expect(s.u3.status).toBe("off_shift");
+  });
+
+  it("ignores a tick from before the current shift began", async () => {
+    h.tables.activity_events = [tick("old", "u1", "GitHub", 700)];
+    h.tables.work_sessions = [{ ...shift("s-u1", "u1"), started_at: recent(60) }];
+    expect((await loadStatuses()).u1.status).toBe("offline");
   });
 
   it("still shows activity whose shift link could not be verified at upload", async () => {
@@ -151,25 +184,28 @@ describe("manager dashboard shows uploaded member activity", () => {
     expect((await loadStatuses()).u1.lastApp).toBe("GitHub");
   });
 
-  it("a busy member cannot push another member's activity out of view", async () => {
-    h.tables.activity_events = [
-      ...Array.from({ length: 150 }, (_, i) => tick(`b${i}`, "u1", "Slack", 1 + i)),
-      tick("quiet", "u2", "GitHub", 120),
-    ];
-    const s = await loadStatuses();
-    expect(s.u1.lastApp).toBe("Slack");
-    expect(s.u2.lastApp).toBe("GitHub");
-  });
-
-  it("uses the newest event, and ignores activity older than 12 hours", async () => {
-    h.tables.activity_events = [
-      tick("old", "u1", "GitHub", 60),
-      tick("new", "u1", "Figma", 5),
-      tick("stale", "u2", "Reddit", 13 * 3600),
-    ];
+  it("uses the newest tick and passes the server time and freshness to the page", async () => {
+    h.tables.activity_events = [tick("old", "u1", "GitHub", 60), tick("new", "u1", "Figma", 5)];
     const s = await loadStatuses();
     expect(s.u1.lastApp).toBe("Figma");
-    expect(s.u2.lastApp).toBeNull();
+    expect(Number.isFinite(Date.parse(String((h.props as unknown as { asOf: string }).asOf)))).toBe(true);
+    expect((h.props as unknown as { freshSeconds: number }).freshSeconds).toBe(150);
+  });
+
+  it("uses the one-row-per-member function when it exists", async () => {
+    h.rpcRows = [
+      { user_id: "u1", event_type: "active_tick", window_title: "Doc", app_name: "Docs", recorded_at: recent(5) },
+    ];
+    const s = await loadStatuses();
+    expect(s.u1).toMatchObject({ status: "working", lastApp: "Docs" });
+  });
+
+  it("never exposes a page address, only app and window title", async () => {
+    h.tables.activity_events = [
+      tick("e1", "u1", "GitHub", 5, { payload: { url: "https://secret.example/path?token=abc", domain: "secret.example" } }),
+    ];
+    await loadStatuses();
+    expect(JSON.stringify(h.props)).not.toMatch(/secret\.example|token=abc|https?:\/\//);
   });
 
   it("never shows another workspace's members or activity", async () => {

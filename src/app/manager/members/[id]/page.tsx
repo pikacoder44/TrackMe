@@ -1,3 +1,4 @@
+import { deriveLiveStatus, freshnessMs, pickLatestTicks } from "@/lib/live-status";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -147,11 +148,33 @@ export default async function EmployeeDetailPage({
   );
 
   const latestEvent = rawEvents[0] || null;
-  const status = activeSession
-    ? activeSession.status === "paused"
-      ? "paused"
-      : "active"
-    : "offline";
+  // eslint-disable-next-line react-hooks/purity
+  const nowMs = Date.now();
+  const startedAt = activeSession?.started_at ?? null;
+  const tick = startedAt
+    ? pickLatestTicks(
+        rawEvents.map((e) => ({
+          user_id: e.userId,
+          event_type: e.eventType,
+          window_title: e.windowTitle,
+          app_name: e.appName,
+          recorded_at: e.recordedAt,
+        })),
+        new Map([[employeeId, startedAt]]),
+        nowMs,
+      ).get(employeeId)
+    : undefined;
+  const live = {
+    sessionStatus: activeSession
+      ? activeSession.status === "paused"
+        ? "paused"
+        : "active"
+      : null,
+    sessionStartedAt: startedAt,
+    lastTickType: tick?.tickType ?? null,
+    lastActivityAt: tick?.recordedAt ?? null,
+  } as const;
+  const status = deriveLiveStatus(live, nowMs, freshnessMs());
 
   const employee: EmployeeStatus = {
     userId: targetMember.user_id,
@@ -162,6 +185,7 @@ export default async function EmployeeDetailPage({
     email: targetMember.profile?.email ?? "",
     role: targetMember.role,
     status,
+    live,
     sessionId: activeSession?.id ?? null,
     startedAt: activeSession?.started_at ?? null,
     lastWindow: latestEvent?.windowTitle ?? null,
@@ -171,6 +195,8 @@ export default async function EmployeeDetailPage({
   return (
     <EmployeeDetailClient
       employee={employee}
+      asOf={new Date(nowMs).toISOString()}
+      freshSeconds={freshnessMs() / 1000}
       rawEvents={rawEvents}
       organizationId={orgId}
       organizationName={orgName}

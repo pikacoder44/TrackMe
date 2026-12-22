@@ -5,13 +5,13 @@ import {
   TeamDashboardClient,
   type AttentionItem,
   type EmployeeStatus,
-  type ManagerActivityEvent,
 } from "./dashboard-client";
 import {
   PendingApprovals,
   type PendingMember,
 } from "@/components/dashboard/pending-approvals";
 import { DailyReportUploader } from "@/components/dashboard/daily-report-uploader";
+import { deriveLiveStatus, fetchLatestTicks, freshnessMs, type TickSource } from "@/lib/live-status";
 import { countPendingWorkApprovals, getSelectedWorkspace } from "@/lib/manager-work";
 
 interface MemberWithProfile {
@@ -201,35 +201,15 @@ export default async function ManagerDashboardPage() {
   );
   const activeSessions = (sessionsResult.data || []) as WorkSession[];
 
-  const twelveHoursAgo = new Date(
-    // eslint-disable-next-line react-hooks/purity
-    Date.now() - 12 * 60 * 60 * 1000,
-  ).toISOString();
-
-  // Newest activity per member who is on shift. One query each so a busy
-  // member cannot push everyone else out of a shared row limit. Events are
-  // matched by member and workspace, not by shift: an event whose shift link
-  // could not be verified at upload time is still the member's activity.
-  const eventResults = await Promise.all(
-    activeSessions.map((session) =>
-      supabase
-        .from("activity_events")
-        .select(
-          "id, user_id, session_id, event_type, window_title, app_name, recorded_at, payload",
-        )
-        .eq("organization_id", organizationId)
-        .eq("user_id", session.user_id)
-        .gte("recorded_at", twelveHoursAgo)
-        .order("recorded_at", { ascending: false })
-        .limit(1),
-    ),
+  // One server clock reading drives every status on this page.
+  // eslint-disable-next-line react-hooks/purity
+  const nowMs = Date.now();
+  const shiftStartByUser = new Map(
+    activeSessions.map((session) => [session.user_id, session.started_at]),
   );
-  eventResults.forEach((result) => {
-    logQueryError("activity events", result.error);
-  });
-  const eventsResult = {
-    data: eventResults.flatMap((result) => result.data || []),
-  };
+  const { ticks: latestTickByUser, failed: activityFailed } =
+    await fetchLatestTicks(supabase as unknown as TickSource, organizationId, shiftStartByUser, nowMs);
+  if (activityFailed) logQueryError("activity events", { message: "query failed" });
 
   const pendingMembers: PendingMember[] = pendingRequestRows
     .filter((member) => pendingProfilesById.has(member.user_id))
@@ -256,43 +236,20 @@ export default async function ManagerDashboardPage() {
       member.approval_status !== "rejected",
   );
 
-  const rawEvents: ManagerActivityEvent[] = (
-    (eventsResult.data || []) as Array<{
-      id: string;
-      user_id: string;
-      session_id: string | null;
-      event_type: string;
-      window_title: string | null;
-      app_name: string | null;
-      recorded_at: string;
-      payload: Record<string, unknown> | null;
-    }>
-  ).map((event) => {
-    const payload = event.payload || {};
-    return {
-      id: event.id,
-      userId: event.user_id,
-      sessionId: event.session_id,
-      eventType: event.event_type,
-      windowTitle:
-        event.window_title || (payload.window_title as string) || null,
-      appName: event.app_name || (payload.app_name as string) || "Web Browser",
-      recordedAt: event.recorded_at,
-    };
-  });
-
   const sessionByUser = new Map(
     activeSessions.map((session) => [session.user_id, session]),
   );
-  const latestEventByUser = new Map<string, ManagerActivityEvent>();
-  for (const event of rawEvents) {
-    if (!latestEventByUser.has(event.userId))
-      latestEventByUser.set(event.userId, event);
-  }
+  const freshMs = freshnessMs();
 
   const employeeStatuses: EmployeeStatus[] = approvedMembers.map((member) => {
     const session = sessionByUser.get(member.user_id);
-    const latestEvent = latestEventByUser.get(member.user_id);
+    const tick = latestTickByUser.get(member.user_id);
+    const live = {
+      sessionStatus: session ? (session.status === "paused" ? "paused" : "active") : null,
+      sessionStartedAt: session?.started_at || null,
+      lastTickType: tick?.tickType || null,
+      lastActivityAt: tick?.recordedAt || null,
+    } as const;
     return {
       userId: member.user_id,
       name:
@@ -301,15 +258,12 @@ export default async function ManagerDashboardPage() {
         "Unknown",
       email: memberProfilesById.get(member.user_id)?.email || "",
       role: member.role,
-      status: session
-        ? session.status === "paused"
-          ? "paused"
-          : "active"
-        : "offline",
+      status: deriveLiveStatus(live, nowMs, freshMs),
+      live,
       sessionId: session?.id || null,
       startedAt: session?.started_at || null,
-      lastWindow: latestEvent?.windowTitle || null,
-      lastApp: latestEvent?.appName || null,
+      lastWindow: tick?.windowTitle || null,
+      lastApp: tick?.appName || null,
     };
   });
 
@@ -383,6 +337,8 @@ export default async function ManagerDashboardPage() {
         organizationName={orgResult.data?.name || "Team"}
         organizationId={organizationId}
         employeeStatuses={employeeStatuses}
+        asOf={new Date(nowMs).toISOString()}
+        freshSeconds={freshMs / 1000}
         currentUserRole="manager"
         completedTodaySeconds={completedTodaySeconds}
         attention={attention}

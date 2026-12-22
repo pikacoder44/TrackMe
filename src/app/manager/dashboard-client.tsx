@@ -3,7 +3,7 @@
 import { FIELD_CLASS } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
-import { useState, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useLiveRefresh } from "@/components/dashboard/use-live-refresh";
 import {
   ChevronRight,
@@ -13,6 +13,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { formatDurationHHMMSS } from "@/lib/telemetry";
+import { deriveLiveStatus, type LiveInput, type LiveStatus } from "@/lib/live-status";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Avatar } from "@/components/ui/avatar";
@@ -35,7 +36,9 @@ export interface EmployeeStatus {
   name: string;
   email: string;
   role: string;
-  status: "active" | "paused" | "offline";
+  /** Status at `asOf` on the server; the page re-derives it as time passes. */
+  status: LiveStatus;
+  live: LiveInput;
   sessionId: string | null;
   startedAt: string | null;
   lastWindow: string | null;
@@ -46,6 +49,10 @@ interface TeamDashboardClientProps {
   organizationName: string;
   organizationId: string;
   employeeStatuses: EmployeeStatus[];
+  /** Server time the statuses were derived at. */
+  asOf: string;
+  /** Seconds a tick stays "current" (server setting). */
+  freshSeconds: number;
   rawEvents?: ManagerActivityEvent[];
   currentUserRole: string;
   /** Seconds already worked today in finished shifts. */
@@ -99,10 +106,15 @@ function NeedsAttention({ items }: { items: AttentionItem[] }) {
   );
 }
 
-export const STATUS_CONFIG = {
-  active: { label: "Working", bg: "bg-emerald-50", text: "text-emerald-700", dot: "bg-success" },
-  paused: { label: "On Break", bg: "bg-amber-50", text: "text-amber-700", dot: "bg-warning" },
-  offline: { label: "Offline", bg: "bg-slate-100", text: "text-slate-500", dot: "bg-slate-300" },
+export const STATUS_CONFIG: Record<
+  LiveStatus,
+  { label: string; tone: "success" | "warning" | "neutral"; live?: boolean }
+> = {
+  working: { label: "Working", tone: "success", live: true },
+  idle: { label: "Idle", tone: "warning" },
+  on_break: { label: "On Break", tone: "warning" },
+  offline: { label: "Offline", tone: "neutral" },
+  off_shift: { label: "Off Shift", tone: "neutral" },
 };
 
 export const PRODUCTIVITY_STYLES: Record<
@@ -135,6 +147,37 @@ export const PRODUCTIVITY_STYLES: Record<
   },
 };
 
+function LiveActivity({ emp, now }: { emp: EmployeeStatus; now: number }) {
+  const showing = (emp.status === "working" || emp.status === "idle") && emp.lastApp;
+  if (showing) {
+    return (
+      <div className="min-w-0">
+        <p className="flex min-w-0 items-center gap-1.5 text-slate-700">
+          <AppIcon app={emp.lastApp} size={16} />
+          <span className="truncate">{emp.lastApp}</span>
+        </p>
+        {emp.lastWindow && (
+          <p className="truncate text-xs text-slate-500" title={emp.lastWindow}>
+            {emp.lastWindow}
+          </p>
+        )}
+        <p className="text-xs text-slate-400">{formatLastSeen(emp.live.lastActivityAt, now)}</p>
+      </div>
+    );
+  }
+  if (emp.status === "offline") {
+    return (
+      <p className="text-xs text-slate-500">
+        {emp.live.lastActivityAt
+          ? `Last seen ${formatLastSeen(emp.live.lastActivityAt, now).toLowerCase()}`
+          : "Not reporting activity"}
+      </p>
+    );
+  }
+  if (emp.status === "on_break") return <p className="text-xs text-slate-500">On a break</p>;
+  return <span className="text-slate-400">–</span>;
+}
+
 export function SessionTimer({ startedAt }: { startedAt: string }) {
   const [elapsed, setElapsed] = useState(0);
 
@@ -152,19 +195,31 @@ export function SessionTimer({ startedAt }: { startedAt: string }) {
   return <span>{formatDurationHHMMSS(elapsed)}</span>;
 }
 
-// Wall clock for this page. The server has no matching "now", so it renders 0 and the
-// browser fills in the real time right after hydration (no server/client mismatch).
-let clockMs = 0;
-function subscribeClock(onChange: () => void) {
-  clockMs = Date.now();
-  const id = setInterval(() => {
-    clockMs = Date.now();
-    onChange();
-  }, 30_000);
-  return () => clearInterval(id);
+/**
+ * "Now" on the server's clock: the time the data was derived at, advanced by
+ * the time since this page received it. Statuses and "last seen" ages re-derive
+ * from it, so a member who stops reporting turns Offline without a refresh.
+ */
+const CLOCK_TICK_MS = 15_000;
+export function useServerNow(asOf: string) {
+  const [state, setState] = useState(() => ({ asOf, elapsed: 0 }));
+  useEffect(() => {
+    const started = Date.now();
+    const id = setInterval(() => setState({ asOf, elapsed: Date.now() - started }), CLOCK_TICK_MS);
+    return () => clearInterval(id);
+  }, [asOf]);
+  const base = Date.parse(asOf);
+  return Number.isFinite(base) ? base + (state.asOf === asOf ? state.elapsed : 0) : 0;
 }
-const getClock = () => clockMs;
-const getServerClock = () => 0;
+
+export function formatLastSeen(lastActivityAt: string | null, nowMs: number): string {
+  if (!lastActivityAt) return "No activity yet";
+  const seconds = Math.max(0, Math.floor((nowMs - Date.parse(lastActivityAt)) / 1000));
+  if (seconds < 60) return "Just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  return `${Math.floor(minutes / 60)} h ago`;
+}
 
 function formatHours(totalSeconds: number) {
   const minutes = Math.floor(totalSeconds / 60);
@@ -172,36 +227,42 @@ function formatHours(totalSeconds: number) {
   return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
 }
 
-const STATUS_ORDER = { active: 0, paused: 1, offline: 2 } as const;
+const STATUS_ORDER: Record<LiveStatus, number> = { working: 0, idle: 1, on_break: 2, offline: 3, off_shift: 4 };
 
 export function TeamDashboardClient({
   organizationId,
-  employeeStatuses,
+  employeeStatuses: serverStatuses,
+  asOf,
+  freshSeconds,
   currentUserRole,
   completedTodaySeconds = 0,
   attention = [],
   aside,
 }: TeamDashboardClientProps) {
   const [searchQuery, setSearchQuery] = useState("");
-  const now = useSyncExternalStore(subscribeClock, getClock, getServerClock);
-  const [statusFilter, setStatusFilter] = useState<
-    "all" | "active" | "paused" | "offline"
-  >("all");
+  const now = useServerNow(asOf);
+  const [statusFilter, setStatusFilter] = useState<"all" | LiveStatus>("all");
+  const employeeStatuses = useMemo(
+    () =>
+      serverStatuses.map((emp) => ({
+        ...emp,
+        status: now ? deriveLiveStatus(emp.live, now, freshSeconds * 1000) : emp.status,
+      })),
+    [serverStatuses, now, freshSeconds],
+  );
 
   useLiveRefresh(organizationId, "dashboard");
 
   void currentUserRole;
 
   const teamMetrics = useMemo(() => {
-    const activeCount = employeeStatuses.filter(
-      (e) => e.status === "active",
-    ).length;
-    const breakCount = employeeStatuses.filter(
-      (e) => e.status === "paused",
-    ).length;
-    const offlineCount = employeeStatuses.filter(
-      (e) => e.status === "offline",
-    ).length;
+    const count = (status: LiveStatus) =>
+      employeeStatuses.filter((e) => e.status === status).length;
+    const activeCount = count("working");
+    const idleCount = count("idle");
+    const breakCount = count("on_break");
+    const offlineCount = count("offline");
+    const offShiftCount = count("off_shift");
 
     const openShiftSeconds = employeeStatuses.reduce(
       (total, employee) =>
@@ -214,8 +275,10 @@ export function TeamDashboardClient({
 
     return {
       activeCount,
+      idleCount,
       breakCount,
       offlineCount,
+      offShiftCount,
       todaySeconds: completedTodaySeconds + openShiftSeconds,
       totalEmployees: employeeStatuses.length,
     };
@@ -244,9 +307,11 @@ export function TeamDashboardClient({
 
   const filters = [
     { key: "all", label: "All", count: employeeStatuses.length },
-    { key: "active", label: "Working", count: teamMetrics.activeCount },
-    { key: "paused", label: "On break", count: teamMetrics.breakCount },
+    { key: "working", label: "Working", count: teamMetrics.activeCount },
+    { key: "idle", label: "Idle", count: teamMetrics.idleCount },
+    { key: "on_break", label: "On Break", count: teamMetrics.breakCount },
     { key: "offline", label: "Offline", count: teamMetrics.offlineCount },
+    { key: "off_shift", label: "Off Shift", count: teamMetrics.offShiftCount },
   ] as const;
 
   return (
@@ -255,10 +320,10 @@ export function TeamDashboardClient({
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">Team overview</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Who is working right now: {teamMetrics.activeCount} working, {teamMetrics.breakCount} on break, {teamMetrics.offlineCount} offline.
+            Right now: {teamMetrics.activeCount} working, {teamMetrics.idleCount} idle, {teamMetrics.breakCount} on break, {teamMetrics.offlineCount} offline.
           </p>
         </div>
-        <p className={`text-sm text-slate-500 ${now ? "" : "invisible"}`}>
+        <p className="text-sm text-slate-500">
           Hours today:{" "}
           <span className="font-medium tabular-nums text-slate-900">{formatHours(teamMetrics.todaySeconds)}</span>
         </p>
@@ -373,34 +438,17 @@ export function TeamDashboardClient({
                         <div className="justify-self-end md:justify-self-start">
                           <StatusBadge
                             dot
-                            live={emp.status === "active"}
-                            tone={
-                              emp.status === "active"
-                                ? "success"
-                                : emp.status === "paused"
-                                  ? "warning"
-                                  : "neutral"
-                            }
+                            live={STATUS_CONFIG[emp.status].live}
+                            tone={STATUS_CONFIG[emp.status].tone}
                           >
-                            {emp.status === "active"
-                              ? "Working"
-                              : emp.status === "paused"
-                                ? "On break"
-                                : "Offline"}
+                            {STATUS_CONFIG[emp.status].label}
                           </StatusBadge>
                         </div>
-                        <p className="col-span-1 flex min-w-0 items-center gap-1.5 pl-11 text-xs text-slate-500 md:pl-0 md:text-sm">
-                          {emp.status === "active" && emp.lastApp ? (
-                            <>
-                              <AppIcon app={emp.lastApp} size={16} />
-                              <span className="truncate">{emp.lastApp}</span>
-                            </>
-                          ) : (
-                            <span className="text-slate-400">–</span>
-                          )}
-                        </p>
+                        <div className="col-span-1 min-w-0 pl-11 text-xs md:pl-0 md:text-sm">
+                          <LiveActivity emp={emp} now={now} />
+                        </div>
                         <p className="justify-self-end font-mono text-sm tabular-nums text-slate-600">
-                          {emp.status !== "offline" && emp.startedAt ? (
+                          {emp.status !== "off_shift" && emp.startedAt ? (
                             <SessionTimer startedAt={emp.startedAt} />
                           ) : (
                             <span className="text-slate-300">–</span>

@@ -356,3 +356,16 @@ Rollout:
 - [ ] 10. Try to break it once: an unknown username and a wrong password show the same message; ten wrong passwords for one name show "Too many attempts".
 
 Stop and roll back that step if any expected result differs.
+
+## Live team status (migration 00026)
+
+The manager dashboard derives each member's status from the open shift (`work_sessions`) and the newest
+browser activity tick: Working, Idle, On Break, Offline (shift open, no recent tick) or Off Shift.
+`ACTIVITY_FRESH_SECONDS` (default 150, range 60-600) sets how long a tick counts as current.
+
+Migration `00026_latest_activity_ticks.sql` adds one read-only function (row security still applies) that returns
+the newest tick per member. It is optional: until it is applied the app uses a capped plain query. Apply it any time;
+roll back with `supabase/rollbacks/00026_latest_activity_ticks.down.sql`. Not applied automatically.
+
+Limit: ticks carry the extension's own timestamp (there is no server-received column), so freshness trusts the
+browser clock. Ticks stamped more than a minute in the future are ignored.

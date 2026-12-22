@@ -11,12 +11,15 @@ import {
 } from "@/lib/telemetry";
 import {
   STATUS_CONFIG,
+  useServerNow,
+  formatLastSeen,
   PRODUCTIVITY_STYLES,
   SessionTimer,
   type ManagerActivityEvent,
   type EmployeeStatus,
 } from "@/app/manager/dashboard-client";
 import { Avatar } from "@/components/ui/avatar";
+import { deriveLiveStatus } from "@/lib/live-status";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import {
@@ -26,18 +29,30 @@ import {
 
 interface EmployeeDetailClientProps {
   employee: EmployeeStatus;
+  asOf: string;
+  freshSeconds: number;
   rawEvents: ManagerActivityEvent[];
   organizationId: string;
   organizationName: string;
 }
 
 export function EmployeeDetailClient({
-  employee,
+  employee: serverEmployee,
+  asOf,
+  freshSeconds,
   rawEvents,
   organizationId,
   organizationName,
 }: EmployeeDetailClientProps) {
   const mounted = useMounted();
+  const now = useServerNow(asOf);
+  const employee = useMemo(
+    () => ({
+      ...serverEmployee,
+      status: now ? deriveLiveStatus(serverEmployee.live, now, freshSeconds * 1000) : serverEmployee.status,
+    }),
+    [serverEmployee, now, freshSeconds],
+  );
   useLiveRefresh(organizationId, `employee:${employee.userId}`);
 
   const employeeEvents = useMemo(() => {
@@ -95,8 +110,8 @@ export function EmployeeDetailClient({
                 <h1 className="text-xl font-semibold tracking-tight text-slate-950">{employee.name}</h1>
                 <StatusBadge
                   dot
-                  live={employee.status === "active"}
-                  tone={employee.status === "active" ? "success" : employee.status === "paused" ? "warning" : "neutral"}
+                  live={statusConfig.live}
+                  tone={statusConfig.tone}
                 >
                   {statusConfig.label}
                 </StatusBadge>
@@ -105,28 +120,36 @@ export function EmployeeDetailClient({
             </div>
           </div>
           <div className="mt-6">
-            <p className="text-sm text-slate-500">{employee.startedAt && employee.status !== "offline" ? "Shift time" : "Shift"}</p>
+            <p className="text-sm text-slate-500">{employee.startedAt && employee.status !== "off_shift" ? "Shift time" : "Shift"}</p>
             <p className="font-mono text-3xl font-medium tabular-nums text-slate-950">
-              {employee.startedAt && employee.status !== "offline" ? <SessionTimer startedAt={employee.startedAt} /> : <span className="text-xl text-slate-600">Offline</span>}
+              {employee.startedAt && employee.status !== "off_shift" ? <SessionTimer startedAt={employee.startedAt} /> : <span className="text-xl text-slate-600">Off Shift</span>}
             </p>
           </div>
         </div>
 
         <div className="p-6">
           <h2 className="text-sm text-slate-500">Current activity</h2>
-          {employee.status === "active" && employee.lastWindow ? (
+          {(employee.status === "working" || employee.status === "idle") && employee.lastWindow ? (
             <div className="mt-3 flex items-start gap-3">
               <AppIcon app={employee.lastApp} size={36} />
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-950">
                   {employee.lastApp || "Web Browser"}
-                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Focused tab</span>
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">{employee.status === "idle" ? "Idle" : "Focused tab"}</span>
                 </p>
                 <p className="mt-1 truncate text-xs text-slate-500">{employee.lastWindow}</p>
               </div>
             </div>
           ) : (
-            <p className="mt-3 text-sm text-slate-600">{employee.status === "paused" ? "On break" : "No activity yet"}</p>
+            <p className="mt-3 text-sm text-slate-600">
+              {employee.status === "on_break"
+                ? "On a break"
+                : employee.status === "offline"
+                  ? employee.live.lastActivityAt
+                    ? `Last seen ${formatLastSeen(employee.live.lastActivityAt, now).toLowerCase()}`
+                    : "Not reporting activity"
+                  : "No activity right now"}
+            </p>
           )}
           <dl className="mt-6 grid grid-cols-2 gap-4">
             <div>
