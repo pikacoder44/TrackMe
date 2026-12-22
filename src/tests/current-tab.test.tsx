@@ -49,8 +49,8 @@ describe("splitCurrentActivity", () => {
   });
 });
 
-function detail(status: "active" | "paused" | null, events: ManagerActivityEvent[], lastAt: string | null = events.map((e) => e.recordedAt).sort().at(-1) ?? null) {
-  const live = { sessionStatus: status, sessionStartedAt: status ? ago(3600) : null, lastTickType: "active_tick" as const, lastActivityAt: lastAt };
+function detail(status: "active" | "paused" | null, events: ManagerActivityEvent[], lastAt: string | null = events.map((e) => e.recordedAt).sort().at(-1) ?? null, tickType: "active_tick" | "idle_tick" = "active_tick") {
+  const live = { sessionStatus: status, sessionStartedAt: status ? ago(3600) : null, lastTickType: tickType, lastActivityAt: lastAt };
   const employee: EmployeeStatus = {
     userId: "u", name: "Ann", email: "a@x.io", role: "member", status: deriveLiveStatus(live, ASOF, 150_000),
     live, sessionId: status ? "s" : null, startedAt: live.sessionStartedAt, lastApp: "GitHub", lastWindow: "Title a",
@@ -66,12 +66,16 @@ describe("Activity list", () => {
 
   it("shows the current tab first and highlighted, then older entries newest first", () => {
     detail("active", [ev("a", 600), ev("b", 5), ev("c", 1200)]);
-    const items = within(screen.getByLabelText("Recent activity")).getAllByRole("listitem");
-    expect(items[0].getAttribute("data-testid")).toBe("current-tab");
-    expect(items[0].textContent).toContain("Currently working");
-    expect(items[0].textContent).toContain("Title b");
-    expect(items[0].className).toContain("bg-lime-50");
-    expect(items.slice(1).map((i) => /Title (\w)/.exec(i.textContent || "")?.[1])).toEqual(["a", "c"]);
+    const card = screen.getByTestId("activity-card");
+    const cur = screen.getByTestId("current-tab");
+    expect(card.contains(cur)).toBe(true);
+    expect(cur.textContent).toContain("Currently working");
+    expect(cur.textContent).toContain("Title b");
+    expect(cur.className).toContain("glass-current");
+    const items = within(screen.getByLabelText("Activity history")).getAllByRole("listitem");
+    expect(items.map((i) => /Title (\w)/.exec(i.textContent || "")?.[1])).toEqual(["a", "c"]);
+    // the current tab comes before the history in document order
+    expect(cur.compareDocumentPosition(screen.getByLabelText("Activity history")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("highlights nothing when the newest activity is stale or the member is offline or on a break", async () => {
@@ -96,7 +100,7 @@ describe("Activity list", () => {
 
   it("shows the empty state when there is no activity", () => {
     detail("active", []);
-    expect(screen.getByText("No activity yet.")).toBeTruthy();
+    expect(screen.getByText("No application activity recorded yet.")).toBeTruthy();
     expect(screen.queryByTestId("current-tab")).toBeNull();
   });
 });
@@ -155,12 +159,40 @@ describe("production-shaped records", () => {
       const second = [row("a2", "2026-12-22T19:30:20+00:00", { windowTitle: "Second page" }), ...first];
       rerender(page(second, later));
       expect(screen.getByTestId("current-tab").textContent).toContain("Second page");
-      const items = within(screen.getByLabelText("Recent activity")).getAllByRole("listitem");
-      expect(items).toHaveLength(2);
-      expect(items[1].textContent).toContain("First page");
+      const items = within(screen.getByLabelText("Activity history")).getAllByRole("listitem");
+      expect(items).toHaveLength(1);
+      expect(items[0].textContent).toContain("First page");
+      expect(screen.getAllByText("First page")).toHaveLength(1); // moved, not shown twice
     } finally {
       cleanup();
       vi.useRealTimers();
     }
+  });
+
+  it("renders one activity card, no separate Recent activity card, and all history uncapped and without repeats", () => {
+    const many = Array.from({ length: 120 }, (_, n) => ev(`e${n}`, 10 + n * 20, { windowTitle: `Page ${n}` }));
+    detail("active", [...many, many[5]]);
+    expect(screen.getAllByTestId("activity-card")).toHaveLength(1);
+    expect(screen.queryByText("Recent activity")).toBeNull();
+    expect(screen.getAllByRole("heading", { name: "Apps and websites" })).toHaveLength(1);
+    expect(screen.getByTestId("current-tab").textContent).toContain("Page 0");
+    const items = within(screen.getByLabelText("Activity history")).getAllByRole("listitem");
+    expect(items).toHaveLength(119);
+  });
+
+  it.each([
+    ["active", "working", true], ["paused", "on break", false], [null, "off shift", false],
+  ] as const)("%s shift: highlight is %s", (status, _n, shown) => {
+    detail(status, [ev("a", 5)]);
+    expect(screen.queryByTestId("current-tab") !== null).toBe(shown);
+  });
+
+  it("an idle member gets the Idle label, an offline one gets no highlight", () => {
+    const idle = [ev("a", 5, { eventType: "idle_tick" })];
+    detail("active", idle, idle[0].recordedAt, "idle_tick");
+    expect(screen.getByTestId("current-tab").textContent).toContain("Current tab · Idle");
+    cleanup();
+    detail("active", [ev("a", 600)]);
+    expect(screen.queryByTestId("current-tab")).toBeNull();
   });
 });

@@ -2,7 +2,7 @@
 
 import { AppIcon } from "@/components/ui/app-icon";
 import { useMounted } from "@/components/dashboard/use-mounted";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useLiveRefresh } from "@/components/dashboard/use-live-refresh";
 import {
@@ -22,10 +22,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { deriveLiveStatus, splitCurrentActivity } from "@/lib/live-status";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
-import {
-  Sparkles,
-  Monitor,
-} from "lucide-react";
+import { Monitor } from "lucide-react";
 
 interface EmployeeDetailClientProps {
   employee: EmployeeStatus;
@@ -62,6 +59,15 @@ export function EmployeeDetailClient({
     () => splitCurrentActivity(employeeEvents, employee.status, now, freshSeconds * 1000),
     [employeeEvents, employee.status, now, freshSeconds],
   );
+
+  // Rows that were not on screen at the previous update get a short arrival fade.
+  // The first render animates nothing. (State adjusted during render, not a ref.)
+  const allIds = useMemo(() => [...history, ...(current ? [current] : [])].map((e) => e.id), [history, current]);
+  const [snapshot, setSnapshot] = useState(() => ({ src: allIds, ids: new Set(allIds), arrived: new Set<string>() }));
+  if (snapshot.src !== allIds) {
+    setSnapshot({ src: allIds, ids: new Set(allIds), arrived: new Set(allIds.filter((id) => !snapshot.ids.has(id))) });
+  }
+  const arrived = snapshot.arrived;
 
   const appUsage = useMemo(() => {
     return aggregateEventsToAppUsage(
@@ -133,17 +139,10 @@ export function EmployeeDetailClient({
 
         <div className="p-6">
           <h2 className="text-sm text-slate-500">Current activity</h2>
-          {(employee.status === "working" || employee.status === "idle") && employee.lastWindow ? (
-            <div className="mt-3 flex items-start gap-3">
-              <AppIcon app={employee.lastApp} size={36} />
-              <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-950">
-                  {employee.lastApp || "Web Browser"}
-                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">{employee.status === "idle" ? "Idle" : "Focused tab"}</span>
-                </p>
-                <p className="mt-1 truncate text-xs text-slate-500">{employee.lastWindow}</p>
-              </div>
-            </div>
+          {employee.status === "working" || employee.status === "idle" ? (
+            <p className="mt-3 text-sm text-slate-600">
+              {employee.status === "idle" ? "Idle right now" : "Active right now"}. See Apps and websites below.
+            </p>
           ) : (
             <p className="mt-3 text-sm text-slate-600">
               {employee.status === "on_break"
@@ -179,33 +178,87 @@ export function EmployeeDetailClient({
         </div>
       </section>
 
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
-      <div style={{ "--i": 2 } as React.CSSProperties} className="animate-rise space-y-4 rounded-lg border border-slate-200 bg-card p-5 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-4">
+      <section
+        aria-label="Apps and websites"
+        data-testid="activity-card"
+        style={{ "--i": 2 } as React.CSSProperties}
+        className="glass-card animate-rise isolate p-5 sm:p-6"
+      >
+        <div className="flex flex-col justify-between gap-2 border-b border-slate-200/70 pb-4 sm:flex-row sm:items-center">
           <div>
-            <h3 className="text-sm font-medium text-slate-900">
-              Apps and websites
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              App and website time
-            </p>
+            <h2 className="text-sm font-semibold text-slate-900">Apps and websites</h2>
+            <p className="mt-0.5 text-xs text-slate-500">Current tab, recent activity and time by app</p>
           </div>
-          <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-muted text-slate-600 self-start sm:self-auto">
+          <span className="self-start rounded-full border border-slate-200/70 bg-white/60 px-2.5 py-1 text-xs font-semibold text-slate-600 sm:self-auto">
             {appUsage.entries.length} {appUsage.entries.length === 1 ? "app" : "apps"}
           </span>
         </div>
 
-        {appUsage.entries.length === 0 ? (
+        {employeeEvents.length === 0 ? (
           <div className="py-12 text-center text-muted-foreground">
-            <Monitor className="w-8 h-8 opacity-30 mx-auto mb-2" />
-            <p className="text-sm font-semibold">
-              No application activity recorded yet.
-            </p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Activity will appear here as the team member works.
-            </p>
+            <Monitor className="mx-auto mb-2 h-8 w-8 opacity-30" />
+            <p className="text-sm font-semibold">No application activity recorded yet.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Activity will appear here as the team member works.</p>
           </div>
         ) : (
+          <div className="space-y-5 pt-4">
+            {current && (
+              <div
+                key={current.id}
+                data-testid="current-tab"
+                className="glass-current animate-rise flex items-start gap-3 p-3.5 sm:items-center sm:p-4"
+              >
+                <AppIcon app={current.appName} size={40} className="shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2 text-xs font-semibold text-accent-foreground">
+                    <span aria-hidden="true" className="relative size-2 rounded-full bg-lime-500 text-lime-500 live-dot" />
+                    {employee.status === "idle" ? "Current tab · Idle" : "Currently working"}
+                  </p>
+                  <p className="mt-1 truncate text-sm font-semibold text-slate-950">{current.appName || "Web Browser"}</p>
+                  <p className="truncate text-xs text-slate-600">{current.windowTitle || "Active browser tab"}</p>
+                </div>
+                <p className="shrink-0 whitespace-nowrap text-xs font-medium text-slate-700">{formatLastSeen(current.recordedAt, now)}</p>
+              </div>
+            )}
+
+            {history.length > 0 && (
+              <div>
+                <h3 className="mb-2 text-xs font-medium text-slate-500">Earlier activity</h3>
+                <ol
+                  className="max-h-[26rem] space-y-1.5 overflow-y-auto pr-1"
+                  tabIndex={0}
+                  aria-label="Activity history"
+                >
+                  {history.map((event) => {
+                    const formattedTime = mounted
+                      ? new Date(event.recordedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+                      : "";
+                    const isActive = event.eventType === "active_tick";
+                    const isBreak = event.eventType.includes("break");
+                    const label = isActive ? "Active" : isBreak ? "Break" : "Idle";
+                    return (
+                      <li
+                        key={event.id}
+                        className={`glass-row flex items-center gap-3 px-3 py-2.5 ${arrived.has(event.id) ? "row-arrive" : ""}`}
+                      >
+                        <AppIcon app={event.appName} size={28} className="shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-foreground">{event.appName || "Web Browser"}</p>
+                          <p className="truncate text-xs text-muted-foreground">{event.windowTitle || "Active browser tab"}</p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="font-mono text-xs tabular-nums text-foreground">{formattedTime}</p>
+                          <p className={`text-xs font-medium ${isActive ? "text-emerald-700" : isBreak ? "text-amber-700" : "text-muted-foreground"}`}>{label}</p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            )}
+
+            <div>
+              <h3 className="mb-2 text-xs font-medium text-slate-500">Time by app</h3>
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Apps and websites table">
             <table className="w-full text-xs">
               <thead className="bg-muted/40 border-b">
@@ -292,87 +345,10 @@ export function EmployeeDetailClient({
               </tbody>
             </table>
           </div>
+            </div>
+          </div>
         )}
-      </div>
-
-      <div className="space-y-4 rounded-lg border border-slate-200 bg-card p-5 sm:p-6">
-        <div className="flex items-center justify-between border-b pb-4">
-          <div>
-            <h3 className="text-sm font-medium text-slate-900">
-              Recent activity
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              App and window activity
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-emerald-700 bg-emerald-500/10 px-2.5 py-1 rounded-full font-medium">
-            <span className="relative size-1.5 rounded-full bg-emerald-500 text-emerald-500 live-dot" />
-            Live
-          </div>
-        </div>
-
-        {!current && history.length === 0 ? (
-          <div className="py-12 text-center text-muted-foreground">
-            <Sparkles className="w-8 h-8 opacity-30 mx-auto mb-2" />
-            <p className="text-sm font-semibold">No activity yet.</p>
-          </div>
-        ) : (
-          <ol
-            className="max-h-[34rem] overflow-y-auto" tabIndex={0} aria-label="Recent activity"
-          >
-            {current && (
-              <li
-                data-testid="current-tab"
-                className="mb-2 flex items-start gap-3 rounded-lg border border-lime-300 bg-lime-50 p-3"
-              >
-                <AppIcon app={current.appName} size={32} className="mt-0.5 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1.5 text-xs font-semibold text-lime-800">
-                    <span aria-hidden="true" className="relative size-1.5 rounded-full bg-lime-600 live-dot" />
-                    {employee.status === "idle" ? "Current tab · Idle" : "Currently working"}
-                  </p>
-                  <p className="mt-1 truncate text-sm font-medium text-slate-950">{current.appName || "Web Browser"}</p>
-                  <p className="truncate text-xs text-slate-600">{current.windowTitle || "Active browser tab"}</p>
-                </div>
-                <p className="shrink-0 text-xs text-slate-600">{formatLastSeen(current.recordedAt, now)}</p>
-              </li>
-            )}
-            {history.slice(0, 30).map((event) => {
-              const eventDate = new Date(event.recordedAt);
-              const formattedTime = mounted
-                ? eventDate.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-                : "";
-
-              const isActive = event.eventType === "active_tick";
-              const isBreak = event.eventType.includes("break");
-              const label = isActive ? "Active" : isBreak ? "Break" : "Idle";
-
-              return (
-                <li
-                  key={event.id}
-                  className="relative flex gap-3 py-2.5 pl-6 before:absolute before:left-[5px] before:top-0 before:bottom-0 before:w-px before:bg-slate-200 first:before:top-5 last:before:bottom-auto last:before:h-5"
-                >
-                  <span aria-hidden="true" className={`absolute left-0 top-[1.15rem] size-[11px] rounded-full ring-4 ring-card ${isActive ? "bg-emerald-500" : isBreak ? "bg-amber-500" : "bg-slate-400"}`} />
-                  <AppIcon app={event.appName} size={28} className="mt-0.5 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {event.appName || "Web Browser"}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {event.windowTitle || "Active browser tab"}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="font-mono text-xs tabular-nums text-foreground">{formattedTime}</p>
-                    <p className={`text-xs font-medium ${isActive ? "text-emerald-700" : isBreak ? "text-amber-700" : "text-muted-foreground"}`}>{label}</p>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-      </div>
-      </div>
+      </section>
     </div>
   );
 }
