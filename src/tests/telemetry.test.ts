@@ -129,6 +129,25 @@ describe('Telemetry & Extension Processing Logic', () => {
       expect(youtube.inactivePct).toBe(50)
     })
 
+    it('sorts by newest tick when asked, never by duration or name, and keeps the default order otherwise', () => {
+      const t = (m: number) => new Date(Date.UTC(2026, 0, 1, 12, m)).toISOString()
+      const events = [
+        { app_name: 'Slack', event_type: 'active_tick', recorded_at: t(1) },
+        { app_name: 'Slack', event_type: 'active_tick', recorded_at: t(2) },
+        { app_name: 'Slack', event_type: 'active_tick', recorded_at: t(3) },
+        { app_name: 'Gmail', event_type: 'active_tick', recorded_at: t(9) },
+        { app_name: 'Figma', event_type: 'idle_tick', recorded_at: t(5) },
+        { app_name: 'Docs', event_type: 'active_tick', recorded_at: 'not-a-date' },
+        { app_name: null, event_type: 'break_start', recorded_at: t(30) },
+      ]
+      const recent = aggregateEventsToAppUsage(events, 15, { sortBy: 'recent' }).entries
+      expect(recent.map((e) => e.app).slice(0, 3)).toEqual(['Gmail', 'Figma', 'Slack'])
+      expect(recent.find((e) => e.app === 'Gmail')!.lastSeenMs).toBe(Date.parse(t(9)))
+      expect(recent.find((e) => e.app === 'Docs')!.lastSeenMs).toBeNull()
+      expect(recent.find((e) => e.app === 'Slack')!.seconds).toBe(45) // calculations unchanged
+      expect(aggregateEventsToAppUsage(events, 15).entries[0].app).toBe('Slack') // default: by duration
+    })
+
     it('returns empty array when events list is empty', () => {
       const { entries, activeSeconds, idleSeconds } = aggregateEventsToAppUsage([])
       expect(entries).toEqual([])

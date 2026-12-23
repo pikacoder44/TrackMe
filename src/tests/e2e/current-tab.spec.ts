@@ -42,27 +42,25 @@ test("current tab first, history newest first, for ticks synced out of order; no
   await login(page, manager);
   await expect(page).toHaveURL(/\/manager/);
 
+  const apps = () => page.getByLabel("Time by app table").locator("tbody tr").evaluateAll((rows) => rows.map((r) => r.querySelector("td")!.textContent!.replace(/(Live|Idle)$/, "").trim()));
   await page.goto(`/manager/members/${live.id}`);
-  const list = page.getByLabel("Activity history");
   await expect(page.getByTestId("activity-card")).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Recent activity" })).toHaveCount(0);
-  await expect(page.getByTestId("current-tab")).toContainText("Currently working");
-  await expect(page.getByTestId("current-tab")).toContainText("GitHub");
-  await expect(page.getByTestId("current-tab")).toContainText("Pull request 42");
-  const items = list.getByRole("listitem");
-  await expect(items).toHaveCount(3);
-  expect(await items.allTextContents()).toEqual([
-    expect.stringContaining("Sprint notes"), expect.stringContaining("Inbox"), expect.stringContaining("Team chat"),
-  ]);
+  await expect(page.getByText("Earlier activity")).toHaveCount(0);
+  await expect(page.getByTestId("current-tab")).toHaveCount(0);
+  // newest tick per app; ticks arrived out of order, one batch late
+  expect(await apps()).toEqual(["GitHub", "Notion", "Gmail", "Slack"]);
+  await expect(page.locator('tr[data-current="true"]')).toHaveCount(1);
+  await expect(page.locator('tr[data-current="true"]')).toContainText("GitHub");
   expect(await page.content()).not.toMatch(/SECRET|example\.com\/p/);
 
   await page.goto(`/manager/members/${stale.id}`);
-  await expect(page.getByTestId("current-tab")).toHaveCount(0);
-  await expect(page.getByLabel("Activity history").getByRole("listitem").first()).toContainText("Old design");
+  await expect(page.locator('tr[data-current="true"]')).toHaveCount(0);
+  expect(await apps()).toEqual(["Figma", "Slack"]);
 
-  // New activity arrives: the page picks it up on its own refresh.
+  // New activity arrives: the highlight and the order follow on the page's own refresh.
   await page.goto(`/manager/members/${live.id}`);
   await sync(lt, ls, [[1, "active_tick", "Linear", "Ticket 7"]]);
-  await expect(page.getByTestId("current-tab")).toContainText("Ticket 7", { timeout: 45_000 });
-  await expect(page.getByLabel("Activity history").getByRole("listitem").first()).toContainText("Pull request 42");
+  await expect(page.locator('tr[data-current="true"]')).toContainText("Linear", { timeout: 45_000 });
+  expect(await apps()).toEqual(["Linear", "GitHub", "Notion", "Gmail", "Slack"]);
 });

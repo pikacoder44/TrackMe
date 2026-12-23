@@ -108,6 +108,8 @@ export interface AggregatedAppUsage {
   activityPct: number
   inactivePct: number
   seconds: number
+  /** Newest tick timestamp (ms) for this app; null when events carry no usable time. */
+  lastSeenMs: number | null
 }
 
 export function getAppProductivity(appName: string): {
@@ -159,23 +161,28 @@ export function formatDurationHHMMSS(seconds: number): string {
 }
 
 export function aggregateEventsToAppUsage(
-  events: { app_name: string | null; event_type: string }[],
-  tickSeconds = 15
+  events: { app_name: string | null; event_type: string; recorded_at?: string | null }[],
+  tickSeconds = 15,
+  options: { sortBy?: 'duration' | 'recent' } = {}
 ): {
   entries: AggregatedAppUsage[]
   activeSeconds: number
   idleSeconds: number
 } {
-  const appMap = new Map<string, { activeTicks: number; idleTicks: number }>()
+  const appMap = new Map<string, { activeTicks: number; idleTicks: number; lastSeenMs: number | null }>()
   let activeSeconds = 0
   let idleSeconds = 0
 
   for (const e of events) {
     const app = e.app_name || 'Web Browser'
     if (!appMap.has(app)) {
-      appMap.set(app, { activeTicks: 0, idleTicks: 0 })
+      appMap.set(app, { activeTicks: 0, idleTicks: 0, lastSeenMs: null })
     }
     const stat = appMap.get(app)!
+    if (e.event_type === 'active_tick' || e.event_type === 'idle_tick') {
+      const at = e.recorded_at ? Date.parse(e.recorded_at) : NaN
+      if (Number.isFinite(at) && (stat.lastSeenMs === null || at > stat.lastSeenMs)) stat.lastSeenMs = at
+    }
     if (e.event_type === 'active_tick') {
       stat.activeTicks++
       activeSeconds += tickSeconds
@@ -207,10 +214,16 @@ export function aggregateEventsToAppUsage(
       activityPct,
       inactivePct,
       seconds,
+      lastSeenMs: stat.lastSeenMs,
     }
   })
 
-  entries.sort((a, b) => b.seconds - a.seconds)
+  if (options.sortBy === 'recent') {
+    // Newest activity first (real timestamps); apps with no usable time go last, longest first.
+    entries.sort((a, b) => (b.lastSeenMs ?? -Infinity) - (a.lastSeenMs ?? -Infinity) || b.seconds - a.seconds)
+  } else {
+    entries.sort((a, b) => b.seconds - a.seconds)
+  }
 
   return { entries, activeSeconds, idleSeconds }
 }

@@ -1,8 +1,7 @@
 "use client";
 
 import { AppIcon } from "@/components/ui/app-icon";
-import { useMounted } from "@/components/dashboard/use-mounted";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useLiveRefresh } from "@/components/dashboard/use-live-refresh";
 import {
@@ -33,6 +32,44 @@ interface EmployeeDetailClientProps {
   organizationName: string;
 }
 
+/**
+ * Horizontal scroll area for the table. A soft fade on the right edge shows while more
+ * columns are hidden, and goes away at the end or when everything fits. It never
+ * intercepts touches or covers content for good.
+ */
+function ScrollRegion({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+    el.addEventListener("scroll", check, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    observer?.observe(el);
+    if (el.firstElementChild) observer?.observe(el.firstElementChild);
+    return () => {
+      el.removeEventListener("scroll", check);
+      observer?.disconnect();
+    };
+  }, []);
+  return (
+    <div className="relative">
+      <div ref={ref} className="overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
+        {children}
+      </div>
+      {more && (
+        <div
+          aria-hidden="true"
+          data-testid="scroll-hint"
+          className="pointer-events-none absolute inset-y-0 right-0 w-12 rounded-r-xl"
+          style={{ background: "linear-gradient(to left, color-mix(in oklch, var(--card) 95%, transparent), transparent)" }}
+        />
+      )}
+    </div>
+  );
+}
+
 export function EmployeeDetailClient({
   employee: serverEmployee,
   asOf,
@@ -41,7 +78,6 @@ export function EmployeeDetailClient({
   organizationId,
   organizationName,
 }: EmployeeDetailClientProps) {
-  const mounted = useMounted();
   const now = useServerNow(asOf);
   const employee = useMemo(
     () => ({
@@ -55,28 +91,33 @@ export function EmployeeDetailClient({
   const employeeEvents = useMemo(() => {
     return rawEvents.filter((e) => e.userId === employee.userId);
   }, [rawEvents, employee.userId]);
-  const { current, history } = useMemo(
+  const { current } = useMemo(
     () => splitCurrentActivity(employeeEvents, employee.status, now, freshSeconds * 1000),
     [employeeEvents, employee.status, now, freshSeconds],
   );
 
-  // Rows that were not on screen at the previous update get a short arrival fade.
-  // The first render animates nothing. (State adjusted during render, not a ref.)
-  const allIds = useMemo(() => [...history, ...(current ? [current] : [])].map((e) => e.id), [history, current]);
-  const [snapshot, setSnapshot] = useState(() => ({ src: allIds, ids: new Set(allIds), arrived: new Set<string>() }));
-  if (snapshot.src !== allIds) {
-    setSnapshot({ src: allIds, ids: new Set(allIds), arrived: new Set(allIds.filter((id) => !snapshot.ids.has(id))) });
-  }
-  const arrived = snapshot.arrived;
-
+  // Rows are ordered by each app's newest tick (real timestamps). The app the member is
+  // using right now (Working or Idle, fresh tick) is always first and highlighted.
+  const activeApp = current ? current.appName || "Web Browser" : null;
   const appUsage = useMemo(() => {
-    return aggregateEventsToAppUsage(
-      employeeEvents.map((e) => ({
-        app_name: e.appName,
-        event_type: e.eventType,
-      })),
+    const result = aggregateEventsToAppUsage(
+      employeeEvents.map((e) => {
+        const at = Date.parse(e.recordedAt);
+        return {
+          app_name: e.appName,
+          event_type: e.eventType,
+          // A tick stamped in the future is not trusted for ordering.
+          recorded_at: Number.isFinite(at) && at <= now + 60_000 ? e.recordedAt : null,
+        };
+      }),
+      15,
+      { sortBy: "recent" },
     );
-  }, [employeeEvents]);
+    if (activeApp) {
+      result.entries.sort((x, y) => Number(y.app === activeApp) - Number(x.app === activeApp));
+    }
+    return result;
+  }, [employeeEvents, activeApp, now]);
 
   const productivityScore = useMemo(() => {
     const totalSec = appUsage.entries.reduce((s, e) => s + e.seconds, 0);
@@ -141,7 +182,7 @@ export function EmployeeDetailClient({
           <h2 className="text-sm text-slate-500">Current activity</h2>
           {employee.status === "working" || employee.status === "idle" ? (
             <p className="mt-3 text-sm text-slate-600">
-              {employee.status === "idle" ? "Idle right now" : "Active right now"}. See Apps and websites below.
+              {employee.status === "idle" ? "Idle right now" : "Active right now"}
             </p>
           ) : (
             <p className="mt-3 text-sm text-slate-600">
@@ -179,135 +220,81 @@ export function EmployeeDetailClient({
       </section>
 
       <section
-        aria-label="Apps and websites"
+        aria-label="Time by app"
         data-testid="activity-card"
         style={{ "--i": 2 } as React.CSSProperties}
         className="glass-card animate-rise isolate p-5 sm:p-6"
       >
-        <div className="flex flex-col justify-between gap-2 border-b border-slate-200/70 pb-4 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">Apps and websites</h2>
-            <p className="mt-0.5 text-xs text-slate-500">Current tab, recent activity and time by app</p>
-          </div>
-          <span className="self-start rounded-full border border-slate-200/70 bg-white/60 px-2.5 py-1 text-xs font-semibold text-slate-600 sm:self-auto">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-4">
+          <h2 className="text-sm font-semibold text-slate-900">Time by app</h2>
+          <span className="rounded-full border border-slate-200/70 bg-white/60 px-2.5 py-1 text-xs font-semibold text-slate-600">
             {appUsage.entries.length} {appUsage.entries.length === 1 ? "app" : "apps"}
           </span>
         </div>
 
-        {employeeEvents.length === 0 ? (
+        {appUsage.entries.length === 0 ? (
           <div className="py-12 text-center text-muted-foreground">
             <Monitor className="mx-auto mb-2 h-8 w-8 opacity-30" />
             <p className="text-sm font-semibold">No application activity recorded yet.</p>
             <p className="mt-1 text-xs text-muted-foreground">Activity will appear here as the team member works.</p>
           </div>
         ) : (
-          <div className="space-y-5 pt-4">
-            {current && (
-              <div
-                key={current.id}
-                data-testid="current-tab"
-                className="glass-current animate-rise flex items-start gap-3 p-3.5 sm:items-center sm:p-4"
-              >
-                <AppIcon app={current.appName} size={40} className="shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2 text-xs font-semibold text-accent-foreground">
-                    <span aria-hidden="true" className="relative size-2 rounded-full bg-lime-500 text-lime-500 live-dot" />
-                    {employee.status === "idle" ? "Current tab · Idle" : "Currently working"}
-                  </p>
-                  <p className="mt-1 truncate text-sm font-semibold text-slate-950">{current.appName || "Web Browser"}</p>
-                  <p className="truncate text-xs text-slate-600">{current.windowTitle || "Active browser tab"}</p>
-                </div>
-                <p className="shrink-0 whitespace-nowrap text-xs font-medium text-slate-700">{formatLastSeen(current.recordedAt, now)}</p>
-              </div>
-            )}
-
-            {history.length > 0 && (
-              <div>
-                <h3 className="mb-2 text-xs font-medium text-slate-500">Earlier activity</h3>
-                <ol
-                  className="max-h-[26rem] space-y-1.5 overflow-y-auto pr-1"
-                  tabIndex={0}
-                  aria-label="Activity history"
-                >
-                  {history.map((event) => {
-                    const formattedTime = mounted
-                      ? new Date(event.recordedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-                      : "";
-                    const isActive = event.eventType === "active_tick";
-                    const isBreak = event.eventType.includes("break");
-                    const label = isActive ? "Active" : isBreak ? "Break" : "Idle";
-                    return (
-                      <li
-                        key={event.id}
-                        className={`glass-row flex items-center gap-3 px-3 py-2.5 ${arrived.has(event.id) ? "row-arrive" : ""}`}
-                      >
-                        <AppIcon app={event.appName} size={28} className="shrink-0" />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-foreground">{event.appName || "Web Browser"}</p>
-                          <p className="truncate text-xs text-muted-foreground">{event.windowTitle || "Active browser tab"}</p>
-                        </div>
-                        <div className="shrink-0 text-right">
-                          <p className="font-mono text-xs tabular-nums text-foreground">{formattedTime}</p>
-                          <p className={`text-xs font-medium ${isActive ? "text-emerald-700" : isBreak ? "text-amber-700" : "text-muted-foreground"}`}>{label}</p>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </div>
-            )}
-
-            <div>
-              <h3 className="mb-2 text-xs font-medium text-slate-500">Time by app</h3>
-          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Apps and websites table">
-            <table className="w-full text-xs">
-              <thead className="bg-muted/40 border-b">
+          <ScrollRegion label="Time by app table">
+            <table className="w-full min-w-[36rem] border-separate border-spacing-y-1.5 text-xs">
+              <thead>
                 <tr>
-                  <th className="text-left font-semibold text-muted-foreground py-3 px-4">
+                  <th className="whitespace-nowrap px-3 py-2 text-left font-semibold text-muted-foreground">
                     Domain / App Name
                   </th>
-                  <th className="text-left font-semibold text-muted-foreground py-3 px-4">
+                  <th className="whitespace-nowrap px-3 py-2 text-left font-semibold text-muted-foreground">
                     Category
                   </th>
-                  <th className="text-left font-semibold text-muted-foreground py-3 px-4">
+                  <th className="whitespace-nowrap px-3 py-2 text-left font-semibold text-muted-foreground">
                     Productivity tag
                   </th>
-                  <th className="text-right font-semibold text-muted-foreground py-3 px-4">
+                  <th className="whitespace-nowrap px-3 py-2 text-right font-semibold text-muted-foreground">
                     Activity Level %
                   </th>
-                  <th className="text-right font-semibold text-muted-foreground py-3 px-4">
+                  <th className="whitespace-nowrap px-3 py-2 text-right font-semibold text-muted-foreground">
                     Inactive %
                   </th>
-                  <th className="text-right font-semibold text-muted-foreground py-3 px-4">
+                  <th className="px-3 py-2 text-right font-semibold leading-tight text-muted-foreground">
                     Total Duration (HH:MM:SS)
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/60">
+              <tbody>
                 {appUsage.entries.map((entry) => {
                   const pStyle = PRODUCTIVITY_STYLES[entry.productivity];
 
                   return (
                     <tr
                       key={entry.app}
-                      className="hover:bg-muted/20 transition-colors"
+                      data-current={entry.app === activeApp ? "true" : undefined}
+                      className={`glass-trow ${entry.app === activeApp ? "glass-trow-current" : ""}`}
                     >
-                      <td className="py-3.5 px-4">
+                      <td className="whitespace-nowrap px-3 py-3">
                         <div className="flex items-center gap-3">
                           <AppIcon app={entry.app} size={32} />
                           <div className="min-w-0">
-                            <p className="max-w-55 truncate text-sm font-semibold text-foreground">
-                              {entry.app}
+                            <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                              <span className="max-w-55 truncate">{entry.app}</span>
+                              {entry.app === activeApp && (
+                                <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-accent-foreground">
+                                  <span aria-hidden="true" className="relative size-1.5 rounded-full bg-lime-500 text-lime-500 live-dot" />
+                                  {employee.status === "idle" ? "Idle" : "Live"}
+                                </span>
+                              )}
                             </p>
                           </div>
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-4 text-muted-foreground font-medium">
+                      <td className="whitespace-nowrap px-3 py-3 text-muted-foreground font-medium">
                         {entry.category}
                       </td>
 
-                      <td className="py-3.5 px-4">
+                      <td className="whitespace-nowrap px-3 py-3">
                         <span
                           className={`inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full ${pStyle.bg} ${pStyle.text}`}
                         >
@@ -315,9 +302,9 @@ export function EmployeeDetailClient({
                         </span>
                       </td>
 
-                      <td className="py-3.5 px-4 text-right">
+                      <td className="whitespace-nowrap px-3 py-3 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          <div className="w-16 bg-muted rounded-full h-1.5 hidden sm:block overflow-hidden">
+                          <div className="w-12 bg-muted rounded-full h-1.5 hidden sm:block overflow-hidden">
                             <div
                               className="rounded-full h-1.5"
                               style={{
@@ -332,11 +319,11 @@ export function EmployeeDetailClient({
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-4 text-right font-mono text-muted-foreground">
+                      <td className="whitespace-nowrap px-3 py-3 text-right font-mono text-muted-foreground">
                         {entry.inactivePct}%
                       </td>
 
-                      <td className="py-3.5 px-4 text-right font-mono font-semibold text-foreground text-sm">
+                      <td className="whitespace-nowrap px-3 py-3 text-right font-mono font-semibold text-foreground text-sm">
                         {formatDurationHHMMSS(entry.seconds)}
                       </td>
                     </tr>
@@ -344,9 +331,7 @@ export function EmployeeDetailClient({
                 })}
               </tbody>
             </table>
-          </div>
-            </div>
-          </div>
+          </ScrollRegion>
         )}
       </section>
     </div>
