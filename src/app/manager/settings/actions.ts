@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { saveShiftSchedule } from "@/lib/attendance";
+import type { ShiftDay } from "@/lib/shift-schedule";
 import { formatSupabaseError } from "@/lib/supabase/error-utils";
 import { generateTeamCode, MIN_TEAM_CODE_LENGTH } from "@/lib/team-code";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -85,6 +87,7 @@ export async function updateTeamCode(formData: FormData) {
     }
 
     revalidatePath("/manager/settings", "page");
+    revalidatePath("/manager/members", "page"); // the join link is there
     return { success: true, teamCode: newCode };
   } catch (err: unknown) {
     return {
@@ -119,6 +122,7 @@ export async function regenerateTeamCode(organizationId: string) {
     }
 
     revalidatePath("/manager/settings", "page");
+    revalidatePath("/manager/members", "page"); // the join link is there
     return { success: true, teamCode: newCode };
   } catch (err: unknown) {
     return {
@@ -190,7 +194,7 @@ export async function sendEmployeeInviteAction(
       };
     }
 
-    revalidatePath("/manager/settings", "page");
+    revalidatePath("/manager/members", "page");
     return {
       success: true,
       message: `Invitation sent to ${cleanEmail}. They can accept it when they sign in.`,
@@ -225,9 +229,32 @@ export async function revokeInvitationAction(
       p_invitation_id: invitationId,
     });
     if (error || !data?.ok) return { error: "Could not cancel the invitation." };
-    revalidatePath("/manager/settings", "page");
+    revalidatePath("/manager/members", "page");
     return { success: true };
   } catch (err: unknown) {
     return { error: formatSupabaseError(err) };
+  }
+}
+
+/** Saves the team's shift times. The database checks every value and records the change. */
+export async function saveShiftScheduleAction(
+  organizationId: string,
+  input: { enabled: boolean; timezone: string; days: ShiftDay[] },
+) {
+  try {
+    const { supabase } = await getManagerContext(organizationId);
+    const result = await saveShiftSchedule(supabase, {
+      organizationId,
+      enabled: input.enabled === true,
+      timezone: String(input.timezone ?? ""),
+      days: (Array.isArray(input.days) ? input.days : [])
+        .slice(0, 7)
+        .map(({ weekday, start, end }) => ({ weekday, start, end })),
+    });
+    if (!result.ok) return { error: result.message };
+    revalidatePath("/manager", "layout");
+    return result.pending ? { success: true, pending: true } : { success: true };
+  } catch {
+    return { error: "The shift schedule was not saved. Please try again." };
   }
 }

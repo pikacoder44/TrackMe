@@ -1,5 +1,10 @@
 # Deployment guide
 
+> **Hosted is already at 00025. Do not run 00020 to 00025, or their rollbacks, again.** For this release, follow
+> only [Shift schedules and manager tools](#shift-schedules-and-manager-tools-migrations-00027-to-00034) (it starts
+> at 00026). The sections before "Live team status" record the earlier rollout.
+> The same steps as one ordered checklist, with backup, data checks and smoke test: [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md).
+
 Everything here was checked on a local PostgreSQL and a local Supabase Auth and
 PostgREST stack (`npm run test:db`, `npm run test:e2e`). Nothing was run against
 a hosted project. Steps marked **hosted check** must be confirmed there.
@@ -203,7 +208,7 @@ which address it used. Do this once after deploying the new app (step 3).
 5. Test from a second network (phone data) and confirm it produces a different key.
 
 Provider notes (confirm with the test above; do not rely on these alone). The
-extension's default server is a `vercel.app` address, so the app is probably on
+extension's default server, `https://track-me-wine.vercel.app`, is the production app on
 Vercel. Vercel documents that it replaces `x-forwarded-for` with the caller's
 address, so the default (`TRUSTED_PROXY_HOPS=1`, nothing else set) should be
 right. If a CDN such as Cloudflare sits in front of Vercel, Vercel only sees the
@@ -388,3 +393,123 @@ redirect address is stored (in the existing `extension_pairing_codes` table). En
   `EXTENSION_REDIRECT_ORIGINS`. The sign-in runs in the service worker because the popup closes when the window opens;
   if the browser stops the worker mid-sign-in, select Connect again.
 - A wrong verifier does not use up a code (it simply finds nothing); the 60 second life and the per-address limit bound guessing.
+
+## Shift schedules and manager tools (migrations 00027 to 00034)
+
+Hosted is at 00025. Apply in this order, each file as one transaction (`begin;` ... `commit;`), then deploy the app:
+
+| Step | File | Purpose | Needs |
+|---|---|---|---|
+| 1 | `00026_latest_activity_ticks.sql` | Newest activity per member in one query (optional, but not applied yet) | - |
+| 2 | `00027_shift_schedules.sql` | Schedule, extra time and scheduler tables; shifts end at their scheduled time | 00020-00025 |
+| 3 | `00028_team_management.sql` | End a shift, remove a member, worked hours per day, exceptions, app usage, member records | 00027 |
+| 4 | `00029_shift_scheduler_cron.sql` | Runs the clock-out job every minute with `pg_cron` | 00027 |
+| 5 | `00030_extra_shifts.sql` | Days off need a manager-approved extra shift | 00027, 00028 |
+| 6 | `00031_cron_history_cleanup.sql` | Deletes TrackMe's `pg_cron` run history older than 30 days, daily at 03:23 (database time) | 00029 |
+| 7 | `00032_schedule_change_approval.sql` | Schedule changes that add working time wait for a second person; open shifts never move later | 00027-00030 |
+| 8 | `00033_dst_local_times.sql` | Skipped and repeated clock times never lengthen a shift | 00027, 00032 |
+| 9 | `00034_schedule_join_race.sql` | A clock-in cannot overtake a schedule save or an approval | 00027, 00030, 00032, 00033 |
+| 10 | `00035_daily_report_access.sql` | Daily reports: only approved managers of the team and super admins | 00024 |
+| 11 | Deploy the app | - | 1-10 |
+
+00030 replaces some functions of 00027 and 00028. If either of those is ever run again, run 00030 again after it.
+00032 replaces functions of 00027 and 00030, and 00033 one of 00027. 00034 replaces one of 00030. 00027 and 00030 refuse to run while 00032 is applied.
+
+
+All are additive and change no existing row. With no schedule turned on, clocking in and out behaves as before, so the
+app that is live now keeps working between steps 1 and 11. Apply 00032 to 00034 before anyone turns on a schedule. If the new app is deployed first, nothing breaks for
+members, but managers see "–" for hours, and schedules, corrections of open shifts, removal and the new reports fail
+with a short message until the migrations are there.
+
+Before: take a restore point, and use a quiet moment. 00027 adds a column to `work_sessions` and builds a small index
+on `activity_events`; activity upload waits while the index is built (the extension keeps and resends it). If a
+statement times out, the transaction leaves nothing behind and the file can be run again.
+
+Check the hosted version first with `select version();`. These files were run on `supabase/postgres` 15.8.1.060 and
+17.4.1.054; on any other major version, run them on a copy first.
+
+After step 10 run (read only):
+
+```sql
+select public.attendance_ready();                                   -- true
+select has_function_privilege('authenticated','public.attendance_close_due_shifts(uuid)','execute') client,
+       has_function_privilege('anon','public.manager_remove_member(uuid,uuid,text)','execute') anon;  -- false, false
+select jobname, schedule, active from cron.job where jobname = 'trackme-close-due-shifts';  -- 1 row, * * * * *, true
+select jobname, schedule, active from cron.job where jobname = 'trackme-clean-cron-history';  -- 1 row, 23 3 * * *, true
+select has_function_privilege('anon','public.shift_extra_approve(uuid,uuid,timestamptz,timestamptz,text)','execute');  -- false
+select last_run_at > now() - interval '3 minutes' from public.shift_scheduler_status;       -- true after a minute or two
+select has_function_privilege('authenticated','public.shift_schedule_apply(uuid,boolean,text,jsonb,uuid,boolean)','execute') client,
+       has_function_privilege('anon','public.shift_schedule_decide(uuid,text)','execute') anon;  -- false, false
+select public.shift_local_instant('2026-03-08 02:30','America/New_York') = timestamptz '2026-03-08 07:00Z';  -- true
+select count(*) from pg_policies where tablename = 'daily_reports' and permissive = 'RESTRICTIVE';  -- 2
+notify pgrst, 'reload schema';                                      -- if the app does not see the new functions
+```
+
+If 00029 prints "pg_cron is not available", turn on **Database > Extensions > pg_cron** in the Supabase dashboard and
+run 00029 again (safe to repeat). No environment variable, secret, public endpoint or Vercel cron is used. Without the
+job, a shift still ends at the right time, but only when the member's page or extension next contacts the server;
+Settings shows managers a warning while the job is not reporting.
+
+Check the job itself on the hosted project; a local test cannot prove it:
+
+```sql
+select status, return_message, start_time from cron.job_run_details
+where jobid = (select jobid from cron.job where jobname = 'trackme-close-due-shifts')
+order by start_time desc limit 5;                                   -- succeeded, one a minute
+```
+
+Then turn on a schedule for a test team, let one shift pass its end with the browser closed, and confirm one finished
+shift with one time entry. A paused Supabase project runs no jobs; shifts are ended at the right time once it is
+back.
+
+The clean-up of 00031 deletes from `cron.job_run_details` only, and only history of `trackme-close-due-shifts` and
+`trackme-clean-cron-history`. Other jobs keep their history. If a TrackMe job is removed and created again (rolling back
+and re-applying 00029 or 00031), the rows of the old job id stay.
+
+Undo newest first, each file in one transaction with `ON_ERROR_STOP`; a file run out of order refuses. `00035_...down.sql` stands alone (it lets every team member read daily reports again). Then `00034_...down.sql`, then `00033_...down.sql`, then `00032_...down.sql` (put the previous app back first; waiting requests lapse, managers can widen their own hours alone again; it refuses while an open shift still depends on the old end), then `00031_...down.sql` (stops the clean-up only), `00030_...down.sql` (day-off shifts are allowed
+again without approval; extra shifts that are not over are cancelled, and someone working one is clocked out with their
+hours; put the previous app back first), `00029_...down.sql` (stops the job only), `00028_...down.sql`, `00027_...down.sql`. Rolling back
+00027 removes the functions only: saved schedules, extra time, shifts, time entries and the audit trail all stay, and
+the schedule works again if 00027 is applied again.
+
+### Extension 1.1.0
+
+New permission: `notifications`, used only for "Your shift ends in 5 minutes." and "Your shift has ended. ...".
+Chromium shows a new warning for it ("Display notifications"). When an installed extension updates, Chrome turns it off
+until the person accepts, so **activity is not tracked until then**; attendance is not affected. Blocking the
+notifications themselves does not stop tracking. The Team page tells managers this. TrackMe cannot see who accepted.
+Nothing is shown while the device is offline; after reconnecting each notice is shown at most once. The operating
+system can hide notifications (for example Do Not Disturb), and the extension cannot detect that.
+
+### Chrome Web Store package
+
+The first release supports Google Chrome (120 or newer) only. `npm run extension:store` writes
+`release/trackme-chrome-web-store-<version>.zip` (not committed; the same source gives the same file). It differs from the
+`public/trackme-extension.zip` download: `manifest.json` is at the root, and `key`, the Firefox settings, the localhost
+host entry and the unused `icon.svg` are left out. Do not use it with **Load unpacked**: without `key`, Chrome gives it another id
+and **Connect to TrackMe** is refused.
+
+Production is `https://track-me-wine.vercel.app`. The address is fixed in `extension/background.js`, `popup.js` and
+`popup.html`; a new domain needs a new extension version.
+
+1. Fill in the bracketed values at the top of `src/app/privacy/page.tsx`, have the text checked, deploy, and enter
+   `https://track-me-wine.vercel.app/privacy` in the store dashboard.
+2. The store refuses `key` on a first upload and assigns its own id. Upload the package as a draft and copy the item id.
+3. Set `EXTENSION_REDIRECT_ORIGINS=https://<item id>.chromiumapp.org` on the production host and redeploy **before**
+   publishing. Until then **Connect to TrackMe** fails in the store version; entering a code by hand still works.
+4. Copy the listing text, permission reasons and data declarations from [CHROME_WEB_STORE.md](CHROME_WEB_STORE.md).
+5. Once it is listed, replace the download steps on `/extension` and `/install` with the store link. People who loaded the
+   folder by hand must remove it and connect the store version: it has another id, so it is not updated in place.
+
+### Privacy facts to keep true
+
+`/privacy`, the disclosure (`src/components/install/activity-disclosure.tsx`, copied in `extension/popup.html`) and the store
+listing describe the code as it is. Change them together with anything that changes what is recorded, who sees it or how
+long it is kept. What is kept and what a deletion removes: [DATA_RETENTION.md](DATA_RETENTION.md), proven by
+`src/tests/db/privacy.db.test.ts`.
+
+Before 833cd19 the extension also sent page addresses. Check hosted for old rows that still hold one (read only):
+
+```sql
+select count(*) from public.activity_events where payload ? 'url';   -- expected 0
+```

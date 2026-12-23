@@ -45,9 +45,10 @@ export default async function InstallPage(props: {
         )}
 
         <div className="space-y-3">
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Install the TrackMe Browser Extension</h1>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Install the TrackMe extension for Chrome</h1>
           <p className="max-w-2xl text-base leading-7 text-slate-600">
-            The extension runs inside your browser and tracks your activity during a shift. Pick your browser and follow the steps.
+            The extension runs in Google Chrome and tracks your activity during a shift. See what it records in the{" "}
+            <Link href="/privacy" className="underline underline-offset-2">privacy policy</Link>.
           </p>
         </div>
 

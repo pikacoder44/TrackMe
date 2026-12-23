@@ -7,7 +7,6 @@ import { CommandMenu } from "@/components/dashboard/command-menu";
 import {
   BarChart3,
   ChevronsLeft,
-  ClipboardCheck,
   Timer,
   History,
   LayoutDashboard,
@@ -16,6 +15,7 @@ import {
   Puzzle,
   Search,
   Settings,
+  Users,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -26,7 +26,7 @@ import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 
 const ICONS = {
   overview: LayoutDashboard,
-  approvals: ClipboardCheck,
+  team: Users,
   activity: BarChart3,
   settings: Settings,
   shift: Timer,

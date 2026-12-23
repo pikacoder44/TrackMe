@@ -4,13 +4,13 @@
 
 TrackMe is a multi-team work tracking platform. It has three roles:
 
-1. **Super Admin (`/admin`)**: The workspace owner. Creates teams, approves managers who registered themselves, assigns approved managers (including co-managers) to teams, and reviews daily reports. A Super Admin never manages individual employees directly.
+1. **Super Admin (`/admin`)**: The workspace owner. Creates teams, approves managers who registered themselves, assigns approved managers (including co-managers) to teams, reviews daily reports, and can decide waiting shift schedule changes. A Super Admin never manages individual employees directly.
 2. **Manager (`/manager/*`)**: Registers independently at `/register` and starts in a `pending` locked state at `/pending`. After approval and team assignment, a manager creates employee Team Codes, monitors assigned-team activity and timesheets, handles team time audits, and uploads daily reports. Multiple managers may share a team.
 3. **Member (`/member/*` and `/extension`)**: Joins with a Team Code issued by a manager. Uses the web dashboard or browser extension to track work and breaks and view personal work history.
 
 ## System Architecture and Routes
 
-- **`/extension`**: Manifest V3 browser extension for Chrome, Firefox, and Brave. Tracks session actions and activity context, buffers events offline, and syncs telemetry in batches. Events use unique idempotency keys; identity and access scope are verified by the server.
+- **`/extension`**: Manifest V3 browser extension. Google Chrome is the only supported browser for the first release; never claim others in the UI. Tracks session actions and activity context, buffers events offline, and syncs telemetry in batches. Events use unique idempotency keys; identity and access scope are verified by the server.
 - **Role dashboards**: `/admin` is for manager approvals and workspace oversight; `/manager/*` is for assigned-team activity and member management; `/member` is for clocking in/out and recent work; `/member/history` shows past work; `/pending` is for managers awaiting approval.
 - **Next.js App Router (`/src/app`)**: Serves the admin, manager, and employee dashboards, shared login and registration, and supporting pages. `src/proxy.ts` handles request routing and extension CORS; it is not an authorization boundary.
 - **`/api/v1/*`**: Server API for authenticated event ingestion, work-session actions, authentication support, and admin audit export. Key endpoints include `/api/v1/events/sync`, `/api/v1/sessions/clock-in`, `/api/v1/sessions/break`, `/api/v1/sessions/clock-out`, and `/api/v1/admin/export-audit`.
@@ -22,6 +22,7 @@ TrackMe is a multi-team work tracking platform. It has three roles:
 - Use plain language for beginners: say **Activity** or **Tracking**, **Shift** or **Work session**, and **Team** or **Workspace** in visible UI; avoid internal terms such as telemetry, heartbeat, tenant, and organization.
 - Use **Clock In** and **Clock Out** for shift actions. Keep headings, labels, buttons, and empty states short; remove helper text that repeats nearby controls or headings.
 - Never show raw server/database errors, UUIDs, internal status values, or unnecessary timestamps in normal views. Show a short next step when an action fails.
+- Manager navigation is exactly Overview `/manager`, Team `/manager/members`, Reports `/manager/analytics`, Settings `/manager/settings`. New manager features go inside one of these.
 - Keep member pages centered on clocking in/out, the live timer, and work history; manager pages on current team activity and quick member invites; admin pages on pending manager decisions.
 
 ## UI Presentation
@@ -42,6 +43,7 @@ TrackMe is a multi-team work tracking platform. It has three roles:
 - `work_sessions`: Employee work and break sessions.
 - `activity_events`: Idempotent activity telemetry.
 - `time_entries`: Aggregated time records and time-audit workflow data.
+- `shift_schedules`, `shift_schedule_days`, `shift_extensions`: A team's working hours, time zone and approved extra time. `shift_scheduler_status`: when the clock-out job last ran. `shift_schedule_requests`: schedule changes waiting for a second person.
 
 | Capability                              | Super Admin                                     | Approved Manager                   | Member                |
 | --------------------------------------- | ----------------------------------------------- | ---------------------------------- | --------------------- |
@@ -52,6 +54,7 @@ TrackMe is a multi-team work tracking platform. It has three roles:
 | Employee Team Codes                     | None                                            | Create for assigned teams          | Redeem to join a team |
 | Team telemetry, timelines, timesheets   | None                                            | Assigned teams only                | Own data only         |
 | Time-audit decisions                    | None                                            | Assigned teams only                | Own requests          |
+| Schedule changes that add working time  | Approve or reject                               | Request; approve a co-manager's    | None                  |
 | Daily team reports                      | Review                                          | Upload for assigned teams          | None                  |
 | Personal work and break sessions        | None                                            | Optional personal use              | Own sessions          |
 
@@ -99,9 +102,36 @@ Database-authoritative, API-command, event-driven. The dashboard and the browser
 - Stale responses: attendance responses carry a per-user monotonic `revision` (table `attendance_versions`, bumped by a trigger on every `work_sessions` write, so it also orders shift A -> no shift -> shift B) and the server `asOf`. There is no per-session revision. Clients apply a response only if its revision is higher (equal: later `asOf`); the latest request wins; Realtime payloads are never applied. Dashboard rule: `src/lib/attendance/freshness.ts`; extension rule: `isNewerAttendance` in `sync-engine.js`; both are tested against the same cases.
 - One idempotency key per intentional user action, reused only while the outcome is unknown (`src/lib/attendance/action-keys.ts`).
 - A worker has no reliable `online` event: the extension detects reconnect from its own first successful request and reconciles on startup, install, token refresh, reconnect and every alarm tick.
+- Each queued event carries `user_id`, the account whose token was stored when it was recorded. It is uploaded only with a token of that account (`authedFetch(..., userId)` checks the token it puts in the header) and never reassigned; other people's events wait, at most 24 hours. The stored shift is stamped with `shiftUserId`. `events/sync` stores nothing for a shift that is not the caller's.
 - Event ingestion drops disallowed event types and still answers 200 with a `rejected` count. A 4xx would make the extension queue retry the same event forever. Only `active_tick` and `idle_tick` are allowed from clients; migration 00022 also makes the database refuse client `break_*` inserts (restrictive policy) and all client writes to `work_sessions`. Rollback: `supabase/rollbacks/00022_attendance_write_lockdown.down.sql`.
 - `/api/health` returns 503 until `attendance_ready()` (migration 00020) reports the attendance functions exist and are callable. Apply order: 00020, deploy app, then 00021 and 00022.
 - Migrations are expand/contract: add functions and tables first, ship the app, then remove old write access. Never delete or merge historical attendance or payroll records automatically; a unique constraint that would fail on existing duplicates stops with a report for a human decision.
+
+## Worked hours
+- Recorded shifts count unless a manager declined them; manual entries count only once approved. The rule lives in `countsTowardHours` (`src/lib/work-hours.ts`) and `attendance_daily_hours` (migration 00028). Never filter totals by `approval_status = 'approved'` alone. The review queue holds manual entries only.
+- Totals per day come from `team_daily_hours` / `team_hours_today`, which take breaks off and split shifts at midnight on the team's clock (`team_timezone`). Never compute worked time as end minus start in TypeScript.
+
+## Scheduled shift ends (migrations 00027 to 00034)
+- `shift_boundary` decides when a shift ends (schedule or approved extra time). `attendance_close_due_shifts` runs each minute through `pg_cron`, and every attendance command and state read closes a due shift first. The recorded end is the boundary, never the time of the check. Clients never end a shift because of a schedule; they only re-read the state.
+- With an enabled schedule, clocking in needs a scheduled shift, extra time, or an extra shift a manager approved (`shift_extra_approve`: another person, start, end, reason, audited). On a day off it is refused with `day_off`. An extra shift is a `shift_extensions` row with `starts_at`; without one the row is extra time. Teams without an enabled schedule are never restricted.
+- With an enabled schedule every shift has an end: one that nothing covers (open when the schedule was turned on or changed) ends with the next scheduled one, and an automatic end after more than 16 hours is flagged `long_shift`.
+- No schedule, or a disabled one, means no automatic end. Never add an arbitrary maximum shift length that closes shifts.
+- Managers end, correct, take out or extend work only through the audited functions (`attendance_manager_close`, `attendance_adjust_entry`, `attendance_review_entry`, `shift_extension_grant`, `shift_extra_approve`, `shift_extension_cancel`), always with a reason except cancelling. Nobody does this for themselves.
+- Nobody gives themselves working time through the schedule (00032). `shift_schedule_save` applies at once only what takes time away or turns a schedule on. Longer or moved hours, a new day, another time zone and turning it off become a `shift_schedule_requests` row, and nothing changes for anyone until another approved manager of that team, or a super admin, decides it with `shift_schedule_decide`. Never the requester. One waiting request per team; it lapses when the schedule is saved again or the requester stops managing the team. A change that cannot be proven to add nothing must wait.
+- A schedule change never moves an open shift to a later scheduled end (`work_sessions.schedule_end_cap`, read by `shift_boundary`), unless an approved change lengthens the shift of that same day. Approved extra time still counts.
+- A scheduled time means the first moment the team's clock reaches it (`shift_local_instant`, 00033): a skipped time is the clock jump, a repeated one the first of the two. Never turn a schedule's local time into an instant with `AT TIME ZONE` alone.
+- A schedule save holds the team's schedule lock exclusively; every `attendance_command` takes it shared (`shift_schedule_share`, 00034) before its member lock, never after. Never rely on a list of members to keep a clock-in out of a save, and never let the schedule rules depend on a trackability check that is read again later.
+- 00034 replaces `attendance_command` (00030).
+- Rollbacks run newest first and refuse the wrong order. 00027 and 00030 refuse to run again while 00032 is applied. 00033 replaces `shift_occurrences` (00027).
+- 00032 replaces `shift_boundary` (00030) and `shift_schedule_save` (00027): run it again after either of those.
+- 00030 replaces functions of 00027 and 00028: change them in a new migration, and never re-run those two without 00030. 00031 deletes only the `cron.job_run_details` rows of the two `trackme-*` jobs that are older than 30 days.
+- Managers track their own time in the "Your attendance" section of Overview (`src/app/manager/my-shift.tsx`), with the same tracker, actions and database rules as members. For a manager the dashboard actions use the open shift's team, else the team selected in the top bar. Their own member page is read only.
+- A manager never approves their own extra shift or extra time. Screens say so (`self-approval-note.tsx`) and link co-managers to each other's page.
+- `manager_remove_member` deletes only the membership row. Accounts, shifts, entries and audit rows stay.
+- Shift notices come from `endsAt` and `autoClosed` in the server's answer, once per shift. The rule exists twice (`shift-notices.ts`, `dueShiftNotice` in `sync-engine.js`) and is tested against the same cases. The extension needs `notifications` only for these two messages. A browser can turn an updated extension off until that permission is accepted: never tell people that declining it has no effect on tracking.
+- Only approved managers of the team and super admins read or add `daily_reports` (restrictive policies, 00035). The file stays in the row; never move it to a public bucket.
+- What is kept and what deleting an account removes is in `docs/DATA_RETENTION.md`, proven by `src/tests/db/privacy.db.test.ts`. Change both with `/privacy`.
+- Daily report files are opened through `/api/v1/manager/reports/[id]`; lists never select `file_url`.
 
 ## Realtime is a notification, not data
 - Flow: client sends command, server persists, server returns canonical state, other clients are notified by Realtime, they re-fetch authoritative state. Never apply a Realtime payload as the new truth.
@@ -115,6 +145,7 @@ Database-authoritative, API-command, event-driven. The dashboard and the browser
 ## Extension and service-worker rules
 - Monitoring starts only after the server confirms an open, `active` session, and stops when the server reports none or a break. Reconcile on browser start, service-worker wake, token refresh, reconnect, and every alarm tick. Keep no authoritative state in memory: the worker can be suspended at any time.
 - Register listeners synchronously at top level. Use `chrome.alarms` (not timers) as the wake-up, and do not recreate an existing alarm on every wake.
+- The extension follows the person's open shift, not the team picked in the top bar. A manager's shift is in the team selected at clock-in; `events/sync`, `sessions/current` and `auth/status` use that team while they still manage it, and otherwise store nothing. Never file activity under another team than its shift's. Members keep their one team.
 - The offline queue keeps event order and UUID idempotency keys. Each event carries the session it was recorded in and uploads under that session, even after clock out. Events are removed only after server confirmation.
 - If the extension offers clock in/out, it calls the same `/api/v1/sessions/*` endpoints and renders the returned state. Currently the extension is monitoring-only; do not add attendance buttons without this rule.
 

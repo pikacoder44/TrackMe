@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getTrackingAccess } from "@/lib/tracking-access";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RATE_LIMITS, rateKey, withinRateLimits } from "@/lib/rate-limit";
+import { managesWorkspace } from "@/lib/manager-work";
 
 interface IngestionEvent {
   idempotency_key?: string;
@@ -12,6 +13,8 @@ interface IngestionEvent {
   window_title?: string | null;
   app_name?: string | null;
   payload?: Record<string, unknown>;
+  /** The account the extension recorded it under. Only ever used to refuse. */
+  user_id?: string;
 }
 
 interface IngestionPayload {
@@ -120,12 +123,14 @@ function cleanPayload(raw: Record<string, unknown>, isActive: boolean): Record<s
 }
 
 /**
- * One event, or null to drop it. Dropped: wrong type, no valid idempotency key
- * (a retry could not be deduplicated), oversized payload, or a timestamp that
- * is unparseable or more than a day from the server clock.
+ * One event, or null to drop it. Dropped: another account's event, wrong type,
+ * no valid idempotency key (a retry could not be deduplicated), oversized
+ * payload, or a timestamp that is unparseable or more than a day from the
+ * server clock.
  */
-function validateEvent(event: IngestionEvent | null, serverNow: number): ValidEvent | null {
+function validateEvent(event: IngestionEvent | null, serverNow: number, userId: string): ValidEvent | null {
   if (!event || typeof event !== "object") return null;
+  if (event.user_id !== undefined && event.user_id !== userId) return null;
   const eventType = clientEventType(event);
   if (!eventType || !isValidUuid(event.idempotency_key)) return null;
 
@@ -286,7 +291,7 @@ export async function POST(request: NextRequest) {
     const serverNow = Date.now();
     const valid: ValidEvent[] = [];
     for (const e of submitted) {
-      const v = validateEvent(e, serverNow);
+      const v = validateEvent(e, serverNow, user.id);
       if (v) valid.push(v);
     }
     const rejected = submitted.length - valid.length;
@@ -300,21 +305,61 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // A manager's shift runs in the team selected at clock-in, which need not be
+    // their first one. Activity is stored in the shift's team, or not at all:
+    // another team's managers must never see it.
+    let shiftOrgId = orgId;
+    if (access.role === "manager" && isValidUuid(session_id)) {
+      const { data: shift, error } = await supabase
+        .from("work_sessions")
+        .select("organization_id")
+        .eq("id", session_id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (error) throw error; // 500: the extension keeps the events and retries
+      if (shift && shift.organization_id !== orgId) {
+        if (!(await managesWorkspace(supabase, user.id, shift.organization_id))) {
+          // No longer their team. 200, so the queue does not retry forever.
+          return NextResponse.json({
+            status: "success",
+            received: submitted.length,
+            synced: 0,
+            rejected: submitted.length,
+            session_verified: false,
+          });
+        }
+        shiftOrgId = shift.organization_id;
+      }
+    }
+
     let verifiedSessionId: string | null = null;
     if (isValidUuid(session_id)) {
-      const { data: ownSession } = await supabase
+      const { data: ownSession, error } = await supabase
         .from("work_sessions")
         .select("id")
         .eq("id", session_id)
         .eq("user_id", user.id)
-        .eq("organization_id", orgId)
+        .eq("organization_id", shiftOrgId)
         .maybeSingle();
+      if (error) throw error; // 500: the extension keeps the events and retries
       verifiedSessionId = ownSession?.id ?? null;
+      // Someone else's shift: on a shared browser, an older extension sends what the
+      // last person left behind. It is never filed under the person connected now.
+      // 200, so the queue does not retry forever.
+      if (!verifiedSessionId) {
+        return NextResponse.json({
+          status: "success",
+          received: submitted.length,
+          synced: 0,
+          rejected: submitted.length,
+          session_verified: false,
+        });
+      }
     }
 
     const records = valid.map((v) => ({
       ...v,
-      organization_id: orgId,
+      organization_id: shiftOrgId,
       session_id: verifiedSessionId,
       user_id: user.id,
     }));

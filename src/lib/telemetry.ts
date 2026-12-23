@@ -161,7 +161,7 @@ export function formatDurationHHMMSS(seconds: number): string {
 }
 
 export function aggregateEventsToAppUsage(
-  events: { app_name: string | null; event_type: string; recorded_at?: string | null }[],
+  events: { app_name: string | null; event_type: string; recorded_at?: string | null; /** Ticks this row stands for. */ count?: number }[],
   tickSeconds = 15,
   options: { sortBy?: 'duration' | 'recent' } = {}
 ): {
@@ -175,6 +175,7 @@ export function aggregateEventsToAppUsage(
 
   for (const e of events) {
     const app = e.app_name || 'Web Browser'
+    const ticks = e.count ?? 1
     if (!appMap.has(app)) {
       appMap.set(app, { activeTicks: 0, idleTicks: 0, lastSeenMs: null })
     }
@@ -184,11 +185,11 @@ export function aggregateEventsToAppUsage(
       if (Number.isFinite(at) && (stat.lastSeenMs === null || at > stat.lastSeenMs)) stat.lastSeenMs = at
     }
     if (e.event_type === 'active_tick') {
-      stat.activeTicks++
-      activeSeconds += tickSeconds
+      stat.activeTicks += ticks
+      activeSeconds += ticks * tickSeconds
     } else if (e.event_type === 'idle_tick') {
-      stat.idleTicks++
-      idleSeconds += tickSeconds
+      stat.idleTicks += ticks
+      idleSeconds += ticks * tickSeconds
     }
   }
 

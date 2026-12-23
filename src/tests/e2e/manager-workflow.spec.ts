@@ -3,13 +3,13 @@ import { test, expect, createOrg, createUser, db, login } from "./helpers";
 async function addEntry(orgId: string, userId: string, status: string, hours: number, note: string) {
   await db().query(
     `INSERT INTO public.time_entries (organization_id,user_id,entry_type,approval_status,started_at,ended_at,duration_seconds,description)
-     VALUES ($1,$2,'manual',$3::public.approval_status, now() - interval '2 hours', now() - interval '1 hour', $4, $5)`,
+     VALUES ($1,$2,'manual',$3::public.approval_status, now() - ($4::int + 3600) * interval '1 second', now() - interval '1 hour', $4, $5)`,
     [orgId, userId, status, hours * 3600, note],
   );
 }
 
 test.describe("manager with two teams", () => {
-  test("every page follows the chosen team; approve and decline work; hours are split by status", async ({ page }) => {
+  test("every page follows the chosen team; approve and decline work; only approved manual time counts", async ({ page }) => {
     const a = await createOrg({ name: "Alpha E2E" });
     const b = await createOrg({ name: "Beta E2E" });
     const manager = await createUser({ role: "manager", orgId: a.id });
@@ -31,21 +31,19 @@ test.describe("manager with two teams", () => {
     await expect(page.getByText("alpha work one")).toBeVisible();
     await expect(page.getByText("beta work")).toHaveCount(0);
 
-    // Dashboard agrees with the approvals page.
+    // The Overview agrees with the Team page.
     await page.goto("/manager");
-    await expect(page.getByText("2 work approvals")).toBeVisible();
+    await expect(page.getByText("2 manual entries")).toBeVisible();
     await expect(page.getByText("Ann Alpha")).toBeVisible();
     await expect(page.getByText("Bob Beta")).toHaveCount(0);
 
-    // Analytics: approved hours only by default, other statuses listed separately.
+    // Reports count approved manual time only; waiting time is left out.
     await page.goto("/manager/analytics");
-    await expect(page.getByText("hours approved", { exact: true })).toBeVisible();
-    await expect(page.getByText(/2\.0h approved, 2\.0h waiting for approval, 0\.0h not approved/)).toBeVisible();
-    await expect(page.getByText("2 work approvals waiting")).toBeVisible();
+    await expect(page.getByTestId("total-hours")).toHaveText("2.0");
 
     // Switch team: everything follows.
-    await page.getByLabel("Team", { exact: false }).selectOption(b.id);
-    await expect(page.getByText(/0\.0h approved, 1\.0h waiting for approval, 3\.0h not approved/)).toBeVisible();
+    await page.getByRole("combobox", { name: "Team" }).selectOption(b.id);
+    await expect(page.getByTestId("total-hours")).toHaveText("0.0");
     await page.goto("/manager/members");
     await expect(page.getByText("beta work")).toBeVisible();
     await expect(page.getByText("alpha work one")).toHaveCount(0);
@@ -64,7 +62,7 @@ test.describe("manager with two teams", () => {
     expect(alpha.rows[0].n).toBe(2);
 
     // Approve in Alpha (mobile width too).
-    await page.getByLabel("Team", { exact: false }).selectOption(a.id);
+    await page.getByRole("combobox", { name: "Team" }).selectOption(a.id);
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto("/manager/members");
     await page.getByRole("button", { name: "Approve" }).first().click();

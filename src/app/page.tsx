@@ -125,7 +125,7 @@ export default async function HomePage() {
           <div>
             <h3 className="text-2xl font-semibold tracking-tight text-slate-950">Track from your browser</h3>
             <p className="mt-2 max-w-md text-sm leading-6 text-slate-600">
-              The TrackMe extension works in Chrome, Firefox, and Brave and keeps tracking even when you are offline.
+              The TrackMe extension works in Google Chrome and keeps tracking even when you are offline.
             </p>
           </div>
           <Link
@@ -142,6 +142,7 @@ export default async function HomePage() {
         <span className="font-medium text-slate-900">TrackMe</span>
         <div className="flex items-center gap-5">
           <Link href="/extension" className="hover:text-slate-900">Extension</Link>
+          <Link href="/privacy" className="hover:text-slate-900">Privacy</Link>
           <Link href={user ? "/dashboard" : "/login"} className="hover:text-slate-900">
             {user ? "Dashboard" : "Sign in"}
           </Link>

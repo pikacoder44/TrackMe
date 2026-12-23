@@ -1,3 +1,4 @@
+import { countsTowardHours } from "@/lib/work-hours";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
@@ -20,12 +21,14 @@ async function fetchAllDurations(
 ) {
   const rows: { duration_seconds: number | null }[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("time_entries")
-      .select("duration_seconds")
+      .select("duration_seconds, entry_type, approval_status")
       .order("id")
       .range(from, from + 999);
-    rows.push(...(data ?? []));
+    // A failed page must not become a report with too few hours.
+    if (error) throw new Error("Could not read all time entries. Try again.");
+    rows.push(...(data ?? []).filter(countsTowardHours));
     if (!data || data.length < 1000) break;
   }
   return rows;

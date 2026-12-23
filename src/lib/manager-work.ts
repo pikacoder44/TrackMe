@@ -7,9 +7,8 @@ const one = <T>(value: Embedded<T>): T | null =>
   Array.isArray(value) ? (value[0] ?? null) : value;
 
 /**
- * Manager-side queries shared by the dashboard, work approvals and activity
- * pages, so all three count the same records in the same workspaces.
- * Row access is still enforced by RLS; this only scopes what we ask for.
+ * Manager-side queries shared by the Overview, Team and Reports pages, so all
+ * three count the same records in the same workspaces. Row access is still enforced by RLS; this only scopes what we ask for.
  */
 
 export interface Workspace {
@@ -17,6 +16,15 @@ export interface Workspace {
   name: string;
 }
 
+
+/** Someone waiting to join: their place in the team, or their account, is still undecided. */
+export function isJoinRequest(
+  membershipStatus: string | null,
+  profileStatus: string | null | undefined,
+): boolean {
+  return membershipStatus !== "rejected" &&
+    (membershipStatus === "pending" || profileStatus === "pending");
+}
 
 /** Teams the user manages as an approved manager, oldest first. */
 export async function getManagerWorkspaces(
@@ -38,6 +46,18 @@ export async function getManagerWorkspaces(
     if (!byId.has(id)) byId.set(id, { id, name: org?.name || "Team" });
   }
   return [...byId.values()];
+}
+
+/**
+ * Whether this person is an approved manager of the team. The extension follows
+ * a manager's shift into any such team, and into no other.
+ */
+export async function managesWorkspace(
+  supabase: SupabaseClient,
+  userId: string,
+  organizationId: string,
+): Promise<boolean> {
+  return (await getManagerWorkspaces(supabase, userId)).some((w) => w.id === organizationId);
 }
 
 async function readSelectedId(): Promise<string | undefined> {
@@ -73,14 +93,14 @@ export interface PendingWorkEntry {
   durationSeconds: number;
   startedAt: string;
   endedAt: string | null;
-  source: "shift" | "manual";
 }
 
 
 /**
- * Submitted hours waiting for a manager decision (time_entries.approval_status
- * = 'pending'). time_entries links to profiles twice (user_id, reviewed_by), so
- * the member embed must name its foreign key or PostgREST rejects the query.
+ * Time members added by hand that waits for a manager decision. Recorded shifts
+ * never wait: they count on their own (see work-hours.ts). time_entries links to
+ * profiles twice (user_id, reviewed_by), so the member embed must name its
+ * foreign key or PostgREST rejects the query.
  */
 export async function listPendingWorkApprovals(
   supabase: SupabaseClient,
@@ -90,11 +110,12 @@ export async function listPendingWorkApprovals(
   const { data, error } = await supabase
     .from("time_entries")
     .select(
-      `id, organization_id, user_id, description, duration_seconds, started_at, ended_at, entry_type,
+      `id, organization_id, user_id, description, duration_seconds, started_at, ended_at,
        project:projects(name),
        member:profiles!time_entries_user_id_fkey(full_name, email)`,
     )
     .in("organization_id", organizationIds)
+    .eq("entry_type", "manual")
     .eq("approval_status", "pending")
     .order("started_at", { ascending: false });
   if (error) {
@@ -114,7 +135,6 @@ export async function listPendingWorkApprovals(
       durationSeconds: (row.duration_seconds as number | null) ?? 0,
       startedAt: row.started_at as string,
       endedAt: (row.ended_at as string | null) ?? null,
-      source: row.entry_type === "manual" ? ("manual" as const) : ("shift" as const),
     };
   });
   return { entries, failed: false };
@@ -130,10 +150,59 @@ export async function countPendingWorkApprovals(
     .from("time_entries")
     .select("id")
     .in("organization_id", organizationIds)
+    .eq("entry_type", "manual")
     .eq("approval_status", "pending");
   if (error) {
     console.error("[manager] pending work count failed:", error.code, error.message);
     return null;
   }
   return data?.length ?? 0;
+}
+
+/**
+ * The other managers who could approve something for `userId` in this team, by
+ * the same rule as the database (attendance_is_manager_of). Null when that could
+ * not be read: callers then say nothing rather than claim there is nobody.
+ */
+export async function listOtherManagers(
+  supabase: SupabaseClient,
+  organizationId: string,
+  userId: string,
+): Promise<{ userId: string; name: string }[] | null> {
+  const memberships = await supabase
+    .from("organization_members")
+    .select("user_id")
+    .eq("organization_id", organizationId)
+    .eq("role", "manager")
+    .eq("approval_status", "approved")
+    .neq("user_id", userId);
+  if (memberships.error) return null;
+  const ids = (memberships.data ?? []).map((m) => m.user_id as string);
+  if (ids.length === 0) return [];
+  const profiles = await supabase
+    .from("profiles")
+    .select("id, full_name, email")
+    .in("id", ids)
+    .eq("role", "manager")
+    .eq("approval_status", "approved")
+    .not("is_pending_signup", "is", true);
+  if (profiles.error) return null;
+  return (profiles.data ?? []).map((p) => ({
+    userId: p.id as string,
+    name: (p.full_name || (p.email as string | null)?.split("@")[0] || "Manager") as string,
+  }));
+}
+
+/** The person's own open shift, in whichever team it is. */
+export async function findOpenShift(supabase: SupabaseClient, userId: string) {
+  const { data } = await supabase
+    .from("work_sessions")
+    .select("id, status, started_at, project_id, notes, organization_id")
+    .eq("user_id", userId)
+    .in("status", ["active", "paused"])
+    .maybeSingle();
+  return data as {
+    id: string; status: "active" | "paused"; started_at: string;
+    project_id: string | null; notes: string | null; organization_id: string;
+  } | null;
 }

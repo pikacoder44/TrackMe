@@ -6,6 +6,7 @@ import {
   getRequestUser,
   type AccountStatus,
 } from "@/lib/tracking-access";
+import { findOpenShift, managesWorkspace } from "@/lib/manager-work";
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204 });
@@ -32,17 +33,26 @@ export async function GET(request: Request) {
     const roleData = await resolveUserSystemRole(supabase, user);
     const decision = decideTracking(roleData);
 
+    // A manager on shift in another of their teams is tracked there, so name that one.
+    let organizationId = decision.organizationId;
+    if (roleData.role === "manager" && decision.canTrack) {
+      const shift = await findOpenShift(supabase, user.id);
+      if (shift && (await managesWorkspace(supabase, user.id, shift.organization_id))) {
+        organizationId = shift.organization_id;
+      }
+    }
+
     const [profileResult, orgResult] = await Promise.all([
       supabase
         .from("profiles")
         .select("full_name, username")
         .eq("id", user.id)
         .maybeSingle(),
-      roleData.organizationId
+      organizationId || roleData.organizationId
         ? supabase
             .from("organizations")
             .select("name")
-            .eq("id", roleData.organizationId)
+            .eq("id", (organizationId || roleData.organizationId)!)
             .maybeSingle()
         : Promise.resolve({ data: null }),
     ]);
@@ -56,7 +66,7 @@ export async function GET(request: Request) {
       fullName:
         profileResult.data?.full_name || user.email?.split("@")[0] || null,
       username: profileResult.data?.username || null,
-      organizationId: decision.organizationId,
+      organizationId,
       organizationName: orgResult.data?.name || null,
       role: roleData.role,
       approvalStatus: roleData.approvalStatus,

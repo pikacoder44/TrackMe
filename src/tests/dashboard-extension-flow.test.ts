@@ -225,6 +225,7 @@ import type { NextRequest } from "next/server";
 interface Tick {
   idempotency_key: string;
   session_id: string;
+  user_id: string;
   event_type: string;
 }
 const { createSyncEngine, createSessionReconciler } = require("../../extension/sync-engine.js") as {
@@ -247,7 +248,7 @@ function formData(values: Record<string, string>) {
 
 function createExtension() {
   const store: Record<string, unknown> = {
-    authToken: "token",
+    authToken: `h.${Buffer.from(JSON.stringify({ sub: db.userId })).toString("base64url")}.s`,
     approvalStatus: "approved",
     sessionStatus: "offline",
     sessionId: null,
@@ -299,6 +300,7 @@ function createExtension() {
     const tick: Tick = {
       idempotency_key: crypto.randomUUID(),
       session_id: store.sessionId as string,
+      user_id: store.shiftUserId as string,
       event_type: "active_tick",
     };
     await engine.appendEvent(tick);
@@ -420,7 +422,7 @@ describe("dashboard clock-in -> extension activity -> dashboards", () => {
     });
     const pending = reconcile();
     await vi.waitFor(() => expect(release).toBeTypeOf("function"));
-    Object.assign(ext.store, { sessionId: "popup-session", sessionStatus: "active" });
+    Object.assign(ext.store, { sessionId: "popup-session", sessionStatus: "active", shiftUserId: db.userId });
     release();
     expect((await pending).changed).toBe(false);
     expect(ext.store.sessionId).toBe("popup-session");
@@ -438,7 +440,7 @@ describe("dashboard clock-in -> extension activity -> dashboards", () => {
     expect(ext.store.sessionId).toBe(before.sessionId);
   });
 
-  it("never attaches events to someone else's session id", async () => {
+  it("stores nothing for a shift that is not the caller's", async () => {
     const ext = createExtension();
     await dashboardClockIn();
     await ext.reconcile();
@@ -453,12 +455,17 @@ describe("dashboard clock-in -> extension activity -> dashboards", () => {
     await ext.engine.appendEvent({
       idempotency_key: crypto.randomUUID(),
       session_id: foreign.id,
+      user_id: db.userId,
       event_type: "active_tick",
     });
     await ext.engine.drain();
 
-    expect(db.tables.activity_events.at(-1)?.session_id).toBeNull();
-    expect(ext.serverResponses.at(-1)?.body).toMatchObject({ session_verified: false });
+    expect(db.tables.activity_events).toEqual([]);
+    expect(ext.store.eventQueue).toEqual([]); // answered 200: no endless retry
+    expect(ext.serverResponses.at(-1)).toMatchObject({
+      status: 200,
+      body: { synced: 0, rejected: 1, session_verified: false },
+    });
   });
 });
 

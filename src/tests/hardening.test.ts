@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   tables: {} as Record<string, unknown[]>,
   updates: [] as { table: string; row: Record<string, unknown> }[],
   updateError: null as { code?: string; message: string } | null,
+  readError: null as { message: string } | null,
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -28,7 +29,7 @@ vi.mock("@/lib/supabase/server", () => ({
       const self = () => q;
       Object.assign(q, {
         select: self, eq: self, order: self, limit: self, ilike: self,
-        range: async (from: number) => ({ data: (h.tables[table] ?? []).slice(from, from + 1000) }),
+        range: async (from: number) => h.readError ? { data: null, error: h.readError } : ({ data: (h.tables[table] ?? []).slice(from, from + 1000) }),
         maybeSingle: async () => ({ data: table === "organization_members" ? h.membership : null }),
         single: async () => ({ data: table === "organization_members" ? h.manager : null }),
         insert: async (row: Record<string, unknown>) => { h.inserts.push({ table, row }); return { error: null }; },
@@ -61,7 +62,7 @@ beforeEach(() => {
   h.role = "super_admin";
   h.membership = { approval_status: "approved" };
   h.manager = { role: "manager", approval_status: "approved" };
-  h.inserts = []; h.updates = []; h.uploads = 0; h.tables = {}; h.updateError = null;
+  h.inserts = []; h.updates = []; h.uploads = 0; h.tables = {}; h.updateError = null; h.readError = null;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -142,6 +143,23 @@ describe("Super Admin audit export", () => {
     expect(xml).not.toContain("TRACK-SECRET99");
     expect(xml).not.toContain("worker@x.io");
     expect(xml).not.toContain("Wally Worker");
+  });
+  it("counts recorded shifts and approved manual time only", async () => {
+    h.tables = { time_entries: [
+      { duration_seconds: 3600, entry_type: "automatic", approval_status: "pending" },
+      { duration_seconds: 3600, entry_type: "automatic", approval_status: "approved" },
+      { duration_seconds: 36000, entry_type: "automatic", approval_status: "rejected" },
+      { duration_seconds: 3600, entry_type: "manual", approval_status: "approved" },
+      { duration_seconds: 36000, entry_type: "manual", approval_status: "pending" },
+    ] };
+    const zip = await JSZip.loadAsync(await (await exportAudit()).arrayBuffer());
+    expect(await zip.file("word/document.xml")!.async("string")).toContain("3.0 hours");
+  });
+  it("fails instead of reporting too few hours when entries cannot be read", async () => {
+    h.readError = { message: "relation secret_detail" };
+    const res = await exportAudit();
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(await res.json())).not.toContain("secret_detail");
   });
   it("is closed to everyone but a Super Admin", async () => {
     h.role = "manager";

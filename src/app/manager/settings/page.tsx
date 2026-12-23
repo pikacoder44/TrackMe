@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -9,7 +10,10 @@ import {
 import { getSelectedWorkspace } from "@/lib/manager-work";
 import { PageHeader } from "@/components/ui/page-header";
 import { TeamCodeForm } from "./team-code-form";
-import { SentInvitations, type SentInvitation } from "./sent-invitations";
+import { ShiftScheduleForm } from "./shift-schedule-form";
+import { getShiftSchedule, isSchedulerRunning } from "@/lib/shift-schedule";
+import { listScheduleRequests } from "@/lib/schedule-requests";
+import { ScheduleRequests } from "@/components/dashboard/schedule-requests";
 
 interface OrgWithDetails {
   id: string;
@@ -50,8 +54,8 @@ export default async function SettingsPage() {
     return (
       <div className="max-w-3xl space-y-6">
         <PageHeader
-          title="Team settings"
-          breadcrumbs={[{ label: "Team overview", href: "/manager" }, { label: "Team settings" }]}
+          title="Settings"
+          breadcrumbs={[{ label: "Overview", href: "/manager" }, { label: "Settings" }]}
         />
         <Card className="border-destructive/20 bg-destructive/5">
           <CardHeader>
@@ -67,22 +71,23 @@ export default async function SettingsPage() {
     );
   }
 
-  const { data: sent } = await supabase.rpc("list_org_invitations", {
-    p_org: org.id,
-  });
+  const [schedule, schedulerRunning, requests] = await Promise.all([
+    getShiftSchedule(supabase, org.id),
+    isSchedulerRunning(supabase),
+    listScheduleRequests(supabase, org.id),
+  ]);
 
   const sections = [
-    { href: "#invites", label: "Invite members" },
     { href: "#joining", label: "Joining" },
     { href: "#team-code", label: "Team code" },
-    { href: "#sent", label: "Invitations" },
+    { href: "#schedule", label: "Shift schedule" },
   ];
 
   return (
     <div className="grid gap-8 lg:grid-cols-[12rem_minmax(0,1fr)]">
       <nav aria-label="Settings sections" className="lg:sticky lg:top-24 lg:self-start">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Team settings</h1>
-        <p className="mt-1 text-sm text-slate-500">How people join {org.name}</p>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Settings</h1>
+        <p className="mt-1 text-sm text-slate-500">{org.name}</p>
         <ul className="mt-5 flex gap-1 overflow-x-auto lg:flex-col">
           {sections.map((section) => (
             <li key={section.href} className="shrink-0">
@@ -104,10 +109,22 @@ export default async function SettingsPage() {
           initialRequireApproval={org.require_approval ?? true}
         />
 
-        <SentInvitations
+        <ScheduleRequests requests={requests} userId={user.id} />
+
+        <ShiftScheduleForm
           organizationId={org.id}
-          invitations={Array.isArray(sent) ? (sent as SentInvitation[]) : []}
+          initial={schedule}
+          schedulerRunning={schedulerRunning}
         />
+
+        {/* Older links to #invites land here. */}
+        <p id="invites" className="scroll-mt-20 text-sm text-slate-500">
+          Invitations are on the{" "}
+          <Link href="/manager/members#invites" className="font-medium text-slate-900 underline">
+            Team page
+          </Link>
+          .
+        </p>
       </div>
     </div>
   );

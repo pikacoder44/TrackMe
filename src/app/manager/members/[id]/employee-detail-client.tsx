@@ -2,7 +2,6 @@
 
 import { AppIcon } from "@/components/ui/app-icon";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { useLiveRefresh } from "@/components/dashboard/use-live-refresh";
 import {
   aggregateEventsToAppUsage,
@@ -18,10 +17,11 @@ import {
   type EmployeeStatus,
 } from "@/app/manager/dashboard-client";
 import { Avatar } from "@/components/ui/avatar";
-import { deriveLiveStatus, splitCurrentActivity } from "@/lib/live-status";
+import { deriveLiveStatus, splitCurrentActivity, type LiveStatus } from "@/lib/live-status";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Monitor } from "lucide-react";
+import { RemoveMemberButton } from "../remove-member-button";
 
 interface EmployeeDetailClientProps {
   employee: EmployeeStatus;
@@ -30,7 +30,18 @@ interface EmployeeDetailClientProps {
   rawEvents: ManagerActivityEvent[];
   organizationId: string;
   organizationName: string;
+  /** Work records, below the live activity. */
+  children?: ReactNode;
 }
+
+// Amber and emerald re-point themselves in the dark theme; orange needs a dark variant.
+const STATUS_TEXT: Record<LiveStatus, string> = {
+  working: "text-emerald-700",
+  idle: "text-amber-700",
+  on_break: "text-orange-600 dark:text-orange-400",
+  offline: "text-slate-600",
+  off_shift: "text-slate-600",
+};
 
 /**
  * Horizontal scroll area for the table. A soft fade on the right edge shows while more
@@ -77,6 +88,7 @@ export function EmployeeDetailClient({
   rawEvents,
   organizationId,
   organizationName,
+  children,
 }: EmployeeDetailClientProps) {
   const now = useServerNow(asOf);
   const employee = useMemo(
@@ -135,7 +147,7 @@ export function EmployeeDetailClient({
         <Breadcrumbs
           className="mb-0"
           items={[
-            { label: "Team overview", href: "/manager" },
+            { label: "Team", href: "/manager/members" },
             { label: employee.name },
           ]}
         />
@@ -143,12 +155,9 @@ export function EmployeeDetailClient({
           <span className="hidden text-sm text-slate-500 md:inline">
             {organizationName}
           </span>
-          <Link
-            href="/manager/members"
-            className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-card px-3 text-sm font-medium text-slate-700  hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            Approvals
-          </Link>
+          {employee.role === "member" && (
+            <RemoveMemberButton organizationId={organizationId} userId={employee.userId} name={employee.name} />
+          )}
         </div>
       </div>
 
@@ -178,21 +187,16 @@ export function EmployeeDetailClient({
           </div>
         </div>
 
-        <div className="p-6">
-          <h2 className="text-sm text-slate-500">Current activity</h2>
-          {employee.status === "working" || employee.status === "idle" ? (
-            <p className="mt-3 text-sm text-slate-600">
-              {employee.status === "idle" ? "Idle right now" : "Active right now"}
-            </p>
-          ) : (
-            <p className="mt-3 text-sm text-slate-600">
-              {employee.status === "on_break"
-                ? "On a break"
-                : employee.status === "offline"
-                  ? employee.live.lastActivityAt
-                    ? `Last seen ${formatLastSeen(employee.live.lastActivityAt, now).toLowerCase()}`
-                    : "Not reporting activity"
-                  : "No activity right now"}
+        <div className="p-6 text-center">
+          <h2 className="text-xl font-bold tracking-tight text-slate-950">Current activity</h2>
+          <p data-testid="current-status" className={`mt-3 text-3xl font-bold tracking-tight ${STATUS_TEXT[employee.status]}`}>
+            {statusConfig.label}
+          </p>
+          {employee.status === "offline" && (
+            <p className="mt-1 text-sm text-slate-600">
+              {employee.live.lastActivityAt
+                ? `Last seen ${formatLastSeen(employee.live.lastActivityAt, now).toLowerCase()}`
+                : "Not reporting activity"}
             </p>
           )}
           <dl className="mt-6 grid grid-cols-2 gap-4">
@@ -227,7 +231,7 @@ export function EmployeeDetailClient({
       >
         <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-4">
           <h2 className="text-sm font-semibold text-slate-900">Time by app</h2>
-          <span className="rounded-full border border-slate-200/70 bg-white/60 px-2.5 py-1 text-xs font-semibold text-slate-600">
+          <span className="rounded-full border border-slate-200/70 bg-white/60 dark:bg-white/10 px-2.5 py-1 text-xs font-semibold text-slate-600">
             {appUsage.entries.length} {appUsage.entries.length === 1 ? "app" : "apps"}
           </span>
         </div>
@@ -334,6 +338,7 @@ export function EmployeeDetailClient({
           </ScrollRegion>
         )}
       </section>
+      {children}
     </div>
   );
 }

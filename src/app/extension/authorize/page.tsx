@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
 import { decideTracking } from "@/lib/tracking-access";
 import { parseAuthorizeParams } from "@/lib/extension-oauth";
+import { ActivityDisclosure } from "@/components/install/activity-disclosure";
 import { decideExtensionConnection } from "./actions";
 
 export const metadata = { title: "Connect the extension" };
@@ -86,9 +87,9 @@ export default async function AuthorizeExtensionPage({ searchParams }: { searchP
     <Shell>
       <h1 className="text-xl font-semibold text-slate-900">Connect the extension?</h1>
       <p className="text-sm text-slate-600">
-        The TrackMe extension in your browser wants to connect to <strong>{user.email}</strong>. It will report your
-        activity while you are clocked in.
+        The TrackMe extension in your browser wants to connect to <strong>{user.email}</strong>.
       </p>
+      <ActivityDisclosure />
       {note && <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">{note}</p>}
       <form action={decideExtensionConnection} className="flex gap-3">
         <input type="hidden" name="redirect_uri" value={params.redirectUri} />
@@ -97,7 +98,7 @@ export default async function AuthorizeExtensionPage({ searchParams }: { searchP
         <input type="hidden" name="code_challenge_method" value="S256" />
         <input type="hidden" name="response_type" value="code" />
         <Button type="submit" name="decision" value="allow" className="flex-1">
-          Connect
+          Agree and connect
         </Button>
         <Button type="submit" name="decision" value="deny" variant="outline" className="flex-1">
           Cancel

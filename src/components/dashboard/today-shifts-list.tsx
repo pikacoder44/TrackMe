@@ -3,6 +3,7 @@ import { Clock } from "lucide-react";
 import { Panel } from "@/components/ui/panel";
 import { ClockIllustration } from "@/components/ui/clock-illustration";
 import { EmptyState } from "@/components/ui/empty-state";
+import { formatHoursMinutes } from "@/lib/work-hours";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 interface TodayShift {
@@ -10,10 +11,15 @@ interface TodayShift {
   status: string;
   started_at: string;
   ended_at: string | null;
+  /** Recorded working time, breaks taken off. Empty while the shift is open or when it was declined. */
+  worked_seconds?: number | null;
 }
 
 interface TodayShiftsListProps {
   shifts: TodayShift[];
+  /** Today's total as counted by the server, the running shift included. */
+  totalSeconds?: number;
+  historyHref?: string;
 }
 
 function formatTime(value: string) {
@@ -23,38 +29,11 @@ function formatTime(value: string) {
   }).format(new Date(value));
 }
 
-function formatDuration(startedAt: string, endedAt: string) {
-  const totalMinutes = Math.max(
-    0,
-    Math.floor(
-      (new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 60_000,
-    ),
-  );
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
-}
-
-export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
-  const completedMinutes = shifts.reduce(
-    (total, shift) =>
-      shift.ended_at
-        ? total +
-          Math.max(
-            0,
-            Math.floor(
-              (new Date(shift.ended_at).getTime() -
-                new Date(shift.started_at).getTime()) /
-                60_000,
-            ),
-          )
-        : total,
-    0,
-  );
-  const summary =
-    completedMinutes > 0
-      ? `${Math.floor(completedMinutes / 60)}h ${completedMinutes % 60}m done`
-      : null;
+export function TodayShiftsList({ shifts, totalSeconds, historyHref = "/member/history" }: TodayShiftsListProps) {
+  const workedSeconds = shifts.reduce((total, shift) => total + (shift.worked_seconds ?? 0), 0);
+  const summary = totalSeconds !== undefined
+    ? `${formatHoursMinutes(totalSeconds)} today`
+    : workedSeconds > 0 ? `${formatHoursMinutes(workedSeconds)} done` : null;
 
   return (
     <Panel
@@ -64,7 +43,7 @@ export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
       description={`${summary ? `${summary}, ` : ""}${shifts.length} ${shifts.length === 1 ? "shift" : "shifts"}`}
       action={
         <Link
-          href="/member/history"
+          href={historyHref}
           className="text-xs font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Work history
@@ -94,9 +73,9 @@ export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
                       <span className="px-2 text-slate-400">–</span>
                       {shift.ended_at ? formatTime(shift.ended_at) : "Now"}
                     </p>
-                    {shift.ended_at && (
+                    {shift.worked_seconds != null && (
                       <p className="mt-1 text-xs tabular-nums text-slate-500">
-                        {formatDuration(shift.started_at, shift.ended_at)}
+                        {formatHoursMinutes(shift.worked_seconds)} worked
                       </p>
                     )}
                   </div>
@@ -116,7 +95,7 @@ export function TodayShiftsList({ shifts }: TodayShiftsListProps) {
             icon={Clock}
             illustration={<ClockIllustration className="-mb-2 h-44 w-56 border-0" />}
             title="No shifts yet today"
-            description="Clock in above to start your first shift."
+            description="Clock in to start your first shift."
             className="py-6"
           />
         )}

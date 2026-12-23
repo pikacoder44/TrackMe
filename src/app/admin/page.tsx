@@ -11,6 +11,8 @@ import {
 } from "@/lib/admin-dashboard";
 import { AdminDashboardClient } from "./admin-dashboard-client";
 import { getCandidateManagers } from "./actions";
+import { listScheduleRequests } from "@/lib/schedule-requests";
+import { ScheduleRequests } from "@/components/dashboard/schedule-requests";
 
 export default async function AdminDashboardPage() {
   const supabase = await createClient();
@@ -123,11 +125,26 @@ export default async function AdminDashboardPage() {
     };
   });
 
+  // Read as the signed-in super admin, not with the service role.
+  // Names come from the manager list: row security hides profiles from this session.
+  const scheduleRequests = (await listScheduleRequests(supabase)).map((request) => ({
+    ...request,
+    requesterName:
+      candidateManagers.find((m) => m.id === request.requestedBy)?.fullName ?? request.requesterName,
+  }));
+
   return (
-    <AdminDashboardClient
-      teams={teams}
-      candidateManagers={candidateManagers}
-      pendingManagers={pendingManagers}
-    />
+    <div className="space-y-6">
+      <ScheduleRequests
+        requests={scheduleRequests}
+        userId={user.id}
+        teamNames={Object.fromEntries(rawOrgs.map((org) => [org.id, org.name]))}
+      />
+      <AdminDashboardClient
+        teams={teams}
+        candidateManagers={candidateManagers}
+        pendingManagers={pendingManagers}
+      />
+    </div>
   );
 }

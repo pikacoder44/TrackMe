@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { History } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { countsTowardHours, describeEntry, formatHoursMinutes } from "@/lib/work-hours";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ManualTimeDialog } from "@/components/dashboard/manual-time-dialog";
@@ -8,14 +9,6 @@ import {
   ExportCsvButton,
   CSVEntry,
 } from "@/components/dashboard/export-csv-button";
-
-function formatSeconds(seconds: number | null) {
-  if (!seconds || seconds <= 0) return "0m";
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  return `${minutes}m`;
-}
 
 function formatClockTime(value: string | null) {
   if (!value) return "In progress";
@@ -42,7 +35,7 @@ export default async function TimesheetsPage() {
     supabase
       .from("time_entries")
       .select(
-        "id, started_at, ended_at, duration_seconds, entry_type, approval_status, description, project:projects(name)",
+        "id, started_at, ended_at, duration_seconds, entry_type, approval_status, flag_reason, description, project:projects(name)",
       )
       .eq("user_id", user.id)
       .order("started_at", { ascending: false }),
@@ -68,7 +61,7 @@ export default async function TimesheetsPage() {
       duration_seconds: e.duration_seconds,
       started_at: e.started_at,
       ended_at: e.ended_at,
-      approval_status: e.approval_status,
+      approval_status: describeEntry(e).label,
     };
   });
 
@@ -77,7 +70,7 @@ export default async function TimesheetsPage() {
   weekStart.setDate(weekStart.getDate() - 6);
   weekStart.setHours(0, 0, 0, 0);
   const weekEntries = allEntries.filter(
-    (entry) => new Date(entry.started_at) >= weekStart,
+    (entry) => countsTowardHours(entry) && new Date(entry.started_at) >= weekStart,
   );
   const weekSeconds = weekEntries.reduce(
     (total, entry) => total + (entry.duration_seconds || 0),
@@ -86,8 +79,8 @@ export default async function TimesheetsPage() {
   const workedDays = new Set(
     weekEntries.map((entry) => new Date(entry.started_at).toDateString()),
   ).size;
-  const needsReview = allEntries.filter(
-    (entry) => entry.approval_status === "pending",
+  const waiting = allEntries.filter(
+    (entry) => entry.entry_type === "manual" && entry.approval_status === "pending",
   ).length;
 
   const dayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -122,14 +115,14 @@ export default async function TimesheetsPage() {
         >
           <p className="text-sm text-slate-500">Last 7 days</p>
           <p className="mt-2 text-4xl font-semibold tabular-nums tracking-tight text-slate-950">
-            {formatSeconds(weekSeconds)}
+            {formatHoursMinutes(weekSeconds)}
           </p>
           <p className="mt-1 text-sm text-slate-500">
             {workedDays > 0
               ? `Across ${workedDays} ${workedDays === 1 ? "day" : "days"}`
               : "No shifts yet this week"}
           </p>
-          <div role="img" aria-label={week.map((d) => `${d.label} ${formatSeconds(d.seconds)}`).join(", ")} className="mt-6 flex h-28 items-end gap-2">
+          <div role="img" aria-label={week.map((d) => `${d.label} ${formatHoursMinutes(d.seconds)}`).join(", ")} className="mt-6 flex h-28 items-end gap-2">
             {week.map((d, i) => (
               <div key={i} className="flex flex-1 flex-col items-center gap-2">
                 <div className="flex h-20 w-full items-end">
@@ -146,12 +139,12 @@ export default async function TimesheetsPage() {
             <div className="flex items-center justify-between py-3">
               <dt className="text-slate-500">Daily average</dt>
               <dd className="font-medium tabular-nums text-slate-900">
-                {formatSeconds(workedDays > 0 ? Math.round(weekSeconds / workedDays) : 0)}
+                {formatHoursMinutes(workedDays > 0 ? Math.round(weekSeconds / workedDays) : 0)}
               </dd>
             </div>
             <div className="flex items-center justify-between py-3">
-              <dt className="text-slate-500">Needs review</dt>
-              <dd className="font-medium tabular-nums text-slate-900">{needsReview}</dd>
+              <dt className="text-slate-500">Manual time waiting for review</dt>
+              <dd className="font-medium tabular-nums text-slate-900">{waiting}</dd>
             </div>
           </dl>
         </section>
@@ -194,12 +187,7 @@ export default async function TimesheetsPage() {
                     const project = Array.isArray(entry.project)
                       ? entry.project[0]
                       : entry.project;
-                    const statusLabel =
-                      entry.approval_status === "approved"
-                        ? "Approved"
-                        : entry.approval_status === "rejected"
-                          ? "Not approved"
-                          : "Needs review";
+                    const status = describeEntry(entry);
 
                     return (
                       <tr key={entry.id} className="transition-colors hover:bg-slate-50/80">
@@ -212,7 +200,7 @@ export default async function TimesheetsPage() {
                           {formatClockTime(entry.ended_at)}
                         </td>
                         <td className="whitespace-nowrap px-6 py-4 text-right font-medium tabular-nums text-slate-900">
-                          {formatSeconds(entry.duration_seconds)}
+                          {formatHoursMinutes(entry.duration_seconds)}
                         </td>
                         <td className="max-w-xs px-6 py-4">
                           <p className="truncate font-medium text-slate-800">
@@ -225,17 +213,7 @@ export default async function TimesheetsPage() {
                           )}
                         </td>
                         <td className="whitespace-nowrap px-6 py-4">
-                          <StatusBadge
-                            tone={
-                              entry.approval_status === "approved"
-                                ? "success"
-                                : entry.approval_status === "rejected"
-                                  ? "danger"
-                                  : "warning"
-                            }
-                          >
-                            {statusLabel}
-                          </StatusBadge>
+                          <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
                         </td>
                       </tr>
                     );

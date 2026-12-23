@@ -6,6 +6,7 @@ import {
   resolveAttendanceContext,
 } from "@/lib/attendance/service";
 import { errorResponse, unauthorized } from "@/lib/attendance/http";
+import { managesWorkspace } from "@/lib/manager-work";
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204 });
@@ -24,10 +25,17 @@ export async function GET(request: Request) {
     const res = await getAttendance(supabase, ctx);
     if (!res.ok) return errorResponse(res);
     const s = res.attendance.session;
+    // The extension follows this shift. A manager's can be in any team they
+    // manage; a member's only in their own.
+    const followed =
+      s &&
+      (s.organizationId === ctx.organizationId ||
+        (ctx.role === "manager" &&
+          (await managesWorkspace(supabase, ctx.user.id, s.organizationId))));
     return NextResponse.json({
       // The shape older extension builds read.
       session:
-        s && s.organizationId === ctx.organizationId
+        followed
           ? {
               sessionId: s.sessionId,
               organizationId: s.organizationId,

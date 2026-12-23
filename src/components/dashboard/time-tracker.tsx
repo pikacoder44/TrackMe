@@ -24,6 +24,7 @@ import {
 import { createActionKeys, outcomeOf } from "@/lib/attendance/action-keys";
 import type { AttendanceOperation, AttendanceState } from "@/lib/attendance/types";
 import { useAttendance } from "./use-attendance";
+import { useShiftNotices } from "./use-shift-notices";
 import { useMounted } from "./use-mounted";
 
 interface Project {
@@ -94,6 +95,7 @@ export function TimeTracker({
   const mounted = useMounted();
   const [initial] = useState(() => seedFrom(activeSession));
   const { attendance, apply, refresh } = useAttendance(organizationId, initial);
+  useShiftNotices(attendance, refresh);
   const isPending = pending !== null;
 
   const serverSession = attendance.session;
@@ -231,7 +233,7 @@ export function TimeTracker({
     ? "Working"
     : isOnBreak
       ? "On break"
-      : "Ready to start";
+      : "Off Shift";
   const projectName = currentSession?.project_id
     ? projects.find((project) => project.id === currentSession.project_id)
         ?.name
@@ -325,6 +327,19 @@ export function TimeTracker({
                       })
                     : ""}
                   {projectName ? `, ${projectName}` : ""}
+                </span>
+              )}
+              {serverSession?.endsAt && mounted && (
+                <span className="mt-0.5 text-xs text-slate-500">
+                  Shift ends{" "}
+                  {new Date(serverSession.endsAt).toLocaleString([], {
+                    // A shift on a day off can end on a later day.
+                    ...(new Date(serverSession.endsAt).toDateString() !== new Date().toDateString() && {
+                      weekday: "short",
+                    }),
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}
                 </span>
               )}
             </div>

@@ -41,16 +41,12 @@ export default async function ManagerLayout({
     <AppShell
       groups={[
         {
-          title: "Team",
           items: [
-            { href: "/manager", label: "Overview", icon: "overview", also: ["/manager/members/"] },
-            { href: "/manager/members", label: "Work approvals", icon: "approvals", exact: true },
-            { href: "/manager/analytics", label: "Activity & reports", icon: "activity" },
+            { href: "/manager", label: "Overview", icon: "overview" },
+            { href: "/manager/members", label: "Team", icon: "team" },
+            { href: "/manager/analytics", label: "Reports", icon: "activity" },
+            { href: "/manager/settings", label: "Settings", icon: "settings" },
           ],
-        },
-        {
-          title: "Manage",
-          items: [{ href: "/manager/settings", label: "Team settings", icon: "settings" }],
         },
       ]}
       workspaceName={selected.name}
@@ -65,7 +61,7 @@ export default async function ManagerLayout({
         <div className="flex items-center gap-3">
         <TeamSwitcher teams={workspaces} selectedId={selected.id} />
         <Link
-          href="/manager/settings#invites"
+          href="/manager/members#invites"
           aria-label="Invite member"
           className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >

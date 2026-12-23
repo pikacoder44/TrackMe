@@ -10,8 +10,10 @@ import {
   ClipboardCheck,
   FileText,
   Search,
+  TriangleAlert,
   UserPlus,
 } from "lucide-react";
+import { formatHoursMinutes } from "@/lib/work-hours";
 import { formatDurationHHMMSS } from "@/lib/telemetry";
 import { deriveLiveStatus, type LiveInput, type LiveStatus } from "@/lib/live-status";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -55,12 +57,10 @@ interface TeamDashboardClientProps {
   freshSeconds: number;
   rawEvents?: ManagerActivityEvent[];
   currentUserRole: string;
-  /** Seconds already worked today in finished shifts. */
-  completedTodaySeconds?: number;
+  /** Worked time today, breaks taken off, as counted by the server. Null when it could not be read. */
+  todaySeconds?: number | null;
   /** Things waiting on the manager. Empty means nothing needs attention. */
   attention?: AttentionItem[];
-  /** Right column: member requests and the daily report. */
-  aside?: React.ReactNode;
 }
 
 export interface AttentionItem {
@@ -70,13 +70,14 @@ export interface AttentionItem {
   href: string;
   /** Shown as a count badge when set. */
   count?: number;
-  kind: "member" | "approval" | "report";
+  kind: "member" | "approval" | "report" | "shift";
 }
 
 const ATTENTION_ICONS = {
   member: { icon: UserPlus, tone: "brand" },
   approval: { icon: ClipboardCheck, tone: "warning" },
   report: { icon: FileText, tone: "neutral" },
+  shift: { icon: TriangleAlert, tone: "warning" },
 } as const;
 
 function NeedsAttention({ items }: { items: AttentionItem[] }) {
@@ -223,12 +224,6 @@ export function formatLastSeen(lastActivityAt: string | null, nowMs: number): st
   return `${Math.floor(minutes / 60)} h ago`;
 }
 
-function formatHours(totalSeconds: number) {
-  const minutes = Math.floor(totalSeconds / 60);
-  const hours = Math.floor(minutes / 60);
-  return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
-}
-
 const STATUS_ORDER: Record<LiveStatus, number> = { working: 0, idle: 1, on_break: 2, offline: 3, off_shift: 4 };
 
 export function TeamDashboardClient({
@@ -237,9 +232,8 @@ export function TeamDashboardClient({
   asOf,
   freshSeconds,
   currentUserRole,
-  completedTodaySeconds = 0,
+  todaySeconds = null,
   attention = [],
-  aside,
 }: TeamDashboardClientProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const now = useServerNow(asOf);
@@ -266,25 +260,15 @@ export function TeamDashboardClient({
     const offlineCount = count("offline");
     const offShiftCount = count("off_shift");
 
-    const openShiftSeconds = employeeStatuses.reduce(
-      (total, employee) =>
-        employee.startedAt && now
-          ? total +
-            Math.max(0, Math.floor((now - Date.parse(employee.startedAt)) / 1000))
-          : total,
-      0,
-    );
-
     return {
       activeCount,
       idleCount,
       breakCount,
       offlineCount,
       offShiftCount,
-      todaySeconds: completedTodaySeconds + openShiftSeconds,
       totalEmployees: employeeStatuses.length,
     };
-  }, [employeeStatuses, completedTodaySeconds, now]);
+  }, [employeeStatuses]);
 
   const filteredEmployees = useMemo(() => {
     const query = searchQuery.toLowerCase();
@@ -320,160 +304,151 @@ export function TeamDashboardClient({
     <div className="space-y-6">
       <header className="animate-rise flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Team overview</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Overview</h1>
           <p className="mt-1 text-sm text-slate-600">
             Right now: {teamMetrics.activeCount} working, {teamMetrics.idleCount} idle, {teamMetrics.breakCount} on break, {teamMetrics.offlineCount} offline.
           </p>
         </div>
         <p className="text-sm text-slate-500">
           Hours today:{" "}
-          <span className="font-medium tabular-nums text-slate-900">{formatHours(teamMetrics.todaySeconds)}</span>
+          <span className="font-medium tabular-nums text-slate-900">{todaySeconds === null ? "–" : formatHoursMinutes(todaySeconds)}</span>
         </p>
       </header>
 
       {attention.length > 0 && <NeedsAttention items={attention} />}
 
-      <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 space-y-6">
-          <Panel
-            id="team-members"
-            index={5}
-            flush
-            title="Team"
+      <Panel
+        id="team-members"
+        index={5}
+        flush
+        title="Team"
+      >
+        <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 ">
+          <div
+            role="group"
+            aria-label="Filter by status"
+            className="-mx-1 flex gap-1 overflow-x-auto px-1"
           >
-            <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 ">
-              <div
-                role="group"
-                aria-label="Filter by status"
-                className="-mx-1 flex gap-1 overflow-x-auto px-1"
+            {filters.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                aria-pressed={statusFilter === item.key}
+                onClick={() => setStatusFilter(item.key)}
+                className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  statusFilter === item.key
+                    ? "gloss bg-primary text-primary-foreground"
+                    : "text-slate-600 hover:bg-slate-100 "
+                }`}
               >
-                {filters.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    aria-pressed={statusFilter === item.key}
-                    onClick={() => setStatusFilter(item.key)}
-                    className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                      statusFilter === item.key
-                        ? "gloss bg-primary text-primary-foreground"
-                        : "text-slate-600 hover:bg-slate-100 "
-                    }`}
-                  >
-                    {item.label}
-                    <span
-                      className={`text-xs tabular-nums ${statusFilter === item.key ? "opacity-70" : "text-slate-500"}`}
-                    >
-                      {item.count}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <div className="relative w-full sm:max-w-56">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400"
-                />
-                <input
-                  type="search"
-                  aria-label="Search team members"
-                  placeholder="Search team members"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className={cn(FIELD_CLASS, "pl-8")}
-                />
-              </div>
-            </div>
-
-            {filteredEmployees.length === 0 ? (
-              employeeStatuses.length === 0 ? (
-                <EmptyState
-                  icon={UserPlus}
-                  title="No team members yet"
-                  description="Create a Team Code and share it so your team can join."
-                  action={
-                    <Link
-                      href="/manager/settings#invites"
-                      className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-                    >
-                      Invite member
-                    </Link>
-                  }
-                />
-              ) : (
-                <EmptyState
-                  icon={Search}
-                  title="No matching members"
-                  description="Try a different name or filter."
-                />
-              )
-            ) : (
-              <>
-                <div
-                  aria-hidden="true"
-                  className="hidden grid-cols-[minmax(0,1.4fr)_8rem_minmax(0,1fr)_6rem_1rem] gap-4 border-b border-slate-100 bg-slate-50/70 px-5 py-2 text-xs font-medium text-slate-500 md:grid "
+                {item.label}
+                <span
+                  className={`text-xs tabular-nums ${statusFilter === item.key ? "opacity-70" : "text-slate-500"}`}
                 >
-                  <span>Member</span>
-                  <span>Status</span>
-                  <span>Now using</span>
-                  <span className="text-right">Shift</span>
-                  <span />
-                </div>
-                <ul className="divide-y divide-slate-100 ">
-                  {filteredEmployees.map((emp) => (
-                    <li key={emp.userId}>
-                      <Link
-                        id={`employee-card-${emp.userId}`}
-                        href={`/manager/members/${emp.userId}`}
-                        className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5 md:grid-cols-[minmax(0,1.4fr)_8rem_minmax(0,1fr)_6rem_1rem] "
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <Avatar name={emp.name} size="sm" />
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-slate-900">
-                              {emp.name}
-                            </p>
-                            <p className="truncate text-xs text-slate-500">
-                              {emp.email}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="justify-self-end md:justify-self-start">
-                          <StatusBadge
-                            dot
-                            live={STATUS_CONFIG[emp.status].live}
-                            tone={STATUS_CONFIG[emp.status].tone}
-                          >
-                            {STATUS_CONFIG[emp.status].label}
-                          </StatusBadge>
-                        </div>
-                        <div className="col-span-1 min-w-0 pl-11 text-xs md:pl-0 md:text-sm">
-                          <LiveActivity emp={emp} now={now} />
-                        </div>
-                        <p className="justify-self-end font-mono text-sm tabular-nums text-slate-600">
-                          {emp.status !== "off_shift" && emp.startedAt ? (
-                            <SessionTimer startedAt={emp.startedAt} />
-                          ) : (
-                            <span className="text-slate-300">–</span>
-                          )}
-                        </p>
-                        <ChevronRight
-                          aria-hidden="true"
-                          className="hidden size-4 text-slate-300 group-hover:text-slate-500 md:block"
-                        />
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </Panel>
-        </div>
-        {aside && (
-          <div className="grid min-w-0 items-start gap-6 md:grid-cols-2 2xl:grid-cols-1">
-            {aside}
+                  {item.count}
+                </span>
+              </button>
+            ))}
           </div>
+          <div className="relative w-full sm:max-w-56">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="search"
+              aria-label="Search team members"
+              placeholder="Search team members"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className={cn(FIELD_CLASS, "pl-8")}
+            />
+          </div>
+        </div>
+
+        {filteredEmployees.length === 0 ? (
+          employeeStatuses.length === 0 ? (
+            <EmptyState
+              icon={UserPlus}
+              title="No team members yet"
+              description="Create a Team Code and share it so your team can join."
+              action={
+                <Link
+                  href="/manager/members#invites"
+                  className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                >
+                  Invite member
+                </Link>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={Search}
+              title="No matching members"
+              description="Try a different name or filter."
+            />
+          )
+        ) : (
+          <>
+            <div
+              aria-hidden="true"
+              className="hidden grid-cols-[minmax(0,1.4fr)_8rem_minmax(0,1fr)_6rem_1rem] gap-4 border-b border-slate-100 bg-slate-50/70 px-5 py-2 text-xs font-medium text-slate-500 md:grid "
+            >
+              <span>Member</span>
+              <span>Status</span>
+              <span>Now using</span>
+              <span className="text-right">Shift</span>
+              <span />
+            </div>
+            <ul className="divide-y divide-slate-100 ">
+              {filteredEmployees.map((emp) => (
+                <li key={emp.userId}>
+                  <Link
+                    id={`employee-card-${emp.userId}`}
+                    href={`/manager/members/${emp.userId}`}
+                    className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5 md:grid-cols-[minmax(0,1.4fr)_8rem_minmax(0,1fr)_6rem_1rem] "
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar name={emp.name} size="sm" />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-slate-900">
+                          {emp.name}
+                        </p>
+                        <p className="truncate text-xs text-slate-500">
+                          {emp.email}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="justify-self-end md:justify-self-start">
+                      <StatusBadge
+                        dot
+                        live={STATUS_CONFIG[emp.status].live}
+                        tone={STATUS_CONFIG[emp.status].tone}
+                      >
+                        {STATUS_CONFIG[emp.status].label}
+                      </StatusBadge>
+                    </div>
+                    <div className="col-span-1 min-w-0 pl-11 text-xs md:pl-0 md:text-sm">
+                      <LiveActivity emp={emp} now={now} />
+                    </div>
+                    <p className="justify-self-end font-mono text-sm tabular-nums text-slate-600">
+                      {emp.status !== "off_shift" && emp.startedAt ? (
+                        <SessionTimer startedAt={emp.startedAt} />
+                      ) : (
+                        <span className="text-slate-300">–</span>
+                      )}
+                    </p>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="hidden size-4 text-slate-300 group-hover:text-slate-500 md:block"
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
-      </div>
+      </Panel>
     </div>
   );
 }

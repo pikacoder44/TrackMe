@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useFeedback } from "@/components/ui/feedback";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
-import { revokeInvitationAction } from "./actions";
+import { revokeInvitationAction } from "@/app/manager/settings/actions";
 
 export interface SentInvitation {
   id: string;

@@ -53,7 +53,7 @@ export function WeeklyChart({ data }: WeeklyChartProps) {
           <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
           <XAxis
             dataKey="day"
-            tickFormatter={(value: string) => value.split(' ')[0]}
+            minTickGap={16}
             tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
             axisLine={false}
             tickLine={false}

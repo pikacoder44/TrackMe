@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   managerId: "m1",
   managerOrg: "orgA",
   rpcRows: null as null | Row[],
+  rpc: {} as Record<string, unknown>,
   props: null as null | { employeeStatuses: Array<Record<string, unknown>> },
   refresh: vi.fn(),
   channels: [] as Array<{ name: string; filter: Record<string, unknown>; cb: () => void }>,
@@ -51,8 +52,13 @@ class Query implements PromiseLike<{ data: unknown; error: null }> {
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: (t: string) => new Query(t),
-    // Mirrors an app where migration 00026 is not applied yet.
-    ...(h.rpcRows ? { rpc: async () => ({ data: h.rpcRows, error: null }) } : {}),
+    // Without rows it mirrors a database where the newer migrations are not applied yet.
+    rpc: async (fn: string) =>
+      fn in h.rpc
+        ? { data: h.rpc[fn], error: null }
+        : h.rpcRows && !["team_hours_today", "attendance_exceptions"].includes(fn)
+          ? { data: h.rpcRows, error: null }
+          : { data: null, error: { code: "PGRST202", message: "function not found" } },
     auth: { getUser: async () => ({ data: { user: { id: h.managerId } } }) },
   }),
 }));
@@ -71,9 +77,6 @@ vi.mock("@/app/manager/dashboard-client", () => ({
     return null;
   },
 }));
-vi.mock("@/components/dashboard/pending-approvals", () => ({ PendingApprovals: () => null }));
-vi.mock("@/components/dashboard/daily-report-uploader", () => ({ DailyReportUploader: () => null }));
-vi.mock("@/components/dashboard/analytics/team-activity-chart", () => ({ TeamActivityChart: () => null }));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => {
     const channel = (name: string) => {
@@ -124,6 +127,7 @@ async function loadStatuses() {
 beforeEach(() => {
   h.props = null;
   h.rpcRows = null;
+  h.rpc = {};
   h.refresh.mockReset();
   h.channels = [];
   h.removed = 0;
@@ -206,6 +210,18 @@ describe("manager dashboard shows live member status", () => {
     ];
     await loadStatuses();
     expect(JSON.stringify(h.props)).not.toMatch(/secret\.example|token=abc|https?:\/\//);
+  });
+
+  it("takes today's hours and shift problems from the database, and says so when it cannot", async () => {
+    await loadStatuses();
+    expect(h.props).toMatchObject({ todaySeconds: null });
+    h.rpc = {
+      team_hours_today: { timezone: "UTC", day: "2026-05-04", seconds: 5400 },
+      attendance_exceptions: [{ kind: "overdue", user_id: "u1", session_id: "s-u1", time_entry_id: null, started_at: recent(600), scheduled_end: null }],
+    };
+    await loadStatuses();
+    expect(h.props).toMatchObject({ todaySeconds: 5400 });
+    expect(JSON.stringify(h.props)).toContain("u1: shift is past its end time");
   });
 
   it("never shows another workspace's members or activity", async () => {

@@ -3,7 +3,7 @@
 Multi-team work tracking. Members clock in and out on the website, a browser
 extension records activity while they work, and managers review their team's
 hours. Built with Next.js 16 (App Router), Supabase (PostgreSQL, Auth, Realtime)
-and a Manifest V3 extension for Chrome, Firefox and Brave.
+and a Manifest V3 extension for Google Chrome.
 
 ## Roles
 
@@ -66,21 +66,27 @@ or with the Supabase CLI. Important notes:
   invitations are matched on the confirmed sign-in email.
 - The full compatibility matrix, the safe sequence (it is not simply "in filename order")
   and the rate-limit and proxy settings are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-- `supabase/rollbacks/` holds hand-run undo scripts for 00022, 00023 and 00024. They
+- `supabase/rollbacks/` holds hand-run undo scripts for 00021 to 00035. They
   are not part of the migration run.
 - Take a backup before applying anything to a live project.
-- Create a Storage bucket named `daily-reports` if you want report files kept in
-  Storage. Without it, reports are stored inside the database row (slower, limited to 5 MB).
+- Daily report files (up to 5 MB) are stored inside the database row, so the row's
+  access rules cover the file. Do not put them in a public Storage bucket.
+- What is kept, for how long, and what an account deletion removes:
+  [docs/DATA_RETENTION.md](docs/DATA_RETENTION.md).
 
 ### Browser extension
 
 ```bash
 npm run extension:build   # writes public/trackme-extension.zip and public/trackme-extension-firefox.zip
+npm run extension:store   # writes release/trackme-chrome-web-store-<version>.zip (not committed)
 npm run extension:lint
 ```
 
-Chrome and Brave load `trackme-extension.zip`; Firefox loads
-`trackme-extension-firefox.zip`. Reload the extension after every rebuild.
+Google Chrome (120 or newer) is the only supported browser for the first release.
+Unzip `trackme-extension.zip` and choose its `extension` folder with **Load unpacked**;
+reload the extension after every rebuild. The Firefox package is still built but is not
+supported. The store package is for uploading to the Chrome Web Store only: see
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#chrome-web-store-package).
 
 ## Testing
 

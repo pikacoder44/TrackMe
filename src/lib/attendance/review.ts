@@ -8,16 +8,20 @@ import type { AttendanceErrorCode } from "./types";
  * entry's workspace. Managers never edit durations or timestamps directly.
  */
 export type ReviewResult =
-  | { ok: true; outcome: "applied" | "noop" }
+  | { ok: true; outcome: "applied" | "noop"; pending?: boolean }
   | Extract<ReturnType<typeof failure>, { ok: false }>;
 
-const UUID =
+export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KNOWN = new Set([
-  "forbidden", "own_entry", "already_reviewed", "reason_required",
+  "forbidden", "own_entry", "already_reviewed", "reason_required", "no_open_session",
+  "invalid_time", "invalid_timezone", "invalid_days", "no_schedule", "extension_exists", "not_later",
+  "shift_planned", "extra_shift_exists",
+  "request_pending", "request_closed", "request_stale", "own_request",
 ]);
 
-function map(data: unknown, error: { code?: string; message?: string } | null): ReviewResult {
+/** One reading of every manager function's answer. */
+export function mapManagerResult(data: unknown, error: { code?: string; message?: string } | null): ReviewResult {
   if (error) {
     if (error.code === "28000") return failure("unauthenticated");
     if (error.code === "42501") return failure("forbidden");
@@ -25,8 +29,8 @@ function map(data: unknown, error: { code?: string; message?: string } | null): 
     console.error("[attendance] review error", error.code, error.message);
     return failure("internal");
   }
-  const r = data as { ok?: boolean; code?: string; outcome?: "applied" | "noop" } | null;
-  if (r?.ok) return { ok: true, outcome: r.outcome ?? "applied" };
+  const r = data as { ok?: boolean; code?: string; outcome?: "applied" | "noop"; pending?: boolean } | null;
+  if (r?.ok) return { ok: true, outcome: r.outcome ?? "applied", ...(r.pending ? { pending: true } : {}) };
   return failure(r?.code && KNOWN.has(r.code) ? (r.code as AttendanceErrorCode) : "internal");
 }
 
@@ -40,7 +44,7 @@ export async function reviewTimeEntry(
     p_decision: input.decision,
     p_note: input.note?.trim() || null,
   });
-  return map(data, error);
+  return mapManagerResult(data, error);
 }
 
 /** An explicit, reasoned correction. Original values stay in the audit trail. */
@@ -56,5 +60,5 @@ export async function adjustTimeEntry(
     p_new_duration_seconds: input.durationSeconds,
     p_reason: input.reason,
   });
-  return map(data, error);
+  return mapManagerResult(data, error);
 }

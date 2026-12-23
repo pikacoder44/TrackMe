@@ -32,6 +32,8 @@ export interface AttendanceContext {
   organizationId: string | null;
   /** Account status for messages (pending, rejected, ...). Not authorization. */
   trackStatus: string;
+  /** Account role, for choosing which of a manager's teams to use. Not authorization. */
+  role?: string;
 }
 
 /**
@@ -53,6 +55,7 @@ export async function resolveAttendanceContext(
     user,
     organizationId: roleData.organizationId,
     trackStatus: decision.status,
+    role: roleData.role,
   };
 }
 
@@ -76,6 +79,20 @@ const MESSAGES: Record<AttendanceErrorCode, string> = {
   own_entry: "You can't review your own time.",
   already_reviewed: "This entry was already reviewed.",
   reason_required: "Add a short reason.",
+  outside_shift: "Your team's shift isn't open right now. Ask your manager if you need extra time.",
+  day_off: "You have no shift planned today. Ask your manager to approve one.",
+  invalid_time: "Choose a valid time.",
+  invalid_timezone: "Choose a valid timezone.",
+  invalid_days: "Check the working days and times.",
+  no_schedule: "Turn on the shift schedule first.",
+  request_pending: "A schedule change is already waiting. Withdraw or reject it first.",
+  request_closed: "This request was already decided.",
+  request_stale: "The schedule changed since this was requested. Send it again.",
+  own_request: "Someone else has to approve your request.",
+  extension_exists: "This member already has extra time. Cancel it first.",
+  not_later: "Choose a time after the current end of the shift.",
+  shift_planned: "A shift is already planned then. Choose another time, or add extra time to that shift.",
+  extra_shift_exists: "This member already has an extra shift then.",
   internal: "Could not update your shift. Try again.",
 };
 
@@ -92,6 +109,20 @@ const STATUS: Record<AttendanceErrorCode, 400 | 401 | 403 | 409 | 500> = {
   own_entry: 403,
   already_reviewed: 409,
   reason_required: 400,
+  outside_shift: 409,
+  day_off: 409,
+  invalid_time: 400,
+  invalid_timezone: 400,
+  invalid_days: 400,
+  no_schedule: 409,
+  request_pending: 409,
+  request_closed: 409,
+  request_stale: 409,
+  own_request: 403,
+  extension_exists: 409,
+  not_later: 400,
+  shift_planned: 409,
+  extra_shift_exists: 409,
   internal: 500,
 };
 

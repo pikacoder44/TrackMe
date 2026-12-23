@@ -70,6 +70,8 @@ export type TrackingAccessResult =
       ok: true;
       user: User;
       organizationId: string;
+      /** Account role, for a manager's several teams. Not authorization. */
+      role: string;
       decision: TrackingDecision;
     }
   | {
@@ -94,9 +96,10 @@ export async function getTrackingAccess(
       },
     };
   }
-  const decision = decideTracking(await resolveUserSystemRole(supabase, user));
+  const roleData = await resolveUserSystemRole(supabase, user);
+  const decision = decideTracking(roleData);
   if (!decision.canTrack || !decision.organizationId) {
     return { ok: false, httpStatus: 403, decision };
   }
-  return { ok: true, user, organizationId: decision.organizationId, decision };
+  return { ok: true, user, organizationId: decision.organizationId, role: roleData.role, decision };
 }

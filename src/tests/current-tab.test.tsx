@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/app/manager/members/actions", () => ({ removeMemberAction: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("next/link", () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
 vi.mock("@/lib/supabase/client", () => ({
@@ -11,6 +12,7 @@ vi.mock("@/lib/supabase/client", () => ({
   },
 }));
 
+import { FeedbackProvider } from "@/components/ui/feedback";
 import { EmployeeDetailClient } from "@/app/manager/members/[id]/employee-detail-client";
 import type { EmployeeStatus, ManagerActivityEvent } from "@/app/manager/dashboard-client";
 import { deriveLiveStatus, splitCurrentActivity } from "@/lib/live-status";
@@ -56,7 +58,7 @@ function detail(status: "active" | "paused" | null, events: ManagerActivityEvent
     live, sessionId: status ? "s" : null, startedAt: live.sessionStartedAt, lastApp: "GitHub", lastWindow: "Title a",
   };
   return render(
-    <EmployeeDetailClient employee={employee} asOf={new Date(ASOF).toISOString()} freshSeconds={150} rawEvents={events} organizationId="o" organizationName="T" />,
+    <FeedbackProvider><EmployeeDetailClient employee={employee} asOf={new Date(ASOF).toISOString()} freshSeconds={150} rawEvents={events} organizationId="o" organizationName="T" /></FeedbackProvider>,
   );
 }
 
@@ -67,7 +69,7 @@ function pageFor(status: "active" | "paused" | null, events: ManagerActivityEven
     userId: "u", name: "Ann", email: "a@x.io", role: "member", status: deriveLiveStatus(live, asOfMs, 150_000),
     live, sessionId: status ? "s" : null, startedAt: live.sessionStartedAt, lastApp: "GitHub", lastWindow: "x",
   };
-  return <EmployeeDetailClient employee={employee} asOf={new Date(asOfMs).toISOString()} freshSeconds={150} rawEvents={events} organizationId="o" organizationName="T" />;
+  return <FeedbackProvider><EmployeeDetailClient employee={employee} asOf={new Date(asOfMs).toISOString()} freshSeconds={150} rawEvents={events} organizationId="o" organizationName="T" /></FeedbackProvider>;
 }
 const tableApps = () =>
   within(screen.getByLabelText("Time by app table")).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0].textContent?.replace(/(Live|Idle)$/, "").trim());
@@ -236,7 +238,7 @@ describe("production-shaped records", () => {
       const ticks = feed.filter((e) => e.eventType.endsWith("_tick"));
       const live = { sessionStatus: "active" as const, sessionStartedAt: "2026-12-22T18:00:00+00:00", lastTickType: "active_tick" as const, lastActivityAt: "2026-12-22T19:29:41.120+00:00" };
       const employee: EmployeeStatus = { userId: "u", name: "Ann", email: "a@x.io", role: "member", status: deriveLiveStatus(live, NOW, 150_000), live, sessionId: "s", startedAt: live.sessionStartedAt, lastApp: "GitHub", lastWindow: "x" };
-      render(<EmployeeDetailClient employee={employee} asOf={new Date(NOW).toISOString()} freshSeconds={150} rawEvents={ticks} organizationId="o" organizationName="T" />);
+      render(<FeedbackProvider><EmployeeDetailClient employee={employee} asOf={new Date(NOW).toISOString()} freshSeconds={150} rawEvents={ticks} organizationId="o" organizationName="T" /></FeedbackProvider>);
       expect(tableApps()).toEqual(["GitHub", "Docs", "Web Browser"]);
       expect(highlighted()[0].textContent).toContain("GitHub");
     } finally {

@@ -5,6 +5,7 @@ import {
   EmployeeDashboardClient,
   type ActivityEventItem,
 } from "@/components/dashboard/employee-dashboard-client";
+import { countsTowardHours } from "@/lib/work-hours";
 import { TodayShiftsList } from "@/components/dashboard/today-shifts-list";
 import { Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -46,7 +47,7 @@ export default async function MemberDashboardPage() {
     const recentShiftsFrom = new Date(
       now.getTime() - 48 * 60 * 60 * 1000,
     ).toISOString();
-    const [sessionResult, projectsResult, todayShiftsResult] =
+    const [sessionResult, projectsResult, todayShiftsResult, entriesResult] =
       await Promise.all([
         supabase
           .from("work_sessions")
@@ -70,6 +71,13 @@ export default async function MemberDashboardPage() {
           .gte("started_at", recentShiftsFrom)
           .order("started_at", { ascending: false })
           .limit(20),
+        supabase
+          .from("time_entries")
+          .select("session_id, duration_seconds, entry_type, approval_status")
+          .eq("organization_id", organizationId)
+          .eq("user_id", user.id)
+          .gte("started_at", recentShiftsFrom)
+          .not("session_id", "is", null),
       ]);
 
     const activeSession = sessionResult.data as {
@@ -81,15 +89,25 @@ export default async function MemberDashboardPage() {
       organization_id: string;
     } | null;
 
-    const todayShifts = (todayShiftsResult.data || []).filter(
-      (shift) =>
-        new Date(shift.started_at).toDateString() === now.toDateString(),
+    const workedBySession = new Map(
+      (entriesResult.data || [])
+        .filter(countsTowardHours)
+        .map((entry) => [entry.session_id, entry.duration_seconds]),
     );
+    const todayShifts = (todayShiftsResult.data || [])
+      .filter(
+        (shift) =>
+          new Date(shift.started_at).toDateString() === now.toDateString(),
+      )
+      .map((shift) => ({
+        ...shift,
+        worked_seconds: workedBySession.get(shift.id) ?? null,
+      }));
     if (
       activeSession &&
       !todayShifts.some((shift) => shift.id === activeSession.id)
     ) {
-      todayShifts.unshift({ ...activeSession, ended_at: null });
+      todayShifts.unshift({ ...activeSession, ended_at: null, worked_seconds: null });
     }
 
     const eventsResult = activeSession

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ActivityDisclosure } from "@/components/install/activity-disclosure";
 import { useFeedback } from "@/components/ui/feedback";
 
 export function ExtensionConnect() {
@@ -12,7 +13,12 @@ export function ExtensionConnect() {
   async function getCode() {
     setLoading(true);
     try {
-      const res = await fetch("/api/v1/extension/pair", { method: "POST" });
+      const res = await fetch("/api/v1/extension/pair", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        // The button below says "Agree"; the server gives no code without it.
+        body: JSON.stringify({ agreed: true }),
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.code) {
         throw new Error("Could not get a code. Please try again.");
@@ -37,6 +43,9 @@ export function ExtensionConnect() {
       <p className="mt-1 text-sm text-slate-600">
         Get a code, then enter it in the extension. It works once for 5 minutes.
       </p>
+      <div className="mt-4">
+        <ActivityDisclosure />
+      </div>
       <div className="mt-4 flex flex-wrap items-center gap-4">
         <Button
           type="button"
@@ -44,7 +53,7 @@ export function ExtensionConnect() {
           loading={loading}
           className="h-11 rounded-lg"
         >
-          {loading ? "Getting code..." : code ? "Get a new code" : "Get code"}
+          {loading ? "Getting code..." : code ? "Agree and get a new code" : "Agree and get code"}
         </Button>
         {code && (
           <span

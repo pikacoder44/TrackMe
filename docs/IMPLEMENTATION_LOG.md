@@ -1,0 +1,76 @@
+# Implementation log: core product (December 2026)
+
+Working-tree only. Nothing was committed, pushed, deployed or applied to the hosted database.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Hours | Recorded shifts count unless declined. Manual time counts after approval. Rule: `src/lib/work-hours.ts`; SQL twin: `attendance_daily_hours` (00028). |
+| Hours today | Counted in the database (`team_hours_today`): breaks off, open shifts included, split at midnight on the team's clock. |
+| Time zone | The schedule's time zone, also while the schedule is off. UTC until a team saves one. |
+| Scheduled end | `pg_cron` each minute, plus on the member's next request. Always recorded at the scheduled time, never at the time of the check. |
+| Clocking in | With a schedule: from 2 hours before the start until the end, with extra time, or for an extra shift a manager approved. Otherwise refused. |
+| Day without a shift | Needs an extra shift: approved by a manager for one member, with a start, an end (24 hours at most, up to 31 days ahead) and a reason. It ends by itself. It cannot overlap a scheduled shift. |
+| Shift that nothing covers | Only possible if it was open when the schedule was turned on or changed. It ends with the next scheduled one. After more than 16 hours it is marked for the manager to check. |
+| Cron history | A separate daily job keeps 30 days of `cron.job_run_details` for the two TrackMe jobs only (00031). |
+| Manager's own attendance | Overview has the member tracker for the selected team. Today's hours and reports use the same functions as for members. Own records are read only; a co-manager changes them. |
+| Manager's own extra shift | Never self-approved. The Team page says so and links co-managers; with none, it says to ask the admin. |
+| Changed hours | A schedule saved after a shift should have ended applies from when it was saved. Worked time is never taken back. |
+| Extra time | Granted by a manager, not for themselves, one at a time, at most 24 hours ahead, with a reason. |
+| Taking an entry out | Undecided entries are declined (final). Approved ones are corrected to zero, because decisions are final. |
+| Removing a member | Deletes only the membership row. The name is kept in the audit row so old hours still have an owner. |
+| Notices | From the server's answer only. Deduplicated per shift: `localStorage` (dashboard), `chrome.storage.local` (extension). |
+| Daily reports | Lists never load the file. `/api/v1/manager/reports/[id]` sends it as a download to managers of that team only. |
+
+## Phases
+
+1. Hours rule, hours today: done.
+2. Schedule, automatic clock-out, notices, extra time: done.
+3. Corrections, ending shifts, records, history, removal, exceptions: done.
+4. Daily report history, four sections (Overview, Team, Reports, Settings), unused chart code removed: done.
+5. Checks: see the hand-over message for counts.
+
+## Where things are
+
+- Database: `supabase/migrations/00027` to `00034`, rollbacks beside them, tests in `src/tests/db/shift-schedule.db.test.ts`.
+- Manager actions: `src/lib/attendance/manage.ts`, `src/app/manager/members/actions.ts`, `src/app/manager/settings/actions.ts`.
+- Pages: `src/app/manager/{page,members,members/[id],analytics,settings}`.
+- Notices: `src/lib/attendance/shift-notices.ts`, `src/components/dashboard/use-shift-notices.ts`, `extension/sync-engine.js`.
+- Browser tests: `shift-schedule`, `manager-records`, `current-activity` in `src/tests/e2e`.
+
+## Pre-production audit: defects fixed
+
+- A shift started on a day off had no end while a schedule was on, and stayed open for ever. It now ends with the next scheduled shift.
+- An automatic end after more than 16 hours was not marked as unusually long, unlike a normal clock-out.
+- One team with an unreadable schedule, or one member whose lock was held, stopped the automatic clock-out of every team.
+- 00029 could create its job without 00027; the job would then have failed every minute.
+- The Super Admin export reported too few hours when a page of entries could not be read. It now fails.
+- The deployment guide said that rolling back 00027 deletes schedules. It does not.
+
+## To do by the owner
+
+Apply 00026 to 00035, check the job, deploy, publish extension 1.1.0. Steps: `docs/DEPLOYMENT.md`, last section.
+
+## Extension and managers with several teams
+
+The extension did not track a manager's shift that ran in any team but their first one. The sync route would also have filed such activity under the first team. Activity now follows the shift's team (`events/sync`, `sessions/current`, `auth/status`). It is a server change only: the published extension does not need an update, and attendance records are not touched.
+
+- A manager with no open shift is not tracked, whichever team is selected.
+
+## Schedule changes need a second person (00032)
+
+A manager could widen or switch off their team's schedule, clock in, and put it back. Changes that could add working time now wait for another manager of the team or the Super Admin (Settings, and the admin page). Also fixed: removing a day while someone was clocked in moved their end to the next scheduled shift.
+
+- A team with one manager waits for the Super Admin for any longer hours.
+- A co-manager approving a change also widens their own hours. This is intended.
+- Nobody is notified of a waiting request; it shows in Settings and on the admin page.
+
+## Release checks (00033)
+
+- Daylight saving: a skipped end time was read an hour later than the jump allows, and a repeated one as its second occurrence, so a shift could run past its end. Fixed in 00033.
+- Rollback files now refuse the wrong order, and 00027 and 00030 refuse to run over 00032. The 00030 rollback clocks out anyone left on a cancelled extra shift.
+
+## Clock-in racing a schedule save (00034)
+
+Reproduced two faults: someone added to a team during a save clocked in under the old hours, and an approval landing in the middle of a clock-in skipped the schedule rules. Every command now holds the team's schedule in shared mode, and the rules no longer depend on the first membership check.

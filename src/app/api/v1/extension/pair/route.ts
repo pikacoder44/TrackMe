@@ -11,15 +11,24 @@ import {
  * Step 1 of pairing: a signed-in person on the dashboard asks for a one-time
  * code and types it into the extension. Any signed-in account may pair, so
  * the extension can show the same pending/approved state as the dashboard.
- * Only the code hash is stored.
+ * Only the code hash is stored. No code is given unless the person agreed to the
+ * activity disclosure, so this route cannot skip it, whatever extension build is used.
  */
-export async function POST() {
+export async function POST(request: Request) {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+  }
+
+  const body = (await request.json().catch(() => null)) as { agreed?: unknown } | null;
+  if (body?.agreed !== true) {
+    return NextResponse.json(
+      { error: "Read and agree to what TrackMe records first." },
+      { status: 400 },
+    );
   }
 
   const admin = createAdminClient();

@@ -12,6 +12,8 @@ export interface AttendanceSession {
   organizationId: string;
   status: "active" | "paused";
   startedAt: string;
+  /** When the shift ends on its own (schedule or approved extension). Null: no scheduled end. */
+  endsAt?: string | null;
   breakSeconds: number;
   /** Open longer than the warning threshold. Warning only, never closes anything. */
   stale: boolean;
@@ -20,6 +22,8 @@ export interface AttendanceSession {
 export interface AttendanceState {
   state: "clocked_out" | "clocked_in" | "on_break";
   session: AttendanceSession | null;
+  /** Set for a while after the schedule ended the last shift, so clients can say so once. */
+  autoClosed?: { sessionId: string; endedAt: string } | null;
   /**
    * Per-user counter that only goes up, across shifts and through "no shift".
    * Apply a response only if it is newer than the one you hold (isNewerAttendance).
@@ -51,6 +55,20 @@ export type AttendanceErrorCode =
   | "own_entry"
   | "already_reviewed"
   | "reason_required"
+  | "outside_shift"
+  | "day_off"
+  | "invalid_time"
+  | "invalid_timezone"
+  | "invalid_days"
+  | "no_schedule"
+  | "request_pending"
+  | "request_closed"
+  | "request_stale"
+  | "own_request"
+  | "extension_exists"
+  | "not_later"
+  | "shift_planned"
+  | "extra_shift_exists"
   | "internal";
 
 export type AttendanceResponse =

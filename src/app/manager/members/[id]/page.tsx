@@ -17,7 +17,14 @@ import type {
   ManagerActivityEvent,
 } from "@/app/manager/dashboard-client";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
-import { getSelectedWorkspace } from "@/lib/manager-work";
+import { getSelectedWorkspace, listOtherManagers } from "@/lib/manager-work";
+import { getShiftSchedule } from "@/lib/shift-schedule";
+import { getMemberRecords } from "@/lib/work-records";
+import { parseRange, todayIn } from "@/lib/work-hours";
+import { UUID } from "@/lib/attendance";
+import { PageHeader } from "@/components/ui/page-header";
+import { MemberRecords } from "./member-records";
+import { SelfApprovalNote } from "../self-approval-note";
 
 interface MemberWithProfile {
   user_id: string;
@@ -34,8 +41,10 @@ interface WorkSession {
 
 export default async function EmployeeDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ from?: string; to?: string; range?: string }>;
 }) {
   const { id: employeeId } = await params;
   const supabase = await createClient();
@@ -69,6 +78,61 @@ export default async function EmployeeDetailPage({
   const orgId = selected.id;
   const orgName = selected.name;
 
+  // One reading of the server clock for the whole page.
+  // eslint-disable-next-line react-hooks/purity
+  const nowMs = Date.now();
+  const asOf = new Date(nowMs).toISOString();
+  const query = await searchParams;
+  const loadRecords = async () => {
+    const schedule = await getShiftSchedule(supabase, orgId);
+    const timeZone = schedule?.timezone ?? "UTC";
+    const range = parseRange(query, todayIn(timeZone, new Date(nowMs)));
+    const own = employeeId === user.id;
+    const [records, otherManagers] = await Promise.all([
+      getMemberRecords(supabase, orgId, employeeId, range, timeZone),
+      own ? listOtherManagers(supabase, orgId, user.id) : null,
+    ]);
+    return (
+      <MemberRecords
+        {...records}
+        organizationId={orgId}
+        userId={employeeId}
+        range={range}
+        timeZone={timeZone}
+        scheduleOn={schedule?.enabled === true && Boolean(targetMember)}
+        asOf={asOf}
+        own={own}
+        selfApproval={otherManagers && <SelfApprovalNote otherManagers={otherManagers} />}
+      />
+    );
+  };
+
+  // Someone removed from this team: their records stay readable here.
+  if (!targetMember && UUID.test(employeeId)) {
+    const { data: removed } = await supabase
+      .from("attendance_audit")
+      .select("detail")
+      .eq("organization_id", orgId)
+      .eq("user_id", employeeId)
+      .eq("operation", "member_removed")
+      .order("id", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (removed) {
+      const name = (removed.detail as { name?: string } | null)?.name || "Former member";
+      return (
+        <div className="space-y-6 pb-12">
+          <PageHeader
+            title={name}
+            description={`No longer in ${orgName}. Their work history is kept.`}
+            breadcrumbs={[{ label: "Team", href: "/manager/members" }, { label: name }]}
+          />
+          {await loadRecords()}
+        </div>
+      );
+    }
+  }
+
   if (!targetMember) {
     return (
       <div className="max-w-4xl mx-auto py-12 space-y-4">
@@ -80,10 +144,10 @@ export default async function EmployeeDetailPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Link href="/manager">
+            <Link href="/manager/members">
               <Button variant="outline" className="gap-2">
                 <ArrowLeft className="size-4" />
-                Back to Team Overview
+                Back to Team
               </Button>
             </Link>
           </CardContent>
@@ -93,8 +157,7 @@ export default async function EmployeeDetailPage({
   }
 
   const twelveHoursAgo = new Date(
-    // eslint-disable-next-line react-hooks/purity
-    Date.now() - 12 * 60 * 60 * 1000,
+    nowMs - 12 * 60 * 60 * 1000,
   ).toISOString();
 
   const [sessionResult, eventsResult] = await Promise.all([
@@ -148,8 +211,6 @@ export default async function EmployeeDetailPage({
   );
 
   const latestEvent = rawEvents[0] || null;
-  // eslint-disable-next-line react-hooks/purity
-  const nowMs = Date.now();
   const startedAt = activeSession?.started_at ?? null;
   const tick = startedAt
     ? pickLatestTicks(
@@ -195,11 +256,13 @@ export default async function EmployeeDetailPage({
   return (
     <EmployeeDetailClient
       employee={employee}
-      asOf={new Date(nowMs).toISOString()}
+      asOf={asOf}
       freshSeconds={freshnessMs() / 1000}
       rawEvents={rawEvents}
       organizationId={orgId}
       organizationName={orgName}
-    />
+    >
+      {await loadRecords()}
+    </EmployeeDetailClient>
   );
 }

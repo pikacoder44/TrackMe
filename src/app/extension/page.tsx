@@ -20,7 +20,7 @@ const setupSteps = [
     title: "Open the extensions page",
     description: (
       <>
-        Open Chrome, Edge, or Brave. Type <code>chrome://extensions</code> in
+        Open Google Chrome. Type <code>chrome://extensions</code> in
         the address bar and press Enter.
       </>
     ),
@@ -40,9 +40,9 @@ const setupSteps = [
     title: "Add the extension",
     description: (
       <>
-        Click <strong>Load unpacked</strong> in the top-left, pick the folder
-        you unzipped in Step 1, then click the puzzle icon in your browser
-        toolbar to pin TrackMe.
+        Click <strong>Load unpacked</strong> in the top-left, pick the{" "}
+        <code>extension</code> folder you unzipped in Step 1, then click the
+        puzzle icon in the Chrome toolbar to pin TrackMe.
       </>
     ),
     color: "",
@@ -78,10 +78,10 @@ export default async function ExtensionPage() {
         <section className="mx-auto grid max-w-6xl gap-10 px-5 pb-16 pt-10 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-end">
           <div className="animate-rise">
             <h1 className="max-w-xl text-4xl font-semibold leading-tight tracking-tight text-slate-950 sm:text-5xl">
-              Add TrackMe to your browser
+              Add TrackMe to Chrome
             </h1>
             <p className="mt-4 max-w-lg text-lg leading-8 text-slate-600">
-              Download the folder, add it to your browser, and pin TrackMe so it&apos;s easy to find.
+              Download the folder, add it to Chrome, and pin TrackMe so it&apos;s easy to find.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-4">
               <a
@@ -92,8 +92,12 @@ export default async function ExtensionPage() {
                 <Download aria-hidden="true" className="size-4" />
                 Download extension
               </a>
-              <p className="text-sm text-slate-500">Works with Chrome, Edge, Brave, and Arc.</p>
+              <p className="text-sm text-slate-500">For Google Chrome 120 or newer.</p>
             </div>
+            <p className="mt-4 text-sm text-slate-600">
+              See what TrackMe records in the{" "}
+              <Link href="/privacy" className="underline underline-offset-2">privacy policy</Link>.
+            </p>
           </div>
           {user && (
             <div className="animate-rise [&>div]:mt-0" style={{ "--i": 2 } as React.CSSProperties}>

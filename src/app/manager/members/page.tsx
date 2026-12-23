@@ -1,33 +1,33 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CheckCircle2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ClockIllustration } from "@/components/ui/clock-illustration";
 import { PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/status-badge";
-import Link from "next/link";
-import { getSelectedWorkspace, listPendingWorkApprovals } from "@/lib/manager-work";
+import { getSelectedWorkspace, isJoinRequest, listOtherManagers, listPendingWorkApprovals } from "@/lib/manager-work";
+import { formatHoursMinutes } from "@/lib/work-hours";
 import { ApprovalActionButtons } from "@/components/dashboard/approval-action-buttons";
+import { PendingApprovals, type PendingMember } from "@/components/dashboard/pending-approvals";
+import { ExtensionUpdateNotice } from "./extension-update-notice";
+import { getShiftSchedule } from "@/lib/shift-schedule";
+import { InvitePanel } from "./invite-panel";
+import { SentInvitations, type SentInvitation } from "./sent-invitations";
+import { SelfApprovalNote } from "./self-approval-note";
+import { TeamRoster } from "./team-roster";
 
-function formatSeconds(seconds: number | null) {
-  if (!seconds || seconds <= 0) return "0m";
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  return `${minutes}m`;
+interface MemberProfile {
+  id: string;
+  email: string | null;
+  full_name: string | null;
+  username: string | null;
+  approval_status: string | null;
+  created_at: string;
 }
 
-function formatTime(iso: string) {
-  return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-}
-
-export default async function ApprovalsPage() {
+export default async function TeamPage() {
   const supabase = await createClient();
 
   const {
@@ -38,141 +38,145 @@ export default async function ApprovalsPage() {
 
   // A manager can lead several teams, and may also be a member of one.
   const { selected } = await getSelectedWorkspace(supabase, user.id);
-  const orgIds = selected ? [selected.id] : [];
 
   if (!selected) {
     return (
       <div className="max-w-6xl space-y-6">
-        <PageHeader
-          title="Work approvals"
-          breadcrumbs={[{ label: "Team overview", href: "/manager" }, { label: "Work approvals" }]}
-        />
+        <PageHeader title="Team" breadcrumbs={[{ label: "Overview", href: "/manager" }, { label: "Team" }]} />
         <Card className="border-destructive/20 bg-destructive/5">
           <CardHeader>
-            <CardTitle className="text-destructive-ink text-base">
-              Access Restricted
-            </CardTitle>
-            <CardDescription>
-              You do not have access to this page.
-            </CardDescription>
+            <CardTitle className="text-destructive-ink text-base">Access Restricted</CardTitle>
+            <CardDescription>You do not have access to this page.</CardDescription>
           </CardHeader>
         </Card>
       </div>
     );
   }
 
-  const { entries: pendingEntries, failed } = await listPendingWorkApprovals(supabase, orgIds);
-  const pendingCount = pendingEntries.length;
-  const pendingSeconds = pendingEntries.reduce((total, entry) => total + entry.durationSeconds, 0);
+  const [membersResult, manual, orgResult, invitationsResult, schedule, otherManagers] = await Promise.all([
+    supabase
+      .from("organization_members")
+      .select("id, user_id, approval_status, created_at")
+      .eq("organization_id", selected.id)
+      .eq("role", "member"),
+    listPendingWorkApprovals(supabase, [selected.id]),
+    supabase.from("organizations").select("team_code").eq("id", selected.id).maybeSingle(),
+    supabase.rpc("list_org_invitations", { p_org: selected.id }),
+    getShiftSchedule(supabase, selected.id),
+    listOtherManagers(supabase, selected.id, user.id),
+  ]);
+  const memberships = membersResult.data ?? [];
+  const profilesResult = memberships.length
+    ? await supabase
+        .from("profiles")
+        .select("id, email, full_name, username, approval_status, created_at")
+        .in("id", memberships.map((m) => m.user_id as string))
+    : { data: [], error: null };
+  const profiles = new Map(((profilesResult.data ?? []) as MemberProfile[]).map((p) => [p.id, p]));
+  const failed = Boolean(membersResult.error || profilesResult.error);
+
+  const people = memberships
+    .filter((m) => m.approval_status !== "rejected")
+    .map((m) => {
+      const profile = profiles.get(m.user_id as string);
+      const handle = profile?.email?.split("@")[0];
+      return {
+        id: m.id as string,
+        userId: m.user_id as string,
+        fullName: profile?.full_name || handle || "Unknown",
+        username: profile?.username || handle || "unknown",
+        email: profile?.email || "",
+        createdAt: profile?.created_at || (m.created_at as string),
+        waiting: isJoinRequest(m.approval_status as string | null, profile?.approval_status),
+      };
+    })
+    .sort((a, b) => a.fullName.localeCompare(b.fullName));
+  const requests: PendingMember[] = people.filter((p) => p.waiting);
+  const roster = people
+    .filter((p) => !p.waiting)
+    .map(({ userId, fullName, email }) => ({ userId, name: fullName, email }));
 
   return (
     <div className="space-y-6">
-      <div className="animate-rise max-w-2xl">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Work approvals</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Your team members submit their recorded work hours here. Check the hours they reported and approve them if everything looks correct.
-        </p>
-        <p className="mt-1 text-sm text-slate-500">
-          Looking for people who want to join your team? Those requests are on the{" "}
-          <Link href="/manager#approvals" className="font-medium text-slate-900 underline">team overview</Link>.
-        </p>
-      </div>
+      <PageHeader title="Team" description={`People in ${selected.name}`} />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
-        <section aria-label="Queue summary" className="lift animate-rise rounded-lg border border-slate-200 bg-card p-6">
-          <p className="text-sm text-slate-500">Waiting for your review</p>
-          <p className="mt-2 text-6xl font-semibold tabular-nums tracking-tight text-slate-950">{failed ? "–" : pendingCount}</p>
-          <p className="mt-2 text-sm text-slate-500">
-            {failed ? "Could not load" : pendingCount > 0 ? `${formatSeconds(pendingSeconds)} of work in total` : "Nothing to review"}
-          </p>
-          <Link
-            href="/manager/analytics"
-            className="mt-6 inline-flex h-10 items-center rounded-lg border border-slate-300 px-4 text-sm text-slate-900 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            View approved hours
-          </Link>
-        </section>
-
-        <div className="min-w-0 space-y-4">
-          {failed ? (
-            <Card className="border-slate-200 bg-card">
-              <EmptyState
-                icon={CheckCircle2}
-                title="Could not load work approvals"
-                description="Refresh the page to try again."
-              />
-            </Card>
-          ) : pendingCount === 0 ? (
-            <Card style={{ "--i": 1 } as React.CSSProperties} className="animate-rise border-slate-200 bg-card">
-              <EmptyState
-                icon={CheckCircle2}
-                illustration={<ClockIllustration src="/illustrations/stamp.html" className="-mb-2 h-44 w-56 border-0" />}
-                title="There's nothing to review right now"
-                description="When a team member submits their work hours, you'll find them here."
-                action={
-                  <Link
-                    href="/manager#approvals"
-                    className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
-                  >
-                    Check join requests
-                  </Link>
-                }
-              />
-            </Card>
-          ) : (
-            <>
-              <div className="animate-rise rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-                <p>
-                  Hours appear here when a team member clocks out of a shift or adds time by hand. Check the date, times and what they worked on.
-                </p>
-                <ul className="mt-2 space-y-1">
-                  <li><span className="font-medium text-slate-900">Approve</span>: confirms the hours are correct.</li>
-                  <li>
-                    <span className="font-medium text-slate-900">Decline</span>: marks the hours as &ldquo;Not approved&rdquo; in the member&apos;s work history. Declined hours do not count as approved.
-                  </li>
-                </ul>
-                <p className="mt-2 text-slate-500">Either way, the entry leaves this list.</p>
-              </div>
-              <ul className="space-y-3">
-                {pendingEntries.map((entry, index) => (
-                  <li
-                    key={entry.id}
-                    style={{ "--i": index + 1 } as React.CSSProperties}
-                    className="animate-rise grid gap-4 rounded-lg border border-slate-200 bg-card p-4 sm:grid-cols-[6rem_minmax(0,1fr)_auto] sm:items-center sm:p-5"
-                  >
-                    <div>
-                      <p className="text-2xl font-semibold tabular-nums tracking-tight text-slate-900">{formatSeconds(entry.durationSeconds)}</p>
-                      <p className="text-xs text-slate-500">{new Date(entry.startedAt).toLocaleDateString()}</p>
-                      {entry.endedAt && (
-                        <p className="text-xs text-slate-500">
-                          {formatTime(entry.startedAt)} – {formatTime(entry.endedAt)}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex min-w-0 items-start gap-3">
-                      <Avatar name={entry.memberName} />
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Link
-                            href={`/manager/members/${entry.userId}`}
-                            className="font-medium text-slate-900 hover:text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            {entry.memberName}
-                          </Link>
-                          <StatusBadge tone="brand">{entry.projectName}</StatusBadge>
-                          <StatusBadge tone="neutral">{entry.source === "manual" ? "Added by hand" : "Work shift"}</StatusBadge>
-                        </div>
-                        <p className="text-sm text-slate-600">{entry.description || "No note added"}</p>
-                      </div>
-                    </div>
-                    <ApprovalActionButtons entryId={entry.id} organizationId={entry.organizationId} />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+      {(requests.length > 0 || failed) && (
+        <div id="requests" className="scroll-mt-20">
+          <PendingApprovals pendingMembers={requests} loadError={failed} />
         </div>
-      </div>
+      )}
+
+      <Panel
+        id="time-requests"
+        title="Manual time to review"
+        description="Recorded shifts count on their own. Time added by hand counts after you approve it."
+        flush
+        action={
+          <StatusBadge tone={manual.entries.length > 0 ? "warning" : "neutral"}>
+            {manual.failed ? "–" : `${manual.entries.length} waiting`}
+          </StatusBadge>
+        }
+      >
+        {manual.failed || manual.entries.length === 0 ? (
+          <EmptyState
+            icon={CheckCircle2}
+            title={manual.failed ? "Could not load manual time" : "There's nothing to review right now"}
+            description={
+              manual.failed ? "Refresh the page to try again." : "Time your team adds by hand shows up here."
+            }
+            className="py-6"
+          />
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {manual.entries.map((entry) => (
+              <li
+                key={entry.id}
+                className="grid gap-4 px-4 py-4 sm:grid-cols-[6rem_minmax(0,1fr)_auto] sm:items-center sm:px-5"
+              >
+                <div>
+                  <p className="text-xl font-semibold tabular-nums tracking-tight text-slate-900">
+                    {formatHoursMinutes(entry.durationSeconds)}
+                  </p>
+                  <p className="text-xs text-slate-500">{new Date(entry.startedAt).toLocaleDateString()}</p>
+                </div>
+                <div className="flex min-w-0 items-start gap-3">
+                  <Avatar name={entry.memberName} size="sm" />
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/manager/members/${entry.userId}`}
+                        className="text-sm font-medium text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {entry.memberName}
+                      </Link>
+                      <StatusBadge tone="brand">{entry.projectName}</StatusBadge>
+                    </div>
+                    <p className="text-sm text-slate-600">{entry.description || "No note added"}</p>
+                  </div>
+                </div>
+                {entry.userId === user.id ? (
+                  <p className="text-xs text-slate-500">Another manager has to review this.</p>
+                ) : (
+                  <ApprovalActionButtons entryId={entry.id} organizationId={entry.organizationId} />
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+
+      <TeamRoster organizationId={selected.id} members={roster} failed={failed} />
+      {schedule?.enabled && otherManagers && (
+        <Panel id="your-shifts" title="Your own shifts">
+          <SelfApprovalNote otherManagers={otherManagers} linkToPage />
+        </Panel>
+      )}
+      <ExtensionUpdateNotice />
+      <InvitePanel organizationId={selected.id} teamCode={(orgResult.data?.team_code as string) ?? null} />
+      <SentInvitations
+        organizationId={selected.id}
+        invitations={Array.isArray(invitationsResult.data) ? (invitationsResult.data as SentInvitation[]) : []}
+      />
     </div>
   );
 }

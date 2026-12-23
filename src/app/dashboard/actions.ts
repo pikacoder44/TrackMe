@@ -9,6 +9,7 @@ import {
   runAttendanceCommand,
   type AttendanceOperation,
 } from "@/lib/attendance";
+import { findOpenShift, getSelectedWorkspace } from "@/lib/manager-work";
 
 async function getAuthenticatedUser() {
   try {
@@ -25,6 +26,11 @@ async function getAuthenticatedUser() {
   }
 }
 
+const MANAGER_MESSAGES: Partial<Record<string, string>> = {
+  day_off: "You have no shift planned today. Another manager has to approve one.",
+  outside_shift: "Your team's shift isn't open right now. Another manager has to approve extra time.",
+};
+
 /**
  * Dashboard attendance actions. They are adapters over the shared attendance
  * service (the same one behind /api/v1/sessions/*): no transition rules live
@@ -39,15 +45,27 @@ async function attendanceAction(
   const supabase = await createClient();
   const ctx = await resolveAttendanceContext(supabase, null);
   if (!ctx) return { error: attendanceMessage("unauthenticated") };
+  if (ctx.role === "manager") {
+    // A manager can lead several teams: act on the open shift's team, otherwise on
+    // the one selected in the top bar. Both are read from verified server state.
+    const [open, { selected }] = await Promise.all([
+      findOpenShift(supabase, ctx.user.id),
+      getSelectedWorkspace(supabase, ctx.user.id),
+    ]);
+    ctx.organizationId = open?.organization_id ?? selected?.id ?? ctx.organizationId;
+  }
   const res = await runAttendanceCommand(supabase, ctx, {
     operation,
     source: "dashboard",
     ...extra,
   });
   if (!res.ok) {
-    return { error: res.message, code: res.code, attendance: res.attendance };
+    // Nobody approves their own work, so a manager is pointed to another manager.
+    const error = (ctx.role === "manager" && MANAGER_MESSAGES[res.code]) || res.message;
+    return { error, code: res.code, attendance: res.attendance };
   }
   revalidatePath("/member", "page");
+  revalidatePath("/manager", "layout");
   if (operation === "clock_out") revalidatePath("/member/history", "page");
   return {
     success: true as const,
@@ -173,7 +191,7 @@ export async function approveEmployee(memberId: string) {
   });
   if (error) return { error: formatSupabaseError(error) };
 
-  revalidatePath("/manager/members", "page");
+  revalidatePath("/manager", "layout");
   return { success: true };
 }
 
@@ -215,7 +233,7 @@ export async function rejectEmployee(memberId: string) {
   });
   if (error) return { error: formatSupabaseError(error) };
 
-  revalidatePath("/manager/members", "page");
+  revalidatePath("/manager", "layout");
   return { success: true };
 }
 
@@ -258,32 +276,10 @@ export async function uploadDailyReportAction(formData: FormData) {
   }
 
   try {
-    const fileBuffer = Buffer.from(await file.arrayBuffer());
-    const sanitizedName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const storagePath = `${organizationId}/${Date.now()}_${sanitizedName}`;
-
-    const { data: uploadData, error: uploadErr } = await supabase.storage
-      .from("daily-reports")
-      .upload(storagePath, fileBuffer, {
-        contentType:
-          file.type ||
-          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        upsert: true,
-      });
-
-    let fileUrl = "";
-    if (!uploadErr && uploadData?.path) {
-      const { data: publicUrlData } = supabase.storage
-        .from("daily-reports")
-        .getPublicUrl(uploadData.path);
-      fileUrl = publicUrlData.publicUrl;
-    } else {
-      // shortcut: the hosted project has no "daily-reports" storage bucket yet,
-      // so reports are kept in the row as a data URL (all existing reports are).
-      // Remove this once the bucket exists; the size limit above bounds the row.
-      const base64 = fileBuffer.toString("base64");
-      fileUrl = `data:${file.type || "application/octet-stream"};base64,${base64}`;
-    }
+    // Kept in the row, never in a public Storage bucket: the row's rules
+    // (00035) then decide who can open the file. The limit above bounds it.
+    const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
+    const fileUrl = `data:${file.type || "application/octet-stream"};base64,${base64}`;
 
     const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -299,7 +295,7 @@ export async function uploadDailyReportAction(formData: FormData) {
       return { error: formatSupabaseError(insertErr) };
     }
 
-    revalidatePath("/manager", "page");
+    revalidatePath("/manager", "layout");
     revalidatePath("/admin", "page");
     return { success: true, fileName: file.name };
   } catch (err: unknown) {

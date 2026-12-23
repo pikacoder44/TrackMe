@@ -174,7 +174,7 @@ export function HeroStage() {
         </FloatCard>
 
         <FloatCard
-          title="Work approvals" ph={0.45} icon={<ClipboardCheck className="size-4" />} delay={1} duration={8}
+          title="Manual time" ph={0.45} icon={<ClipboardCheck className="size-4" />} delay={1} duration={8}
         >
           <ul className="mt-3 space-y-2">
             <Row label="Submitted" value="126 h" />

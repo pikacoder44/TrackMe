@@ -5,6 +5,11 @@ const h = vi.hoisted(() => ({
   seen: new Set<string>(),
   dbError: null as unknown,
   ownSession: null as { id: string } | null,
+  ownError: null as unknown,
+  role: "member",
+  shiftOrg: null as string | null,
+  shiftError: null as unknown,
+  managed: ["o1", "o2"],
   sessionQueries: [] as unknown[][],
   authCalls: 0,
   userId: "5b1c3a52-7d0e-4c5a-9f27-0a1b2c3d4e5f",
@@ -18,11 +23,13 @@ vi.mock("@/lib/supabase/server", () => ({
     from: (table: string) =>
       table === "work_sessions"
         ? {
-            select: () => {
-              const calls: unknown[] = [];
+            select: (columns: string) => {
               const chain: Record<string, unknown> = {
-                eq: (col: string, val: unknown) => (calls.push([col, val]), h.sessionQueries.push([col, val]), chain),
-                maybeSingle: async () => ({ data: h.ownSession }),
+                eq: (col: string, val: unknown) => (h.sessionQueries.push([col, val]), chain),
+                maybeSingle: async () =>
+                  columns === "organization_id"
+                    ? { data: h.shiftOrg ? { organization_id: h.shiftOrg } : null, error: h.shiftError }
+                    : { data: h.ownSession, error: h.ownError },
               };
               return chain;
             },
@@ -48,7 +55,10 @@ vi.mock("@/lib/supabase/server", () => ({
 // The real rate-limit code runs; only the service-role client is replaced.
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => h.admin }));
 vi.mock("@/lib/tracking-access", () => ({
-  getTrackingAccess: async () => (h.authCalls++, { ok: true, user: { id: h.userId }, organizationId: "o1" }),
+  getTrackingAccess: async () => (h.authCalls++, { ok: true, user: { id: h.userId }, organizationId: "o1", role: h.role }),
+}));
+vi.mock("@/lib/manager-work", () => ({
+  managesWorkspace: async (_db: unknown, _user: string, org: string) => h.managed.includes(org),
 }));
 
 import { POST, MAX_EVENTS_PER_BATCH, MAX_BODY_BYTES } from "@/app/api/v1/events/sync/route";
@@ -77,6 +87,11 @@ beforeEach(() => {
   h.seen = new Set();
   h.dbError = null;
   h.ownSession = null;
+  h.ownError = null;
+  h.role = "member";
+  h.shiftOrg = null;
+  h.shiftError = null;
+  h.managed = ["o1", "o2"];
   h.sessionQueries = [];
   h.userId = "5b1c3a52-7d0e-4c5a-9f27-0a1b2c3d4e5f";
   h.rpcCalls = [];
@@ -283,16 +298,67 @@ describe("session ownership", () => {
     );
   });
 
-  it("stores events without a session when it is not the caller's", async () => {
-    h.ownSession = null;
-    const res = await send({ session_id: SESSION, events: [ev()] });
-    expect(await res.json()).toMatchObject({ synced: 1, session_verified: false });
-    expect(rows()[0].session_id).toBeNull();
+  it("stores nothing for someone else's shift, and answers 200 so an old extension stops retrying", async () => {
+    const res = await send({ session_id: SESSION, events: [ev(), ev()] });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ synced: 0, rejected: 2, session_verified: false });
+    expect(rows()).toEqual([]);
+  });
+
+  it("a failed ownership lookup is a 500, so the events are retried and not lost", async () => {
+    h.ownError = { code: "XX000" };
+    expect((await send({ session_id: SESSION, events: [ev()] })).status).toBe(500);
+    expect(rows()).toEqual([]);
+  });
+
+  it("drops events recorded under another account, even with no shift given", async () => {
+    const res = await send({ events: [ev({ user_id: "someone-else" }), ev({ user_id: h.userId }), ev()] });
+    expect(await res.json()).toMatchObject({ synced: 2, rejected: 1 });
+    expect(rows().every((r) => r.user_id === h.userId)).toBe(true);
   });
 
   it("never trusts user or workspace fields sent on an event", async () => {
-    await send({ events: [ev({ user_id: "victim", organization_id: "other", session_id: SESSION })] });
+    await send({ events: [ev({ user_id: h.userId, organization_id: "other", session_id: SESSION })] });
     expect(rows()[0]).toMatchObject({ user_id: h.userId, organization_id: "o1", session_id: null });
+  });
+});
+
+describe("a manager with several teams", () => {
+  beforeEach(() => {
+    h.role = "manager";
+    h.ownSession = { id: SESSION };
+  });
+  const sync = () => send({ session_id: SESSION, events: [ev()] });
+
+  it("stores activity in the team of the shift, not the first team", async () => {
+    h.shiftOrg = "o2";
+    expect(await (await sync()).json()).toMatchObject({ synced: 1, session_verified: true });
+    expect(rows()[0]).toMatchObject({ organization_id: "o2", session_id: SESSION });
+    expect(h.sessionQueries).toContainEqual(["organization_id", "o2"]);
+  });
+
+  it("drops activity of a shift in a team they no longer manage, without a retry", async () => {
+    h.shiftOrg = "o2";
+    h.managed = ["o1"];
+    const res = await sync();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ synced: 0, rejected: 1 });
+    expect(rows()).toEqual([]);
+  });
+
+  it("stores nothing when the shift's team cannot be read, so the events are retried", async () => {
+    h.shiftError = { code: "XX000" };
+    expect((await sync()).status).toBe(500);
+    expect(rows()).toEqual([]);
+  });
+
+  it("a member is never moved to another team", async () => {
+    h.role = "member";
+    h.shiftOrg = "o2";
+    h.ownSession = null;
+    await sync();
+    expect(rows()).toEqual([]);
+    expect(h.sessionQueries).toContainEqual(["organization_id", "o1"]);
   });
 });
 
@@ -393,6 +459,7 @@ describe("database failure", () => {
 
   it("does not run any second insert after an error", async () => {
     h.dbError = { message: 'column "x" does not exist', code: "PGRST204" };
+    h.ownSession = { id: SESSION };
     await send({ session_id: SESSION, events: [ev()] });
     expect(h.upserts).toHaveLength(1);
   });

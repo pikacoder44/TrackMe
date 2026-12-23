@@ -45,7 +45,7 @@ export function ApprovalActionButtons({
   function handleReject() {
     feedback.confirm({
       title: "Decline these hours?",
-      description: "They will be marked as not approved and will not count toward approved time.",
+      description: "They will not count toward the member's hours. The member can see this in their work history.",
       confirmLabel: "Decline hours",
       tone: "danger",
       successMessage: "Hours declined.",

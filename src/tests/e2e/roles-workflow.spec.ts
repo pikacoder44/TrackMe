@@ -61,7 +61,7 @@ test.describe("manager invitations and approvals", () => {
 
     await login(page, mgr);
     await expect(page).toHaveURL(/\/manager/);
-    await page.goto("/manager/settings");
+    await page.goto("/manager/members");
 
     const send = async (email: string) => {
       await page.locator("#inviteEmail").fill(email);
@@ -82,8 +82,10 @@ test.describe("manager invitations and approvals", () => {
     await page.getByRole("alertdialog").getByRole("button", { name: "Cancel invitation", exact: true }).click();
     await expect(page.getByRole("listitem").filter({ hasText: other.email }).getByText("Cancelled")).toBeVisible();
 
-    // Approve the pending member from the team overview.
+    // Approve the pending member: the Overview leads to the Team page.
     await page.goto("/manager");
+    await page.getByRole("link", { name: /1 member request/ }).click();
+    await expect(page).toHaveURL(/\/manager\/members#requests/);
     const wanda = page.locator("li, tr", { hasText: "Wanda Waiting" }).first();
     await wanda.getByRole("button", { name: "Approve" }).click();
     await expect(async () => {
