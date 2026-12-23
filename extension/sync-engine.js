@@ -12,6 +12,9 @@
  *    the queue until the server confirms them, and keep their UUID
  *    idempotency keys, so a retry after a half-finished request cannot
  *    create duplicates.
+ *  - One owner per event: it carries the account it was recorded under and is
+ *    only ever uploaded with that account's token. Someone else's events wait
+ *    for them to connect again, until the server would refuse them as too old.
  *  - Browser limits: MV3 workers can be suspended and timers die with them.
  *    The caller keeps a chrome.alarms fallback (and wake-up hooks) that call
  *    schedule() again, so the queue is always picked up again.
@@ -30,6 +33,45 @@
   const MAX_BATCHES_PER_RUN = 10;
   const MAX_BACKOFF_MS = 60000;
   const MAX_QUEUE_SIZE = 1000;
+  // The server refuses events more than a day old, so older ones are only a
+  // page title left behind in the browser.
+  const MAX_EVENT_AGE_MS = 24 * 60 * 60 * 1000;
+
+  /** The claims inside an access token, or null. Read, not verified: the server does that. */
+  function tokenClaims(accessToken) {
+    try {
+      const part = String(accessToken || "").split(".")[1];
+      return part ? JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/"))) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The account a request with this token acts as, or null when there is none. */
+  function tokenUserId(accessToken) {
+    const claims = tokenClaims(accessToken);
+    return claims && typeof claims.sub === "string" && claims.sub ? claims.sub : null;
+  }
+
+  /** Queued events that may be sent with this token: only the account's own. */
+  function ownEvents(queue, accessToken) {
+    const userId = tokenUserId(accessToken);
+    return userId && Array.isArray(queue)
+      ? queue.filter((e) => e.user_id === userId && e.session_id)
+      : [];
+  }
+
+  /** Stored facts about one person's shift. Never carried over to another account. */
+  const NO_SHIFT = {
+    shiftUserId: null, // whose shift the fields below describe
+    sessionId: null,
+    sessionStatus: "offline",
+    sessionStartedAt: null,
+    attendanceRevision: null,
+    attendanceAsOf: null,
+    lastActiveTab: null,
+    lastCaptureTime: null,
+  };
 
   const utf8Length = (text) => new TextEncoder().encode(text).length;
 
@@ -45,7 +87,7 @@
   /**
    * deps:
    *  getStorage(keys) / setStorage(items)  chrome.storage.local wrappers
-   *  send(sessionId, batch) -> { ok: true } | { ok: false, kind }
+   *  send(sessionId, batch, userId) -> { ok: true } | { ok: false, kind }
    *      kind: "auth" (not allowed, wait for approval/sign-in),
    *            "offline" (network down), "retry" (server error) or
    *            "too_large" (HTTP 413: the request itself is too big).
@@ -103,12 +145,12 @@
 
     // Longest run of queued events, in order, whose exact request body fits
     // the budget. The first event is always taken (it may be too big alone).
-    function takeBatch(queue, sessionId, defaultSession) {
+    function takeBatch(queue, sessionId) {
       const envelope = utf8Length(buildSyncBody(sessionId, []));
       const batch = [];
       let bytes = envelope;
       for (const e of queue) {
-        if ((e.session_id || defaultSession) !== sessionId) break;
+        if (e.session_id !== sessionId) break;
         const own = utf8Length(JSON.stringify(e)) + (batch.length ? 1 : 0);
         if (batch.length && (batch.length === BATCH_SIZE || bytes + own > Math.min(budget, minRefused - 1))) break;
         batch.push(e);
@@ -158,30 +200,59 @@
       });
     }
 
+    function dropExpired() {
+      return enqueueWrite(async () => {
+        const { eventQueue } = await deps.getStorage(["eventQueue"]);
+        const queue = Array.isArray(eventQueue) ? eventQueue : [];
+        const kept = queue.filter((e) => !(now() - Date.parse(e.timestamp) > MAX_EVENT_AGE_MS));
+        if (kept.length < queue.length) await deps.setStorage({ eventQueue: kept });
+      });
+    }
+
+    /**
+     * Builds before 1.1.0 queued events without an owner. The server has just said
+     * that `sessionId` is this account's open shift, so events of that shift are its
+     * own. Nobody can tell whose the others are: they are removed, never guessed.
+     */
+    function claimUnowned(userId, sessionId) {
+      return enqueueWrite(async () => {
+        const { eventQueue } = await deps.getStorage(["eventQueue"]);
+        const queue = Array.isArray(eventQueue) ? eventQueue : [];
+        if (!userId || queue.every((e) => e.user_id)) return;
+        await deps.setStorage({
+          eventQueue: queue
+            .filter((e) => e.user_id || (sessionId && e.session_id === sessionId))
+            .map((e) => (e.user_id ? e : { ...e, user_id: userId })),
+        });
+      });
+    }
+
     // Upload queued events in batches. Resolves to what should happen next:
     //  "idle"    queue is empty
     //  "more"    healthy, but more batches remain
     //  "retry"   failed; try again with backoff
     //  "blocked" cannot sync right now (signed out, pending approval, no shift)
     async function flush() {
+      await dropExpired();
       for (let batchNo = 0; batchNo < MAX_BATCHES_PER_RUN; batchNo++) {
-        const s = await deps.getStorage(["eventQueue", "sessionId", "approvalStatus"]);
-        const queue = Array.isArray(s.eventQueue) ? s.eventQueue : [];
-        if (queue.length === 0) {
+        const s = await deps.getStorage(["eventQueue", "authToken", "approvalStatus"]);
+        const userId = tokenUserId(s.authToken);
+        const queue = ownEvents(s.eventQueue, s.authToken);
+        if (userId && queue.length === 0) {
           failures = 0;
           await setState("success");
           return "idle";
         }
         // Each event remembers the shift it was recorded in, so a late upload
         // (offline, or after clock out) still lands on the right shift.
-        const batchSession = queue[0].session_id || s.sessionId;
-        if (!batchSession || s.approvalStatus !== "approved") {
+        if (!userId || s.approvalStatus !== "approved") {
           await setState("queued");
           return "blocked";
         }
+        const batchSession = queue[0].session_id;
 
         await setState("syncing");
-        const { batch, bytes } = takeBatch(queue, batchSession, s.sessionId);
+        const { batch, bytes } = takeBatch(queue, batchSession);
 
         // One event that cannot fit the server's limit (or a size it already
         // refused) is dropped without asking again; the events after it go on.
@@ -192,7 +263,7 @@
         }
         let result;
         try {
-          result = await deps.send(batchSession, batch);
+          result = await deps.send(batchSession, batch, userId);
         } catch {
           result = { ok: false, kind: "offline" };
         }
@@ -290,6 +361,7 @@
 
     return {
       appendEvent,
+      claimUnowned,
       schedule,
       wake,
       drain,
@@ -313,15 +385,8 @@
     if (tokenExpiresAt !== null && tokenExpiresAt !== "" && Number.isFinite(n) && n > 0) {
       return n < 1e11 ? n * 1000 : n;
     }
-    try {
-      const part = String(accessToken || "").split(".")[1];
-      if (!part) return null;
-      const claims = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
-      const exp = Number(claims.exp);
-      return Number.isFinite(exp) && exp > 0 ? exp * 1000 : null;
-    } catch {
-      return null;
-    }
+    const exp = Number((tokenClaims(accessToken) || {}).exp);
+    return Number.isFinite(exp) && exp > 0 ? exp * 1000 : null;
   }
 
   /**
@@ -341,13 +406,16 @@
     const baseUrl = async () =>
       (await deps.getStorage(["serverUrl"])).serverUrl || deps.defaultServerUrl;
 
-    // Tokens only. Queued activity events and shift data are never touched.
+    // The connection and its name only. Queued events keep their owner, and shift
+    // data is stamped with its account, so the same person can carry on.
     async function clearCredentials() {
       await deps.setStorage({
         authToken: "",
         refreshToken: "",
         tokenExpiresAt: null,
         approvalStatus: "unknown",
+        userProfile: null,
+        organizationName: null,
       });
     }
 
@@ -364,6 +432,9 @@
       } catch {
         return { ok: false, kind: "transient" };
       }
+      // Read the whole answer before the check below: nothing slow may come between
+      // the check and the write, or this could replace another person's connection.
+      const data = res.ok ? await res.json().catch(() => null) : null;
       // Whatever happened, only act if the stored token is still the one that
       // was sent. A re-pair, or a rotation by another caller, wins.
       const { refreshToken: current } = await deps.getStorage(["refreshToken"]);
@@ -374,12 +445,6 @@
         return { ok: false, kind: "invalid" };
       }
       if (!res.ok) return { ok: false, kind: "transient" };
-      let data;
-      try {
-        data = await res.json();
-      } catch {
-        return { ok: false, kind: "transient" };
-      }
       if (!data || typeof data.accessToken !== "string" || typeof data.refreshToken !== "string") {
         return { ok: false, kind: "transient" };
       }
@@ -418,13 +483,20 @@
      * fetch with the stored bearer token. Refreshes first when it is about to
      * expire, and once more on a 401. Throws when the answer is unknown because
      * the refresh could not run (callers treat that like being offline).
+     *
+     * With `userId`, the request goes out only with that account's token. This is
+     * checked on the very token put in the header, on every attempt, because another
+     * person may connect while this waits. Then it throws with `accountChanged`.
      */
-    async function authedFetch(path, options = {}, serverUrl) {
+    async function authedFetch(path, options = {}, serverUrl, userId) {
       const base = serverUrl || (await baseUrl());
       await ensureFresh();
       let used = "";
       const send = async () => {
         const { authToken } = await deps.getStorage(["authToken"]);
+        if (userId !== undefined && (!userId || tokenUserId(authToken) !== userId)) {
+          throw Object.assign(new Error("Another account is connected"), { accountChanged: true });
+        }
         used = authToken || "";
         const headers = { "Content-Type": "application/json" };
         if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
@@ -481,7 +553,13 @@
         }
 
         if (!res.ok || !data) return { status: null };
+        // The person may have signed out, or someone else connected, meanwhile.
+        const current = await deps.getStorage(["authToken", "shiftUserId"]);
+        const nowUser = tokenUserId(current.authToken);
+        if (!current.authToken || (nowUser && nowUser !== data.userId)) return { status: null };
         await deps.setStorage({
+          // A shift left behind by another account ends here.
+          ...(current.shiftUserId === data.userId ? {} : NO_SHIFT),
           approvalStatus: data.status || "unknown",
           organizationId: data.canTrack ? data.organizationId : null,
           organizationName: data.organizationName || null,
@@ -549,14 +627,16 @@
 
   /**
    * Follows the server's open shift, so a clock in/out/break done on the web
-   * dashboard reaches the extension. deps.fetchCurrent() resolves to
+   * dashboard reaches the extension. The stored shift is stamped with its account
+   * (shiftUserId); one that belongs to someone else counts as no shift, and an answer
+   * is dropped when the account changed while waiting. deps.fetchCurrent(userId) resolves to
    * { ok: true, session } | { ok: false, kind: "auth" | "offline" | "error" }.
    * Resolves to { changed, startedTracking }.
    */
   function createSessionReconciler(deps) {
     const KEYS = [
       "sessionId", "sessionStatus", "organizationId", "sessionStartedAt",
-      "attendanceRevision", "attendanceAsOf",
+      "attendanceRevision", "attendanceAsOf", "shiftUserId", "authToken",
     ];
     const heldAttendance = (st) =>
       typeof st.attendanceRevision === "number"
@@ -564,12 +644,18 @@
         : null;
     return async function reconcile() {
       const before = await deps.getStorage(KEYS);
-      const result = await deps.fetchCurrent();
+      const userId = tokenUserId(before.authToken);
+      const result = await deps.fetchCurrent(userId);
       if (!result.ok) return { changed: false, startedTracking: false, result };
 
       // The popup may have clocked in/out while we were waiting. Its newer
       // state wins over this (older) answer.
-      const after = await deps.getStorage(KEYS);
+      const stored = await deps.getStorage(KEYS);
+      if (tokenUserId(stored.authToken) !== userId) {
+        return { changed: false, startedTracking: false, result: { ok: false, kind: "auth" } };
+      }
+      const same = (stored.shiftUserId || null) === userId;
+      const after = same ? stored : { sessionId: before.sessionId };
       if (after.sessionId !== before.sessionId) {
         return { changed: false, startedTracking: false, result };
       }
@@ -580,13 +666,14 @@
       if (incoming && !isNewerAttendance(heldAttendance(after), incoming)) {
         return { changed: false, startedTracking: false, stale: true, result };
       }
-      const patch = planSessionState(after, result.session);
+      const plan = planSessionState(same ? after : {}, result.session);
+      const patch = same ? plan : { ...NO_SHIFT, ...plan, shiftUserId: userId };
       const stamp = incoming && typeof incoming.revision === "number"
         ? { attendanceRevision: incoming.revision, attendanceAsOf: incoming.asOf }
         : null;
       if (!patch) {
         if (stamp) await deps.setStorage(stamp);
-        return { changed: false, startedTracking: false, result };
+        return { changed: false, startedTracking: false, result, userId };
       }
       await deps.setStorage(stamp ? { ...patch, ...stamp } : patch);
       return {
@@ -594,7 +681,58 @@
         startedTracking:
           patch.sessionStatus === "active" && after.sessionStatus !== "active",
         result,
+        userId,
       };
+    };
+  }
+
+  /**
+   * What to tell the member about the end of their scheduled shift, judged only
+   * from the server's answer and the server's clock (asOf). The dashboard has the
+   * same rule (src/lib/attendance/shift-notices.ts).
+   */
+  const ENDING_SOON_MS = 5 * 60 * 1000;
+  function dueShiftNotice(state, nowMs) {
+    if (!state) return null;
+    const { session, autoClosed } = state;
+    if (session && session.endsAt) {
+      const left = Date.parse(session.endsAt) - nowMs;
+      if (!(left > 0 && left <= ENDING_SOON_MS)) return null;
+      const minutes = Math.ceil(left / 60000);
+      return {
+        key: `${session.sessionId}:${session.endsAt}:soon`,
+        kind: "soon",
+        text: `Your shift ends in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+      };
+    }
+    if (!session && autoClosed) {
+      return {
+        key: `${autoClosed.sessionId}:ended`,
+        kind: "ended",
+        text: "Your shift has ended. Your working time has been saved.",
+      };
+    }
+    return null;
+  }
+
+  /**
+   * Shows each shift notice at most once, however often the server is asked and
+   * however often the worker restarts. Quiet while the member is looking at
+   * TrackMe, which shows the notice itself. deps.show(notice) does the display.
+   */
+  function createShiftNotifier(deps) {
+    const MAX_SEEN = 20;
+    return async function notify(attendance) {
+      const notice = dueShiftNotice(attendance, Date.parse(attendance && attendance.asOf));
+      if (!notice) return null;
+      const { shiftNoticesSeen } = await deps.getStorage(["shiftNoticesSeen"]);
+      const seen = Array.isArray(shiftNoticesSeen) ? shiftNoticesSeen : [];
+      if (seen.includes(notice.key)) return null;
+      // Remembered first: a worker stopped half way must not repeat it.
+      await deps.setStorage({ shiftNoticesSeen: [...seen, notice.key].slice(-MAX_SEEN) });
+      if (await deps.isViewingTrackMe()) return null;
+      await deps.show(notice);
+      return notice;
     };
   }
 
@@ -743,7 +881,9 @@
   }
 
   const api = {
+    tokenUserId, ownEvents, NO_SHIFT, MAX_EVENT_AGE_MS,
     isNewerAttendance,
+    dueShiftNotice, createShiftNotifier,
     createBrowserConnector, parseAuthorizeResult, newPkcePair,
     describeMonitoring,
     planSessionState,

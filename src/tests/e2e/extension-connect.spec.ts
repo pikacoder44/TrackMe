@@ -48,7 +48,7 @@ test.describe("extension browser sign-in (web side)", () => {
     // Back on the consent page, signed in, with the request intact.
     await expect(page.getByRole("heading", { name: "Connect the extension?" })).toBeVisible();
     await expect(page.getByText(member.email)).toBeVisible();
-    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await page.getByRole("button", { name: "Agree and connect" }).click();
     await expect.poll(() => (redirected ? redirected.origin + redirected.pathname : "")).toBe(REDIRECT);
     expect(redirected!.searchParams.get("state")).toBe(p.state);
     const code = redirected!.searchParams.get("code")!;
@@ -108,7 +108,7 @@ test.describe("extension browser sign-in (web side)", () => {
     await page.waitForURL(/\/pending/);
     await page.goto(authorizeUrl(p));
     await expect(page.getByText(/waiting for approval/i)).toBeVisible();
-    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await page.getByRole("button", { name: "Agree and connect" }).click();
     await expect.poll(() => redirected?.searchParams.get("code")).toBeTruthy();
     const res = await request.post(`${E2E.appUrl}/api/v1/extension/authorize/token`, {
       data: { code: redirected!.searchParams.get("code"), codeVerifier: p.verifier, redirectUri: REDIRECT },
@@ -133,7 +133,7 @@ test.describe("extension browser sign-in (web side)", () => {
     await page.getByRole("button", { name: /^sign in$/i }).click();
     await page.waitForURL(/\/member/);
     await page.goto(authorizeUrl(p));
-    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await page.getByRole("button", { name: "Agree and connect" }).click();
     await expect.poll(() => redirected?.searchParams.get("code")).toBeTruthy();
     await db().query("UPDATE public.extension_pairing_codes SET expires_at = now() - interval '1 second' WHERE user_id=$1", [member.id]);
     const res = await request.post(`${E2E.appUrl}/api/v1/extension/authorize/token`, {
@@ -148,7 +148,13 @@ test.describe("extension browser sign-in (web side)", () => {
     await page.locator('input[name="password"]').fill(PASSWORD);
     await page.getByRole("button", { name: /^sign in$/i }).click();
     await page.waitForURL(/\/member/);
-    const pair = await page.request.post("/api/v1/extension/pair");
+    // No code without agreeing, then the page shows the disclosure and gives one.
+    expect((await page.request.post("/api/v1/extension/pair")).status()).toBe(400);
+    await page.goto("/extension");
+    await expect(page.getByText("Managers of your team can see this activity and a productivity percentage worked out from it.")).toBeVisible();
+    const answer = page.waitForResponse("**/api/v1/extension/pair");
+    await page.getByRole("button", { name: "Agree and get code" }).click();
+    const pair = await answer;
     expect(pair.status()).toBe(200);
     const { code } = await pair.json();
     const res = await request.post(`${E2E.appUrl}/api/v1/extension/pair/exchange`, { data: { code } });
@@ -178,6 +184,9 @@ test.describe("extension browser sign-in (real extension in Chromium)", () => {
       const popup = await context.newPage();
       await popup.goto(`chrome-extension://${EXT_ID}/popup.html`);
       const authWindow = context.waitForEvent("page", { predicate: (p) => p.url().includes("/extension/authorize") || p.url().includes("/login"), timeout: 30_000 });
+      await expect(popup.getByRole("button", { name: "Connect to TrackMe" })).toBeDisabled();
+      await expect(popup.getByRole("button", { name: "Connect", exact: true })).toBeDisabled();
+      await popup.getByRole("checkbox", { name: "I understand and agree to this tracking" }).check();
       await popup.getByRole("button", { name: "Connect to TrackMe" }).click();
       const win = await authWindow;
       await win.waitForLoadState();
@@ -185,7 +194,7 @@ test.describe("extension browser sign-in (real extension in Chromium)", () => {
       await win.locator('input[name="username"]').fill(user.username);
       await win.locator('input[name="password"]').fill(PASSWORD);
       await win.getByRole("button", { name: /^sign in$/i }).click();
-      await win.getByRole("button", { name: "Connect", exact: true }).click();
+      await win.getByRole("button", { name: "Agree and connect" }).click();
 
       await expect
         .poll(() => worker.evaluate(() => chrome.storage.local.get(["authToken", "refreshToken", "approvalStatus"])), { timeout: 30_000 })

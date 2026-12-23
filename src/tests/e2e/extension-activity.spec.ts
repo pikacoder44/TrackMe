@@ -111,3 +111,88 @@ test("sync stores a tick once however often it is resent, and keeps no page addr
   expect(rows[0].session_id).toBe(session_id);
   expect(JSON.stringify(rows)).not.toMatch(/SECRET|pull\/42/);
 });
+
+test("two people, one browser: what the first left unsent never reaches the second, and is still delivered to the first", async () => {
+  test.setTimeout(120_000);
+  const org = await createOrg({ requireApproval: false });
+  const a = await createUser({ role: "member", approved: true, orgId: org.id });
+  const b = await createUser({ role: "member", approved: true, orgId: org.id });
+  const [tokenA, tokenB] = [await tokenFor(a), await tokenFor(b)];
+  const shifts: Record<string, string> = {};
+  for (const [user, token] of [[a, tokenA], [b, tokenB]] as const) {
+    const res = await fetch(`${E2E.appUrl}/api/v1/sessions/clock-in`, {
+      method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: "{}",
+    });
+    expect(res.ok).toBe(true);
+    shifts[user.id] = (await db().query("SELECT id FROM public.work_sessions WHERE user_id=$1", [user.id])).rows[0].id;
+  }
+  const site = http.createServer((req, res) => {
+    res.setHeader("content-type", "text/html");
+    res.end(`<title>${req.url!.slice(1)} page</title><body>hi</body>`);
+  });
+  await new Promise<void>((r) => site.listen(0, "127.0.0.1", r));
+  const visit = `http://127.0.0.1:${(site.address() as { port: number }).port}`;
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "trackme-ab-"));
+  const extensionDir = path.resolve(__dirname, "../../../extension");
+  const context = await chromium.launchPersistentContext(profile, {
+    channel: "chromium",
+    headless: true,
+    args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`],
+  });
+  try {
+    let [worker] = context.serviceWorkers();
+    worker ??= await context.waitForEvent("serviceworker", { timeout: 20_000 });
+    const store = (items: Record<string, unknown>) => worker.evaluate((i) => chrome.storage.local.set(i), items);
+    const get = (key: string) => worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key) as Promise<unknown>;
+    const connect = (token: string) => store({ authToken: token, tokenExpiresAt: Math.floor(Date.now() / 1000) + 3000 });
+    const shiftFound = (user: { id: string }) => expect.poll(() => get("sessionId"), { timeout: 45_000 }).toBe(shifts[user.id]);
+    const queued = async () => ((await get("eventQueue")) as { window_title: string; idempotency_key: string }[] | undefined) ?? [];
+    const stored = async (user: { id: string }) =>
+      (await db().query("SELECT window_title, session_id, idempotency_key FROM public.activity_events WHERE user_id=$1", [user.id])).rows as { window_title: string; session_id: string; idempotency_key: string }[];
+    const signOut = async () => {
+      const popup = await context.newPage();
+      await popup.goto(`chrome-extension://${EXT_ID}/popup.html`);
+      await popup.locator("#btn-sign-out").click();
+      await expect.poll(() => get("authToken")).toBe("");
+      await popup.close();
+    };
+
+    await store({ serverUrl: E2E.appUrl });
+    await connect(tokenA);
+    await shiftFound(a);
+    await store({ serverUrl: "http://127.0.0.1:9" }); // the connection to TrackMe is lost
+    const tab = await context.newPage();
+    await tab.goto(`${visit}/Alpha-private`);
+    await tab.bringToFront();
+    await expect.poll(async () => (await queued()).some((e) => e.window_title.includes("Alpha-private"))).toBe(true);
+    await signOut();
+    const left = (await queued()).map((e) => e.idempotency_key);
+    expect(left.length).toBeGreaterThan(0);
+    // A page still open is on the next person's screen and is theirs to record: leave it.
+    await tab.goto("about:blank");
+
+    await store({ serverUrl: E2E.appUrl }); // back online, someone else connects
+    await connect(tokenB);
+    await shiftFound(b);
+    await tab.goto(`${visit}/Beta-work`);
+    await expect.poll(async () => (await stored(b)).some((r) => r.window_title.includes("Beta-work")), { timeout: 30_000 }).toBe(true);
+    const ofB = await stored(b);
+    expect(ofB.filter((r) => left.includes(r.idempotency_key))).toEqual([]);
+    expect(JSON.stringify(ofB)).not.toContain("Alpha-private");
+    expect(ofB.every((r) => r.session_id === shifts[b.id])).toBe(true);
+    expect(JSON.stringify(await stored(a))).not.toMatch(/Alpha-private|Beta-work/);
+
+    await tab.goto("about:blank");
+    await signOut();
+    await connect(tokenA);
+    await expect.poll(async () => (await stored(a)).some((r) => r.window_title.includes("Alpha-private")), { timeout: 45_000 }).toBe(true);
+    await expect.poll(async () => (await stored(a)).filter((r) => left.includes(r.idempotency_key)).length).toBe(left.length);
+    expect((await stored(a)).every((r) => r.session_id === shifts[a.id])).toBe(true);
+    expect(JSON.stringify(await stored(a))).not.toContain("Beta-work");
+    expect(JSON.stringify(await stored(b))).not.toContain("Alpha-private");
+  } finally {
+    await context.close();
+    site.close();
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+});

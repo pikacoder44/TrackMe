@@ -10,6 +10,7 @@ const root = path.resolve(__dirname, "../..");
 interface Ev {
   idempotency_key: string;
   session_id: string;
+  user_id: string;
   pad: string;
 }
 type Result = { ok: true } | { ok: false; kind: string; detail?: string };
@@ -19,17 +20,19 @@ const { createSyncEngine, buildSyncBody } = require("../../extension/sync-engine
   buildSyncBody: (session: string, events: unknown[]) => string;
 };
 
+const TOKEN = `h.${Buffer.from(JSON.stringify({ sub: "u" })).toString("base64url")}.s`;
 const KB = 1024;
 const bytesOf = (session: string, batch: Ev[]) => new TextEncoder().encode(buildSyncBody(session, batch)).length;
 const ev = (n: number, size = 100): Ev => ({
   idempotency_key: `k${String(n).padStart(4, "0")}`,
   session_id: "s1",
+  user_id: "u",
   pad: "x".repeat(size),
 });
 
 /** A server that answers 413 for any request body above `limit` bytes. */
 function setup(events: Ev[], limit: number, fail?: (n: number) => Result | null) {
-  const store: Record<string, unknown> = { sessionId: "s1", approvalStatus: "approved", eventQueue: events };
+  const store: Record<string, unknown> = { authToken: TOKEN, approvalStatus: "approved", eventQueue: events };
   const requests: { keys: string[]; bytes: number; refused: boolean }[] = [];
   const accepted: Ev[] = [];
   const send = vi.fn(async (session: string, batch: Ev[]): Promise<Result> => {
@@ -214,6 +217,8 @@ describe("captureTick (the real background.js)", () => {
       approvalStatus: "approved",
       sessionStatus: "active",
       sessionId: "s1",
+      shiftUserId: "u",
+      authToken: TOKEN,
       organizationId: "o1",
       eventQueue: [],
       ...opts.store,
@@ -295,11 +300,11 @@ describe("captureTick (the real background.js)", () => {
 
   it("the worker's own check keeps a pending account blocked, with the connection kept", async () => {
     const { store, captureTick, verifyAccount } = loadBackground("https://example.com/", {
-      store: { authToken: "at", refreshToken: "rt", approvalStatus: "approved" },
-      fetch: async () => reply({ authenticated: true, status: "pending", canTrack: false }),
+      store: { authToken: TOKEN, refreshToken: "rt", approvalStatus: "approved" },
+      fetch: async () => reply({ authenticated: true, status: "pending", canTrack: false, userId: "u" }),
     });
     expect(await verifyAccount()).toMatchObject({ status: "pending" });
-    expect(store).toMatchObject({ approvalStatus: "pending", authToken: "at" });
+    expect(store).toMatchObject({ approvalStatus: "pending", authToken: TOKEN, sessionStatus: "active" });
     await captureTick("test");
     expect(store.eventQueue).toEqual([]);
   });

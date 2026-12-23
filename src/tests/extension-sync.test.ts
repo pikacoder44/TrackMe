@@ -5,6 +5,8 @@ const require = createRequire(import.meta.url);
 
 interface QueuedEvent {
   idempotency_key: string;
+  session_id?: string;
+  user_id?: string;
 }
 type SendResult = { ok: true } | { ok: false; kind: "auth" | "offline" | "retry" };
 
@@ -18,9 +20,13 @@ const { createSyncEngine, backoffDelay } = require("../../extension/sync-engine.
   backoffDelay: (n: number) => number;
 };
 
+/** An access token of account "u1": events are only sent with their owner's token. */
+const TOKEN = `h.${Buffer.from(JSON.stringify({ sub: "u1" })).toString("base64url")}.s`;
+
 function setup(initial: Record<string, unknown> = {}) {
   const store: Record<string, unknown> = {
     sessionId: "session-1",
+    authToken: TOKEN,
     approvalStatus: "approved",
     eventQueue: [],
     ...initial,
@@ -49,7 +55,7 @@ function setup(initial: Record<string, unknown> = {}) {
   };
 }
 
-const ev = (n: number): QueuedEvent => ({ idempotency_key: `key-${n}` });
+const ev = (n: number): QueuedEvent => ({ idempotency_key: `key-${n}`, session_id: "session-1", user_id: "u1" });
 const queueKeys = (store: Record<string, unknown>) =>
   (store.eventQueue as QueuedEvent[]).map((e) => e.idempotency_key);
 
@@ -231,14 +237,14 @@ describe("per-session batching", () => {
 
   it("uploads each event under the shift it was recorded in, in order", async () => {
     const t = setup({ sessionId: "s2" });
-    const tag = (n: number, session?: string) => ({ ...ev(n), session_id: session });
-    for (const e of [tag(1, "s1"), tag(2, "s1"), tag(3, "s2"), tag(4)]) {
+    const tag = (n: number, session: string) => ({ ...ev(n), session_id: session });
+    for (const e of [tag(1, "s1"), tag(2, "s1"), tag(3, "s2"), tag(4, "s2")]) {
       await t.engine.appendEvent(e as QueuedEvent);
     }
     await t.engine.drain();
     expect(t.send.mock.calls.map((c) => [c[0], c[1].map((e) => e.idempotency_key)])).toEqual([
       ["s1", ["key-1", "key-2"]],
-      ["s2", ["key-3", "key-4"]], // untagged legacy event falls back to the current shift
+      ["s2", ["key-3", "key-4"]],
     ]);
   });
 

@@ -28,6 +28,8 @@ const viewAuthenticated = document.getElementById("view-authenticated");
 const formLogin = document.getElementById("form-login");
 const pairCodeInput = document.getElementById("pair-code");
 const btnDoLogin = document.getElementById("btn-do-login");
+const btnBrowserConnect = document.getElementById("btn-browser-connect");
+const chkAgree = document.getElementById("chk-agree");
 const btnSignOut = document.getElementById("btn-sign-out");
 
 const employeeNameEl = document.getElementById("employee-name");
@@ -60,6 +62,14 @@ const btnCloseAlert = document.getElementById("btn-close-alert");
 
 const syncDetail = document.getElementById("sync-detail");
 const syncStatus = document.getElementById("sync-status");
+
+// Both ways to connect stay off until the person agrees to what is recorded.
+function hasAgreed() {
+  btnBrowserConnect.disabled = btnDoLogin.disabled = !chkAgree.checked;
+  if (chkAgree.checked) return true;
+  showAlert("Read what TrackMe records and tick the box to connect.", "warning");
+  return false;
+}
 
 // Helper to show banners
 function showAlert(message, type = "error", duration = 5000) {
@@ -125,6 +135,9 @@ function renderUI() {
 
   viewAuth.classList.add("hidden");
   viewAuthenticated.classList.remove("hidden");
+  // The next connection, perhaps by someone else, asks again.
+  chkAgree.checked = false;
+  btnBrowserConnect.disabled = btnDoLogin.disabled = true;
 
   // Populate profile header
   if (employeeProfile) {
@@ -227,7 +240,7 @@ async function loadState() {
 
       inputServerUrl.value = serverUrl;
 
-      queueSize = Array.isArray(items.eventQueue) ? items.eventQueue.length : 0;
+      queueSize = self.TrackMeSync.ownEvents(items.eventQueue, authToken).length;
       lastSyncStatus = items.lastSyncStatus || "idle";
       lastSyncError = items.lastSyncError || null;
       lastCaptureTime = items.lastCaptureTime || null;
@@ -293,20 +306,26 @@ async function clearConnection() {
   currentStatus = "offline";
   sessionId = null;
   sessionStartedAt = null;
+  activityApp.textContent = "Web Browser";
+  activityTitle.textContent = "Waiting for activity...";
+  // Unsent events stay: they carry their owner and are sent only when that
+  // person connects again (sync-engine.js).
   await chrome.storage.local.set({
+    ...self.TrackMeSync.NO_SHIFT,
     authToken: "",
     refreshToken: "",
+    tokenExpiresAt: null,
     userProfile: null,
+    organizationId: null,
+    organizationName: null,
     approvalStatus: "unknown",
-    sessionId: null,
-    sessionStartedAt: null,
-    sessionStatus: "offline",
   });
 }
 
 // Pairing Handler: trade the one-time code from the website for a session
 async function handlePair(e) {
   e.preventDefault();
+  if (!hasAgreed()) return;
   const code = pairCodeInput.value.trim();
 
   if (!code) {
@@ -342,7 +361,7 @@ async function handlePair(e) {
   } catch (err) {
     showAlert(err.message, "error");
   } finally {
-    btnDoLogin.disabled = false;
+    btnDoLogin.disabled = !chkAgree.checked;
     btnDoLogin.textContent = "Connect";
   }
 }
@@ -350,10 +369,11 @@ async function handlePair(e) {
 // Browser sign-in: the worker opens the TrackMe sign-in window and stores the
 // session. This popup usually closes meanwhile; it shows the result if it stays open.
 function handleBrowserConnect() {
-  const btn = document.getElementById("btn-browser-connect");
+  if (!hasAgreed()) return;
+  const btn = btnBrowserConnect;
   btn.disabled = true;
   chrome.runtime.sendMessage({ type: "CONNECT_BROWSER" }, (result) => {
-    btn.disabled = false;
+    btn.disabled = !chkAgree.checked;
     if (chrome.runtime.lastError) result = null;
     if (result && result.ok) {
       showAlert("Connected.", "success", 3000);
@@ -460,7 +480,10 @@ async function handleTestConnection() {
 }
 
 if (formLogin) formLogin.addEventListener("submit", handlePair);
-document.getElementById("btn-browser-connect")?.addEventListener("click", handleBrowserConnect);
+btnBrowserConnect.addEventListener("click", handleBrowserConnect);
+chkAgree.addEventListener("change", () => {
+  btnBrowserConnect.disabled = btnDoLogin.disabled = !chkAgree.checked;
+});
 if (btnSignOut) btnSignOut.addEventListener("click", handleSignOut);
 
 btnSaveSettings.addEventListener("click", handleSaveSettings);
@@ -541,8 +564,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     renderUI();
   }
   if (changes.eventQueue) {
-    const queue = changes.eventQueue.newValue;
-    queueSize = Array.isArray(queue) ? queue.length : 0;
+    queueSize = self.TrackMeSync.ownEvents(changes.eventQueue.newValue, authToken).length;
     renderSyncStatus();
   }
   if (changes.lastSyncStatus) {

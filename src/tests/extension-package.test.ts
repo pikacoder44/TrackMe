@@ -48,6 +48,21 @@ describe("extension manifest", () => {
     }
   });
 
+  it("Chrome Web Store zip has manifest.json at the root, only production files and no development keys", async () => {
+    const file = (await buildPackage("store")) as string;
+    expect(path.basename(file)).toBe(`trackme-chrome-web-store-${source.version}.zip`);
+    const zip = await JSZip.loadAsync(fs.readFileSync(file));
+    expect(Object.keys(zip.files).sort()).toEqual([
+      "background.js", "icons/icon128.png", "icons/icon16.png", "icons/icon48.png",
+      "manifest.json", "popup.css", "popup.html", "popup.js", "sync-engine.js",
+    ]);
+    const manifest = JSON.parse(await zip.file("manifest.json")!.async("string"));
+    expect(manifest).toMatchObject({ version: source.version, permissions: source.permissions, minimum_chrome_version: "120" });
+    expect(manifest.host_permissions).toEqual(["<all_urls>"]);
+    expect(manifest.key).toBeUndefined();
+    expect(manifest.browser_specific_settings).toBeUndefined();
+  });
+
   it("background.js loads sync-engine.js with importScripts for the service worker", () => {
     const bg = fs.readFileSync(path.join(__dirname, "../../extension/background.js"), "utf8");
     expect(bg).toMatch(/importScripts\("sync-engine\.js"\)/);

@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "extension:build": "node scripts/build-extension.mjs",
+    "extension:store": "node scripts/build-extension.mjs store",
     "extension:lint": "web-ext lint --source-dir=extension"
   },
   "dependencies": {

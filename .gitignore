@@ -19,6 +19,8 @@
 
 # production
 /build
+# Chrome Web Store package (npm run extension:store)
+/release/
 
 # misc
 .DS_Store

@@ -1,6 +1,8 @@
-// Builds the browser-specific extension packages into /public.
+// Builds the extension packages. No argument: the two downloads in /public.
 //   trackme-extension.zip          Chrome, Edge, Brave (MV3 service worker)
 //   trackme-extension-firefox.zip  Firefox (MV3 event page)
+// Argument "store": only release/trackme-chrome-web-store-<version>.zip, for
+// uploading to the Chrome Web Store (manifest.json at the root, Chrome only).
 // Chrome rejects the MV2-style "background.scripts" key and Firefox does not
 // support "background.service_worker", so each package gets only its own.
 import fs from "node:fs";
@@ -22,6 +24,13 @@ export function buildManifest(source, target) {
       : { service_worker: worker };
   // "key" pins the Chrome extension id; Firefox does not accept it.
   if (target === "firefox") delete manifest.key;
+  if (target === "store") {
+    // The store refuses "key" on a first upload and assigns its own id.
+    delete manifest.key;
+    delete manifest.browser_specific_settings;
+    manifest.host_permissions = ["<all_urls>"]; // no localhost entry
+    manifest.minimum_chrome_version = "120"; // first version with 30 second alarms
+  }
   return manifest;
 }
 
@@ -40,27 +49,32 @@ export async function buildPackage(target) {
   );
   const zip = new JSZip();
   const date = new Date("2026-01-01T00:00:00Z"); // reproducible output
+  const store = target === "store";
   for (const file of listFiles(extensionDir).sort()) {
+    if (store && file === "icons/icon.svg") continue; // artwork source, never loaded
     const data =
       file === "manifest.json"
         ? JSON.stringify(buildManifest(source, target), null, 2) + "\n"
         : fs.readFileSync(path.join(extensionDir, file));
-    zip.file(`extension/${file}`, data, { date });
+    zip.file(store ? file : `extension/${file}`, data, { date, createFolders: !store });
   }
-  const name =
-    target === "firefox"
+  const name = store
+    ? `trackme-chrome-web-store-${source.version}.zip`
+    : target === "firefox"
       ? "trackme-extension-firefox.zip"
       : "trackme-extension.zip";
+  const dir = store ? path.join(root, "release") : outDir;
+  fs.mkdirSync(dir, { recursive: true });
   const bytes = await zip.generateAsync({
     type: "nodebuffer",
     compression: "DEFLATE",
   });
-  fs.writeFileSync(path.join(outDir, name), bytes);
-  return path.join(outDir, name);
+  fs.writeFileSync(path.join(dir, name), bytes);
+  return path.join(dir, name);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  for (const target of ["chrome", "firefox"]) {
+  for (const target of process.argv[2] === "store" ? ["store"] : ["chrome", "firefox"]) {
     console.log("built", await buildPackage(target));
   }
 }

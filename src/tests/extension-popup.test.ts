@@ -3,6 +3,7 @@ import { createRequire } from "module";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DISCLOSURE } from "@/components/install/activity-disclosure";
 
 const require = createRequire(import.meta.url);
 const dir = path.join(__dirname, "../../extension");
@@ -44,6 +45,7 @@ function loadPopup(send: Send = () => {}) {
 }
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const agree = () => el("chk-agree").click();
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 beforeEach(() => {
@@ -113,6 +115,7 @@ describe("extension popup", () => {
   it("the connect form exchanges the pairing code instead of reloading the popup", async () => {
     fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: "Code expired" }) });
     loadPopup();
+    agree();
     el<HTMLInputElement>("pair-code").value = "ABC123";
     el("form-login").dispatchEvent(new Event("submit", { cancelable: true }));
     await flush();
@@ -129,12 +132,54 @@ describe("extension popup", () => {
       cb({ ok: false, reason: "denied" });
     });
     await flush();
+    agree();
     el("btn-browser-connect").click();
     await flush();
     expect(sent.map((m) => m.type)).toContain("CONNECT_BROWSER");
     expect(el("alert-message").textContent).toBe("Connection cancelled.");
     expect(el("form-login")).toBeTruthy();
     expect(el("pair-code")).toBeTruthy();
+  });
+
+  describe("disclosure before connecting", () => {
+    it("says the same as the website, and links the privacy policy", () => {
+      loadPopup();
+      const text = el("disclosure").textContent!.replace(/\s+/g, " ");
+      for (const line of Object.values(DISCLOSURE).flat()) expect(text).toContain(line);
+      expect(el("disclosure").querySelector('a[href$="/privacy"]')).not.toBeNull();
+      expect(el("view-auth").contains(el("disclosure"))).toBe(true);
+    });
+
+    it("blocks both ways to connect until the box is ticked, even if the form is submitted directly", async () => {
+      const sent: string[] = [];
+      loadPopup((msg) => void sent.push(msg.type));
+      const buttons = ["btn-browser-connect", "btn-do-login"].map((id) => el<HTMLButtonElement>(id));
+      expect(buttons.every((b) => b.disabled)).toBe(true);
+      el<HTMLInputElement>("pair-code").value = "ABC123";
+      el("form-login").dispatchEvent(new Event("submit", { cancelable: true }));
+      buttons[0].disabled = false;
+      buttons[0].click();
+      await flush();
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(sent).not.toContain("CONNECT_BROWSER");
+      agree();
+      expect(buttons.some((b) => b.disabled)).toBe(false);
+      agree();
+      expect(buttons.every((b) => b.disabled)).toBe(true);
+    });
+
+    it("asks again after signing out", async () => {
+      loadPopup();
+      agree();
+      Object.assign(store, { authToken: "at", refreshToken: "rt" });
+      (0, eval)("loadState()");
+      await flush();
+      el("btn-sign-out").click();
+      await flush();
+      expect(el("view-auth").classList.contains("hidden")).toBe(false);
+      expect(el<HTMLInputElement>("chk-agree").checked).toBe(false);
+      expect(el<HTMLButtonElement>("btn-do-login").disabled).toBe(true);
+    });
   });
 
   describe("stored connection (the popup never refreshes by itself)", () => {

@@ -61,8 +61,9 @@ const connector = self.TrackMeSync.createBrowserConnector({
 });
 
 // Authenticated request: refreshes shortly before expiry and once on a 401.
-function authedFetch(serverUrl, path, options = {}) {
-  return auth.authedFetch(path, options, serverUrl);
+// With a userId it is sent as that account or not at all.
+function authedFetch(serverUrl, path, options = {}, userId) {
+  return auth.authedFetch(path, options, serverUrl, userId);
 }
 
 // Ask the server for the verified account state and store it. Approval
@@ -206,11 +207,17 @@ async function captureTick(reason = "tick") {
     "sessionStatus",
     "sessionId",
     "organizationId",
-    "eventQueue",
     "approvalStatus",
+    "authToken",
+    "shiftUserId",
   ]);
+  // Read together with the shift, so the owner is right even if someone else
+  // connects before this is stored.
+  const userId = self.TrackMeSync.tokenUserId(storage.authToken);
 
   if (
+    !userId ||
+    storage.shiftUserId !== userId ||
     storage.approvalStatus !== "approved" ||
     storage.sessionStatus !== "active" ||
     !storage.sessionId ||
@@ -223,6 +230,9 @@ async function captureTick(reason = "tick") {
     getActiveTab(),
     queryIdleState(),
   ]);
+  // Signed out, or someone else connected, while the tab was read: record nothing.
+  const { authToken } = await getStorage(["authToken"]);
+  if (self.TrackMeSync.tokenUserId(authToken) !== userId) return;
 
   const isActive = idleState === "active";
   const eventType = isActive ? "active_tick" : "idle_tick";
@@ -235,6 +245,7 @@ async function captureTick(reason = "tick") {
   const tick = {
     idempotency_key: generateUUID(),
     session_id: storage.sessionId,
+    user_id: userId,
     timestamp: new Date().toISOString(),
     is_active: isActive,
     event_type: eventType,
@@ -275,7 +286,7 @@ async function describeFailure(res) {
 }
 
 // Upload one batch. Called by the sync engine; it decides when and retries.
-async function sendBatch(sessionId, batch) {
+async function sendBatch(sessionId, batch, userId) {
   const { serverUrl } = await getStorage(["serverUrl"]);
   let res;
   try {
@@ -287,8 +298,11 @@ async function sendBatch(sessionId, batch) {
         method: "POST",
         body: self.TrackMeSync.buildSyncBody(sessionId, batch),
       },
+      userId,
     );
   } catch (err) {
+    // Not sent. The events stay for their owner.
+    if (err && err.accountChanged) return { ok: false, kind: "auth" };
     _wasOffline = true;
     return {
       ok: false,
@@ -331,12 +345,14 @@ const syncEngine = self.TrackMeSync.createSyncEngine({
 // ---- Follow the shift started on the web dashboard -----------------------
 // The server is the source of truth for the open shift. Without this the
 // extension only knew about shifts it started itself.
-async function fetchCurrentSession() {
+async function fetchCurrentSession(userId) {
   const { serverUrl } = await getStorage(["serverUrl"]);
   try {
     const res = await authedFetch(
       serverUrl || DEFAULT_SERVER_URL,
       "/api/v1/sessions/current",
+      {},
+      userId,
     );
     if (res.status === 401 || res.status === 403) {
       await verifyAccount();
@@ -351,7 +367,8 @@ async function fetchCurrentSession() {
       // Per-user revision: lets the reconciler ignore an older answer.
       attendance: data.attendance || null,
     };
-  } catch {
+  } catch (err) {
+    if (err && err.accountChanged) return { ok: false, kind: "auth" };
     _wasOffline = true;
     return { ok: false, kind: "offline" };
   }
@@ -361,6 +378,34 @@ const reconcileSession = self.TrackMeSync.createSessionReconciler({
   getStorage,
   setStorage,
   fetchCurrent: fetchCurrentSession,
+});
+
+// The end of a scheduled shift. The server ends it; this only says so, and only
+// from an answer the server just gave. With no connection nothing is shown.
+async function isViewingTrackMe() {
+  const { serverUrl } = await getStorage(["serverUrl"]);
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!tab || !tab.url) return false;
+  const focused = await chrome.windows.get(tab.windowId);
+  const url = new URL(tab.url);
+  return (
+    focused.focused === true &&
+    url.origin === new URL(serverUrl || DEFAULT_SERVER_URL).origin &&
+    /^\/(member|manager)\/?$/.test(url.pathname)
+  );
+}
+
+const notifyShift = self.TrackMeSync.createShiftNotifier({
+  getStorage,
+  setStorage,
+  isViewingTrackMe: () => isViewingTrackMe().catch(() => false),
+  show: (notice) =>
+    chrome.notifications.create(notice.key, {
+      type: "basic",
+      iconUrl: chrome.runtime.getURL("icons/icon128.png"),
+      title: "TrackMe",
+      message: notice.text,
+    }),
 });
 
 let _lastReconcileAt = 0;
@@ -380,6 +425,11 @@ async function reconcileSessionNow({ capture = true } = {}) {
     if (!authToken || approvalStatus !== "approved") return;
     _lastReconcileAt = Date.now();
     const outcome = await reconcileSession();
+    if (outcome.result.ok && !outcome.stale) {
+      const { session } = outcome.result;
+      await syncEngine.claimUnowned(outcome.userId, session && session.sessionId);
+      await notifyShift(outcome.result.attendance).catch(() => {});
+    }
     // Callers that record a tick themselves pass capture:false so one moment
     // never counts as two ticks.
     if (capture && outcome.startedTracking) {
@@ -521,9 +571,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         organizationId: data.organizationId || null,
         sessionStartedAt: data.sessionStartedAt || null,
         serverUrl: data.serverUrl || DEFAULT_SERVER_URL,
-        queueLength: Array.isArray(data.eventQueue)
-          ? data.eventQueue.length
-          : 0,
+        queueLength: self.TrackMeSync.ownEvents(data.eventQueue, data.authToken).length,
         lastSyncTime: data.lastSyncTime || null,
         lastSyncStatus: data.lastSyncStatus || "idle",
         lastSyncError: data.lastSyncError || null,

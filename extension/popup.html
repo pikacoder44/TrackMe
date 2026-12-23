@@ -28,7 +28,7 @@
           </div>
           <div class="brand-info">
             <span class="brand-title">TrackMe</span>
-            <span class="brand-subtitle">Telemetry Collector</span>
+            <span class="brand-subtitle">Activity tracking</span>
           </div>
         </div>
         <button
@@ -91,10 +91,30 @@
             Sign in on the TrackMe website to connect this browser.
           </div>
         </div>
+        <!-- Same sentences as src/components/install/activity-disclosure.tsx -->
+        <div id="disclosure" class="disclosure">
+          <p><strong>While you are clocked in and not on a break, TrackMe records:</strong></p>
+          <ul>
+            <li>The app or website name of your current tab, such as Gmail or github.com</li>
+            <li>The title of the page or window you have open</li>
+            <li>Whether you are active or idle, and the time</li>
+          </ul>
+          <p>This covers every site you open in this browser, including personal ones. Titles can show private details, such as an email subject.</p>
+          <p><strong>Managers of your team can see this activity and a productivity percentage worked out from it.</strong></p>
+          <p>TrackMe does not record what you type, screenshots, page contents or full page addresses.</p>
+          <p>
+            <a href="https://track-me-wine.vercel.app/privacy" target="_blank" class="auth-link">Privacy policy</a>
+          </p>
+          <label class="disclosure-agree">
+            <input type="checkbox" id="chk-agree" />
+            <span>I understand and agree to this tracking</span>
+          </label>
+        </div>
         <button
           type="button"
           id="btn-browser-connect"
           class="btn btn-primary btn-md"
+          disabled
         >
           <span>Connect to TrackMe</span>
         </button>
@@ -120,6 +140,7 @@
             id="btn-do-login"
             class="btn btn-primary btn-md"
             style="margin-top: 4px"
+            disabled
           >
             <span>Connect</span>
           </button>
