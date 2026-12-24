@@ -12,7 +12,7 @@ const OPERATOR = "Syed Muhammad Hashir Ali";
 const ADDRESS = "Ward #13, Muzaffargarh, Pakistan";
 const CONTACT = "pikaop125@gmail.com";
 // Pending: fill in before publishing (docs/PRIVACY_INFO_NEEDED.md).
-const EFFECTIVE = "[PENDING: DEPLOYMENT DATE]"; // the day this page first goes live, not the build date
+const EFFECTIVE = "2026-12-24"; // the day this page first goes live, not the build date
 
 const SECTIONS: { title: string; body: React.ReactNode }[] = [
   {
