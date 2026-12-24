@@ -36,6 +36,10 @@ vi.mock("@/lib/auth-rbac", () => ({
 
 import { login } from "@/app/auth/actions";
 
+// Made up for each run and only ever sent to the mocked sign-in: no account uses them.
+const TEST_PASSWORD = crypto.randomUUID();
+const WRONG_PASSWORD = crypto.randomUUID();
+
 function form(fields: Record<string, string>) {
   const f = new FormData();
   Object.entries(fields).forEach(([k, v]) => f.set(k, v));
@@ -57,18 +61,18 @@ beforeEach(() => {
 
 describe("login", () => {
   it("resolves a username on the server only; the user client never calls the lookup", async () => {
-    await expect(login(form({ username: "Azan", password: "secret1" }))).rejects.toThrow("NEXT_REDIRECT");
+    await expect(login(form({ username: "Azan", password: TEST_PASSWORD }))).rejects.toThrow("NEXT_REDIRECT");
     expect(mocks.adminRpc).toHaveBeenCalledWith("get_email_by_username", { p_username: "Azan" });
     expect(mocks.userRpc).not.toHaveBeenCalled();
-    expect(mocks.signIn).toHaveBeenCalledWith({ email: "real@x.io", password: "secret1" });
+    expect(mocks.signIn).toHaveBeenCalledWith({ email: "real@x.io", password: TEST_PASSWORD });
   });
 
   it("answers an unknown username and a wrong password with the same message and never returns the email", async () => {
     mocks.email.value = null;
-    const unknown = await login(form({ username: "ghost", password: "secret1" }));
+    const unknown = await login(form({ username: "ghost", password: TEST_PASSWORD }));
     mocks.email.value = "real@x.io";
     mocks.signIn.mockResolvedValue({ data: { user: null }, error: { message: "Invalid login credentials", status: 400, code: "invalid_credentials" } });
-    const wrong = await login(form({ username: "azan", password: "bad" }));
+    const wrong = await login(form({ username: "azan", password: WRONG_PASSWORD }));
     expect(unknown).toEqual({ error: "Invalid username or password" });
     expect(wrong).toEqual(unknown);
     expect(JSON.stringify([unknown, wrong])).not.toContain("real@x.io");
@@ -76,20 +80,20 @@ describe("login", () => {
   });
 
   it("still logs in by email without a username lookup", async () => {
-    await expect(login(form({ username: "me@x.io", password: "secret1" }))).rejects.toThrow("NEXT_REDIRECT");
+    await expect(login(form({ username: "me@x.io", password: TEST_PASSWORD }))).rejects.toThrow("NEXT_REDIRECT");
     expect(mocks.adminRpc).not.toHaveBeenCalledWith("get_email_by_username", expect.anything());
   });
 
   it("blocks after the limit with no lookup and no sign-in attempt", async () => {
     mocks.limit.value = false;
-    const res = await login(form({ username: "azan", password: "x" }));
+    const res = await login(form({ username: "azan", password: TEST_PASSWORD }));
     expect(res).toMatchObject({ error: expect.stringMatching(/Too many attempts/) });
     expect(mocks.signIn).not.toHaveBeenCalled();
     expect(mocks.adminRpc).not.toHaveBeenCalledWith("get_email_by_username", expect.anything());
   });
 
   it("counts per address and per identifier, with hashed keys", async () => {
-    await login(form({ username: "me@x.io", password: "bad" })).catch(() => {});
+    await login(form({ username: "me@x.io", password: WRONG_PASSWORD })).catch(() => {});
     const keys = mocks.adminRpc.mock.calls.filter((c) => c[0] === "rate_limit_hit").map((c) => c[1].p_key as string);
     expect(keys.some((k) => k.startsWith("login:ip:"))).toBe(true);
     expect(keys.some((k) => k.startsWith("login:id:"))).toBe(true);
@@ -99,15 +103,15 @@ describe("login", () => {
   it("fails closed when the counter breaks: no lookup, no sign-in", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.adminRpc.mockImplementation(async () => ({ data: null, error: { code: "XX000" } }));
-    const res = await login(form({ username: "me@x.io", password: "secret1" }));
+    const res = await login(form({ username: "me@x.io", password: TEST_PASSWORD }));
     expect(res).toMatchObject({ error: expect.stringMatching(/temporarily unavailable/) });
     expect(mocks.signIn).not.toHaveBeenCalled();
   });
 
   it("without the service role, username login is refused clearly; email login still works", async () => {
     mocks.hasAdmin.value = false;
-    expect(await login(form({ username: "azan", password: "x" }))).toMatchObject({ error: expect.stringMatching(/email/i) });
-    await expect(login(form({ username: "me@x.io", password: "secret1" }))).rejects.toThrow("NEXT_REDIRECT");
+    expect(await login(form({ username: "azan", password: TEST_PASSWORD }))).toMatchObject({ error: expect.stringMatching(/email/i) });
+    await expect(login(form({ username: "me@x.io", password: TEST_PASSWORD }))).rejects.toThrow("NEXT_REDIRECT");
   });
 
   it("never blames the person's details for an outage", async () => {
@@ -115,16 +119,16 @@ describe("login", () => {
     const outage = { error: expect.stringMatching(/can't reach the service/), safe: true };
     // What auth-js returns when the request never got an answer.
     mocks.signIn.mockResolvedValue({ data: { user: null }, error: { name: "AuthRetryableFetchError", message: "fetch failed", status: 0 } });
-    expect(await login(form({ username: "me@x.io", password: "secret1" }))).toEqual(outage);
+    expect(await login(form({ username: "me@x.io", password: TEST_PASSWORD }))).toEqual(outage);
     mocks.signIn.mockResolvedValue({ data: { user: null }, error: { message: "upstream", status: 502 } });
-    expect(await login(form({ username: "me@x.io", password: "secret1" }))).toEqual(outage);
+    expect(await login(form({ username: "me@x.io", password: TEST_PASSWORD }))).toEqual(outage);
     mocks.signIn.mockRejectedValue(new TypeError("fetch failed"));
-    expect(await login(form({ username: "me@x.io", password: "secret1" }))).toEqual(outage);
+    expect(await login(form({ username: "me@x.io", password: TEST_PASSWORD }))).toEqual(outage);
 
     mocks.signIn.mockClear();
     mocks.adminRpc.mockImplementation(async (fn: string) =>
       fn === "rate_limit_hit" ? { data: { allowed: true }, error: null } : { data: null, error: { message: "TypeError: fetch failed", code: "" } });
-    expect(await login(form({ username: "azan", password: "secret1" }))).toEqual(outage);
+    expect(await login(form({ username: "azan", password: TEST_PASSWORD }))).toEqual(outage);
     expect(mocks.signIn).not.toHaveBeenCalled();
   });
 });
