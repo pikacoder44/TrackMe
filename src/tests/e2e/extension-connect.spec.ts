@@ -151,7 +151,7 @@ test.describe("extension browser sign-in (web side)", () => {
     // No code without agreeing, then the page shows the disclosure and gives one.
     expect((await page.request.post("/api/v1/extension/pair")).status()).toBe(400);
     await page.goto("/extension");
-    await expect(page.getByText("Managers of your team can see this activity and a productivity percentage worked out from it.")).toBeVisible();
+    await expect(page.getByText("Managers of your team can see this activity and a productivity percentage worked out from it.").filter({ visible: true })).toBeVisible();
     const answer = page.waitForResponse("**/api/v1/extension/pair");
     await page.getByRole("button", { name: "Agree and get code" }).click();
     const pair = await answer;

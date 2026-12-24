@@ -20,12 +20,12 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
     body: (
       <p>
         TrackMe is a work tracking service run by {OPERATOR}, an individual based in Pakistan. This policy covers the TrackMe website and the TrackMe
-        extension for Google Chrome. Employers use TrackMe to record the working time and browser activity of their teams.
+        extension for Chrome, Firefox and Brave. Employers use TrackMe to record the working time and browser activity of their teams.
       </p>
     ),
   },
   {
-    title: "What the Chrome extension records",
+    title: "What the browser extension records",
     body: (
       <>
         <p>
@@ -37,7 +37,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           <li>The app or website name, worked out from the site you are on, such as Gmail.</li>
           <li>The site&apos;s host name, such as github.com.</li>
           <li>The title of the page or window. Titles can show private details, such as an email subject or a document name.</li>
-          <li>Whether you were active or idle. Chrome reports idle after 5 minutes without input, or when the screen is locked.</li>
+          <li>Whether you were active or idle. The browser reports idle after 5 minutes without input, and some browsers also when the screen is locked.</li>
           <li>The time, what caused the entry (such as a tab switch), and the shift it belongs to.</li>
         </ul>
         <p>
@@ -186,7 +186,8 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           The extension stores its sign-in, your name, email, team and shift status, the last page title, and entries not yet
           sent. Signing out of the extension stops tracking and removes all of this except unsent entries. Those wait for
           the same account to connect again and are never sent under another account. They are deleted after a day, the next
-          time the browser runs, or when you remove the extension.
+          time the extension runs, or when you remove the extension. Firefox turns the extension off when it restarts and
+          keeps this data until you add the extension again.
         </li>
       </ul>
     ),

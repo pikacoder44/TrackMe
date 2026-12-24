@@ -1,52 +1,57 @@
 import Link from "next/link";
-import { BrandLogo } from "@/components/ui/brand-mark";
-import { Download } from "lucide-react";
-import { ThemeToggle } from "@/components/dashboard/theme-toggle";
-import { createClient } from "@/lib/supabase/server";
+import { ChevronDown } from "lucide-react";
 import { ExtensionConnect } from "@/components/dashboard/extension-connect";
+import { ThemeToggle } from "@/components/dashboard/theme-toggle";
+import { DISCLOSURE } from "@/components/install/activity-disclosure";
+import { BrowserInstall } from "@/components/install/browser-install";
+import { BrandLogo } from "@/components/ui/brand-mark";
+import { createClient } from "@/lib/supabase/server";
+import manifest from "../../../extension/manifest.json";
 
-const setupSteps = [
+const QUESTIONS: { question: string; answer: React.ReactNode }[] = [
+  { question: "Is the extension free?", answer: <p><strong>Yes.</strong> Manual installation is free.</p> },
+  { question: "Do I need to create another account?", answer: <p><strong>No.</strong> Use your existing TrackMe account.</p> },
   {
-    title: "Download & unzip",
-    description: (
+    question: "Will my extension update automatically?",
+    answer: (
       <>
-        Click <strong>Download extension</strong>, open your Downloads folder,
-        and extract (unzip) the folder.
+        <p><strong>No.</strong> When there is a new version, download it from this page.</p>
+        <ul>
+          <li><strong>Chrome and Brave:</strong> replace the files in your folder, then click the <strong>reload arrow</strong> on the TrackMe card of the extensions page.</li>
+          <li><strong>Firefox:</strong> extract the new version, then repeat steps 3 to 6.</li>
+        </ul>
       </>
     ),
-    color: "",
   },
   {
-    title: "Open the extensions page",
-    description: (
+    question: "Which browsers are supported?",
+    answer: (
       <>
-        Open Google Chrome. Type <code>chrome://extensions</code> in
-        the address bar and press Enter.
+        <p><strong>Chrome, Firefox and Brave</strong> on a computer. Phones and tablets are not supported.</p>
+        <p>In Firefox you need to add TrackMe again after each restart.</p>
       </>
     ),
-    color: "",
   },
   {
-    title: "Turn on Developer mode",
-    description: (
+    question: "Is my browsing content recorded?",
+    // The same sentences people agree to before connecting.
+    answer: (
       <>
-        Switch on the <strong>Developer mode</strong> toggle in the top-right
-        corner of the page.
+        <p>{DISCLOSURE.intro}</p>
+        <ul>{DISCLOSURE.items.map((item) => <li key={item}>{item}</li>)}</ul>
+        <p>{DISCLOSURE.scope}</p>
+        <p><strong>{DISCLOSURE.access}</strong></p>
+        <p>{DISCLOSURE.limits}</p>
+        <p>Read more in the <Link href="/privacy" className="underline underline-offset-2">privacy policy</Link>.</p>
       </>
     ),
-    color: "",
   },
-  {
-    title: "Add the extension",
-    description: (
-      <>
-        Click <strong>Load unpacked</strong> in the top-left, pick the{" "}
-        <code>extension</code> folder you unzipped in Step 1, then click the
-        puzzle icon in the Chrome toolbar to pin TrackMe.
-      </>
-    ),
-    color: "",
-  },
+];
+
+const NEXT_STEPS: { title: string; body: React.ReactNode }[] = [
+  { title: "Open TrackMe", body: <>Click the <strong>TrackMe icon</strong> in your browser toolbar.</> },
+  { title: "Connect your account", body: <>Read what is recorded and tick the box. Then click <strong>Connect to TrackMe</strong> and sign in.</> },
+  { title: "Start your shift", body: <>Click <strong>Clock In</strong> on the TrackMe website. Tracking starts by itself.</> },
 ];
 
 export default async function ExtensionPage() {
@@ -63,7 +68,7 @@ export default async function ExtensionPage() {
             <BrandLogo />
           </Link>
           <nav className="flex items-center gap-2 sm:gap-3">
-            <Link href="/extension" aria-current="page" className="rounded-md bg-slate-100 px-3 py-2 text-sm font-medium text-slate-900">
+            <Link href="/extension" aria-current="page" className="hidden rounded-md bg-slate-100 px-3 py-2 text-sm font-medium text-slate-900 sm:block">
               Extension
             </Link>
             {user && (
@@ -75,57 +80,50 @@ export default async function ExtensionPage() {
           </nav>
         </header>
 
-        <section className="mx-auto grid max-w-6xl gap-10 px-5 pb-16 pt-10 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-end">
-          <div className="animate-rise">
-            <h1 className="max-w-xl text-4xl font-semibold leading-tight tracking-tight text-slate-950 sm:text-5xl">
-              Add TrackMe to Chrome
-            </h1>
-            <p className="mt-4 max-w-lg text-lg leading-8 text-slate-600">
-              Download the folder, add it to Chrome, and pin TrackMe so it&apos;s easy to find.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center gap-4">
-              <a
-                href="/trackme-extension.zip"
-                download
-                className="inline-flex h-12 items-center gap-2 rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--rail-bg)]"
-              >
-                <Download aria-hidden="true" className="size-4" />
-                Download extension
-              </a>
-              <p className="text-sm text-slate-500">For Google Chrome 120 or newer.</p>
-            </div>
-            <p className="mt-4 text-sm text-slate-600">
-              See what TrackMe records in the{" "}
-              <Link href="/privacy" className="underline underline-offset-2">privacy policy</Link>.
-            </p>
-          </div>
-          {user && (
-            <div className="animate-rise [&>div]:mt-0" style={{ "--i": 2 } as React.CSSProperties}>
-              <ExtensionConnect />
-            </div>
-          )}
-        </section>
+        <div className="animate-rise mx-auto max-w-6xl px-5 pt-10 pb-28 sm:px-8 sm:pt-14">
+          <h1 className="max-w-2xl text-4xl font-semibold leading-tight tracking-tight text-slate-950 sm:text-5xl">
+            Add TrackMe to your browser
+          </h1>
+          <p className="mt-4 max-w-xl text-lg leading-8 text-slate-600">
+            Choose your browser, download TrackMe, and follow the steps.
+          </p>
+          <p className="mt-3 text-sm text-slate-600 sm:hidden">On a phone? Open this page on your computer.</p>
+        </div>
       </div>
 
-      <section className="px-5 py-16 sm:px-8">
-        <div className="mx-auto max-w-3xl">
-          <h2 className="text-2xl font-semibold tracking-tight">Four quick steps</h2>
-          <ol className="mt-8">
-            {setupSteps.map((step, index) => (
-              <li key={step.title} className="relative flex gap-5 pb-8 last:pb-0">
-                {index < setupSteps.length - 1 && (
-                  <span aria-hidden="true" className="absolute top-10 bottom-0 left-5 w-px -translate-x-1/2 bg-slate-200" />
-                )}
-                <span className="relative z-10 flex size-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-card font-mono text-sm tabular-nums text-slate-700">
-                  {index + 1}
-                </span>
-                <div className="pt-1.5">
-                  <h3 className="font-medium">{step.title}</h3>
-                  <p className="mt-1 max-w-xl text-sm leading-6 text-slate-600">{step.description}</p>
-                </div>
+      <section aria-label="Install TrackMe" className="relative mx-auto -mt-16 max-w-6xl px-5 sm:px-8">
+        <BrowserInstall version={manifest.version} />
+      </section>
+
+      <section className="mx-auto max-w-6xl px-5 pt-16 sm:px-8 sm:pt-20">
+        <h2 className="text-2xl font-semibold tracking-tight text-slate-950">After you install it</h2>
+        <div className={user ? "mt-6 grid gap-8 lg:grid-cols-2" : "mt-6"}>
+          <ol className={user ? "grid content-start gap-6" : "grid gap-6 sm:grid-cols-3"}>
+            {NEXT_STEPS.map((step, index) => (
+              <li key={step.title} className="border-t-2 border-slate-200 pt-4">
+                <h3 className="font-medium"><span aria-hidden="true" className="mr-2 tabular-nums text-slate-500">{index + 1}</span>{step.title}</h3>
+                <p className="mt-1 text-sm leading-6 text-slate-600 [&_strong]:font-semibold [&_strong]:text-slate-900">{step.body}</p>
               </li>
             ))}
           </ol>
+          {user && <div className="[&>div]:mt-0"><ExtensionConnect /></div>}
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-3xl px-5 py-16 sm:px-8 sm:py-20">
+        <h2 className="text-2xl font-semibold tracking-tight text-slate-950">Questions</h2>
+        <div className="mt-6 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-card">
+          {QUESTIONS.map(({ question, answer }) => (
+            <details key={question} className="group">
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded-xl px-5 py-4 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                {question}
+                <ChevronDown aria-hidden="true" className="size-5 shrink-0 text-slate-500 transition-transform duration-150 group-open:rotate-180" />
+              </summary>
+              <div className="space-y-3 px-5 pb-5 text-sm leading-6 text-slate-600 [&_li]:mt-1 [&_strong]:font-semibold [&_strong]:text-slate-900 [&_ul]:list-disc [&_ul]:pl-5">
+                {answer}
+              </div>
+            </details>
+          ))}
         </div>
       </section>
     </main>

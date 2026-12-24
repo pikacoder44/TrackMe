@@ -1,8 +1,9 @@
 import { BrandLogo } from "@/components/ui/brand-mark";
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
-import { BrowserSteps } from '@/components/install/browser-steps'
+import { BrowserInstall } from '@/components/install/browser-install'
 import { ArrowLeft, CheckCircle2 } from 'lucide-react'
+import manifest from '../../../extension/manifest.json'
 
 export default async function InstallPage(props: {
   searchParams?: Promise<{ registered?: string }>
@@ -31,7 +32,7 @@ export default async function InstallPage(props: {
         </div>
       </header>
 
-      <main className="flex-1 max-w-3xl mx-auto px-6 py-12 space-y-8 w-full">
+      <main className="flex-1 max-w-6xl mx-auto px-6 py-12 space-y-8 w-full">
         {isRegistered && (
           <div className="p-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-950 dark:text-emerald-200 flex items-start gap-3 ">
             <CheckCircle2 className="h-5 w-5 text-emerald-700 dark:text-emerald-400 mt-0.5 shrink-0" />
@@ -45,14 +46,14 @@ export default async function InstallPage(props: {
         )}
 
         <div className="space-y-3">
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Install the TrackMe extension for Chrome</h1>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Install the TrackMe extension</h1>
           <p className="max-w-2xl text-base leading-7 text-slate-600">
-            The extension runs in Google Chrome and tracks your activity during a shift. See what it records in the{" "}
+            The extension tracks your activity during a shift. Choose your browser and follow the steps. See what it records in the{" "}
             <Link href="/privacy" className="underline underline-offset-2">privacy policy</Link>.
           </p>
         </div>
 
-        <BrowserSteps />
+        <BrowserInstall version={manifest.version} />
 
         <div className="p-6 rounded-lg border bg-card flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="space-y-1 text-center sm:text-left">

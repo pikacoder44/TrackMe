@@ -1,7 +1,7 @@
 # Production release checklist (migrations 00026 to 00035: done)
 
-> **For the next release (00036, 00037, extension 1.1.1) follow
-> [DEPLOYMENT.md, "This release"](DEPLOYMENT.md#this-release-access-hardening-migrations-00036-and-00037---not-applied-yet)
+> **00036 is applied too (December 24, 2026): do not run it again. 00037 is not applied and optional. For the next deploy
+> follow [DEPLOYMENT.md, "Access hardening"](DEPLOYMENT.md#access-hardening-migrations-00036-and-00037), from step 5,
 > instead of steps 6 and 7 here.** Steps 0 and 8, and "If something fails" for the older migrations, still apply.
 
 **State on 2026-12-24:** migrations 00026 to 00035 are applied to the hosted project and verified, 18 of 18 checks

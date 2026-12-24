@@ -75,8 +75,10 @@ A manager could widen or switch off their team's schedule, clock in, and put it 
 
 Reproduced two faults: someone added to a team during a save clocked in under the old hours, and an approval landing in the middle of a clock-in skipped the schedule rules. Every command now holds the team's schedule in shared mode, and the rules no longer depend on the first membership check.
 
-## Hardening pass (00036 and 00037, not applied to hosted)
+## Hardening pass (00036 applied to hosted, 00037 not applied)
 
+- State: migration 00036 was applied to hosted Supabase on December 24, 2026, and all 8 verification checks passed. The
+  application commit `e5e05e6` is deployed to production. Migration 00037 (optional indexes) remains unapplied.
 - Database: the gaps listed in `docs/DEPLOYMENT.md`, "Access hardening".
 - Privacy: app name and window title are no longer sent to a manager's browser for offline or on-break people, and
   full addresses in Chrome's title-less pages are reduced to the host, in the extension and on the server.

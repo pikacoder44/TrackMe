@@ -49,7 +49,7 @@ describe("privacy policy", () => {
   it("covers every required topic and the facts people must not miss", () => {
     const text = pageText(renderToStaticMarkup(<PrivacyPage />));
     for (const title of [
-      "What the Chrome extension records", "Why it is used", "How it is processed", "Who can see it", "Sharing",
+      "What the browser extension records", "Why it is used", "How it is processed", "Who can see it", "Sharing",
       "How long it is kept", "Security", "Your choices and deletion requests", "Contact",
     ]) expect(text).toContain(title);
     expect(text).toContain("The title of the page or window");

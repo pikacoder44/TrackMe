@@ -3,7 +3,7 @@
 Multi-team work tracking. Members clock in and out on the website, a browser
 extension records activity while they work, and managers review their team's
 hours. Built with Next.js 16 (App Router), Supabase (PostgreSQL, Auth, Realtime)
-and a Manifest V3 extension for Google Chrome.
+and a Manifest V3 extension for Chrome, Firefox and Brave.
 
 ## Roles
 
@@ -82,10 +82,11 @@ npm run extension:store   # writes release/trackme-chrome-web-store-<version>.zi
 npm run extension:lint
 ```
 
-Google Chrome (120 or newer) is the only supported browser for the first release.
+Chrome (120 or newer) and Brave use `trackme-extension.zip`, Firefox uses `trackme-extension-firefox.zip`.
 Unzip `trackme-extension.zip` and choose its `extension` folder with **Load unpacked**;
-reload the extension after every rebuild. The Firefox package is still built but is not
-supported. The store package is for uploading to the Chrome Web Store only: see
+reload the extension after every rebuild. In Firefox, open
+`about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and choose `manifest.json`; Firefox drops it at
+every restart. The store package is for uploading to the Chrome Web Store only: see
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#chrome-web-store-package).
 
 ## Testing

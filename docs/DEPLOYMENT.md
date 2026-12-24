@@ -1,12 +1,12 @@
 # Deployment guide
 
-> **Hosted is already at 00035. Do not run 00020 to 00035, or their rollbacks, again.** For this release, follow only
-> [This release](#this-release-access-hardening-migrations-00036-and-00037---not-applied-yet), at the end. Everything
+> **Hosted is already at 00036. Do not run 00020 to 00036 again, nor the rollbacks of 00020 to 00035.** Only 00037
+> (optional indexes) is not applied. The latest rollout is recorded in [Access hardening](#access-hardening-migrations-00036-and-00037), at the end. Everything
 > before it records earlier rollouts and explains the settings.
 > The record of the 00026 to 00035 rollout: [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md).
 
 Everything here was checked on a local PostgreSQL and a local Supabase Auth and
-PostgREST stack (`npm run test:db`, `npm run test:e2e`). Nothing was run against
+PostgREST stack (`npm run test:db`, `npm run test:e2e`). These tests never touch
 a hosted project. Steps marked **hosted check** must be confirmed there.
 
 ## Application versions
@@ -390,9 +390,8 @@ redirect address is stored (in the existing `extension_pairing_codes` table). En
   add-on id. Add more (for example a Chrome Web Store id) with `EXTENSION_REDIRECT_ORIGINS`, comma separated, https only.
 - Rate limits: 10 approvals per person per 15 minutes; 30 code exchanges per address per 15 minutes.
 - Approval is unchanged: a pending account can connect, but the server still refuses tracking until it is approved.
-- Browser limits: verified in Chromium only. Brave uses the same code path but was not run. The Firefox redirect host
-  is derived from the documented rule and was not run in Firefox; if Firefox shows a different address, set it in
-  `EXTENSION_REDIRECT_ORIGINS`. The sign-in runs in the service worker because the popup closes when the window opens;
+- Browsers: `src/tests/e2e/extension-browsers.spec.ts` installs the published zips in the real Chrome, Brave and Firefox, signs
+  in and records (run with Chrome 159, Brave 159 and Firefox 162; a browser that is not installed is skipped). The sign-in runs in the service worker because the popup closes when the window opens;
   if the browser stops the worker mid-sign-in, select Connect again.
 - A wrong verifier does not use up a code (it simply finds nothing); the 60 second life and the per-address limit bound guessing.
 
@@ -485,7 +484,7 @@ system can hide notifications (for example Do Not Disturb), and the extension ca
 
 ### Chrome Web Store package
 
-The first release supports Google Chrome (120 or newer) only. `npm run extension:store` writes
+The store package is for Google Chrome (120 or newer) only; `/extension` also offers Firefox and Brave by hand. `npm run extension:store` writes
 `release/trackme-chrome-web-store-<version>.zip` (not committed; the same source gives the same file). It differs from the
 `public/trackme-extension.zip` download: `manifest.json` is at the root, and `key`, the Firefox settings, the localhost
 host entry and the unused `icon.svg` are left out. Do not use it with **Load unpacked**: without `key`, Chrome gives it another id
@@ -516,13 +515,18 @@ Before 833cd19 the extension also sent page addresses. Check hosted for old rows
 select count(*) from public.activity_events where payload ? 'url';   -- expected 0
 ```
 
-## This release: access hardening (migrations 00036 and 00037) - not applied yet
+## Access hardening (migrations 00036 and 00037)
 
-Follow this section from top to bottom. The label says where you do the step: **[Supabase]** SQL editor or dashboard,
-**[Terminal]** your computer, **[Vercel]**, **[Browser]**, **[Chrome Web Store]**. Every step is manual; nothing here
-has been run against a hosted service.
+| Part | State |
+|---|---|
+| Migration 00036 | **Applied to hosted Supabase on December 24, 2026.** All 8 verification checks passed. Do not run it again |
+| Application | Commit `e5e05e6` is deployed to production |
+| Migration 00037 | **Not applied.** Optional, see step 5 |
 
-`00036_access_hardening.sql` closes gaps that direct API calls reach:
+Steps 1 to 4 are the record of 00036. The later steps also serve the next deploy. The label says where a step is done:
+**[Supabase]** SQL editor or dashboard, **[Terminal]** your computer, **[Vercel]**, **[Browser]**, **[Chrome Web Store]**.
+
+`00036_access_hardening.sql` closed gaps that direct API calls reached:
 
 - A rejected manager whose membership still says approved can no longer read team data or decide join requests.
 - People still waiting or rejected no longer see teammates' profiles and email addresses.
@@ -535,22 +539,22 @@ has been run against a hosted service.
 - Whoever loses access to a team, also a manager removed by a super admin, has their open shift there ended, paid once
   and recorded.
 
-It needs 00020 to 00034 and changes no existing row. The app that is live now and the new one both work before and after
-it, so it does not depend on the deploy. Apply it first: it closes the gaps without waiting for the app.
+It needs 00020 to 00034 and changed no existing row. The app before and after `e5e05e6` works with it.
 
 `00037_query_indexes.sql` adds six indexes and changes no rule. It is optional and can wait.
 
-**Never run 00026 to 00035 again, and never use `supabase db push`**: the hosted project was changed by hand, its
+**Never run 00026 to 00036 again, and never use `supabase db push`**: the hosted project was changed by hand, its
 migration history does not list these files, and a push would run them again.
 
-### Step 1. Backup [Terminal]
+### Step 1. Backup before a migration [Terminal]
 
-The Free plan has no backups. From a trusted computer: `pg_dump "<connection string>" -Fc -f trackme-before-00036.dump`.
+The Free plan has no backups. From a trusted computer: `pg_dump "<connection string>" -Fc -f trackme-backup.dump`.
 The file holds personal data: store it encrypted, outside this repository.
 
-### Step 2. Pre-checks [Supabase]
+### Step 2. Pre-checks of 00036 (record) [Supabase]
 
-Both are read only. Run them in the SQL editor.
+These belong before 00036, which is applied: there is nothing left to do here. They stay because
+`scripts/test-release-00036.sh` reads them from this file.
 
 ```sql
 -- 1. Managers who lose team access. Every row should be someone you rejected or have not approved.
@@ -564,10 +568,10 @@ select pg_get_functiondef(f::regprocedure) from unnest(array['public.get_user_ro
   'public.profiles_protect()', 'public.organizations_protect()']) as f;
 ```
 
-| Check | Expected | If not |
+| Check | Expected before 00036 | If not |
 |---|---|---|
-| 1 | No rows, or only people you rejected or never approved | Someone in the list should keep access: **do not apply 00036 yet.** Still `pending`: approve them on `/admin`. Already `rejected`: `/admin` cannot change that back, see below. Then run the check again |
-| 2 | Three function definitions. Save the output in a file | An error `function ... does not exist` means the database is not at 00035: **stop**, do not apply |
+| 1 | No rows, or only people you rejected or never approved | Someone in the list should keep access. Still `pending`: approve them on `/admin`. Already `rejected`: `/admin` cannot change that back, see below. Then run the check again |
+| 2 | Three function definitions. Save the output in a file | An error `function ... does not exist` means the database is not at 00035 |
 
 Only for a rejected manager you do want back. This **changes data**, one account, so be sure of the id:
 
@@ -578,33 +582,20 @@ where id = '<user_id from check 1>' and role::text = 'manager' and approval_stat
 
 A row whose `role` is not `manager` means the account itself is wrong: stop and find out why.
 
-00036 also replaces the function that answers join requests. Save its present version too (read only, one definition):
+00036 also replaced the function that answers join requests. This read the version before it (one definition):
 
 ```sql
 -- 00036 save
 select pg_get_functiondef('public.manager_set_member_approval(uuid,public.approval_status)'::regprocedure);
 ```
 
-### Step 3. Apply 00036 [Supabase]
+### Step 3. 00036: applied, nothing to run [Supabase]
 
-1. Use a quiet moment. Open a new query in the SQL editor.
-2. Type `begin; set local lock_timeout = '5s';`, paste the whole file `supabase/migrations/00036_access_hardening.sql`
-   under it, and end with `commit;`. Run it once, as one query.
-3. Success is "Success. No rows returned". On any error nothing is applied. `lock timeout`: run the same query again
-   later. `Apply 00020 to 00034 first.`: stop, the database is not in the expected state.
+Applied to hosted Supabase on December 24, 2026. **Do not run it again.**
 
-The same from a terminal, instead of the editor:
+### Step 4. Verify 00036 (passed, 8 of 8) [Supabase]
 
-```sh
-psql "<connection string>" -X -v ON_ERROR_STOP=1 --single-transaction \
-  -c "set local lock_timeout = '5s'" -f supabase/migrations/00036_access_hardening.sql
-```
-
-Do not write anything into the migration history. Running the file a second time is harmless.
-
-### Step 4. Verify 00036 [Supabase]
-
-Read only. Every row must say `true`.
+Read only, so it can be repeated at any time. Every row must say `true`.
 
 ```sql
 -- 00036 verify
@@ -629,13 +620,19 @@ union all select 'nobody calls the trigger function',
 union all select 'attendance is ready', public.attendance_ready();
 ```
 
-Then open the live app as a manager and as a member: the team list, names and history still load.
-Any `false`, or a page that no longer loads: undo it (below) and keep the output.
+If a row ever says `false`, someone changed the database by hand: keep the output and find out what changed.
 
-### Step 5. Apply 00037 (optional) [Supabase]
+### Step 5. 00037, not applied (optional) [Supabase]
 
-Same way as step 3, with `supabase/migrations/00037_query_indexes.sql`. Clock-ins wait while the indexes are built, well
-under a second at the present size. Check (read only):
+The app works the same without it; the indexes matter once the tables grow. When you decide to add them:
+
+1. Use a quiet moment. Open a new query in the SQL editor.
+2. Type `begin; set local lock_timeout = '5s';`, paste the whole file `supabase/migrations/00037_query_indexes.sql` under
+   it, and end with `commit;`. Run it once, as one query.
+3. Success is "Success. No rows returned". On any error nothing is applied. `lock timeout`: run the same query again later.
+
+Do not write anything into the migration history. Clock-ins wait while the indexes are built, well under a second at the
+present size. Check (read only):
 
 ```sql
 -- 00037 verify
@@ -646,8 +643,10 @@ select count(*) = 6 as ok from pg_indexes where schemaname = 'public' and indexn
 
 ### Step 6. Deploy the app [Terminal] [Vercel]
 
+`e5e05e6` is deployed. For the next deploy:
+
 1. **[Vercel]** Settings > Environment Variables, Production: the values in [Environment variables](#environment-variables)
-   are set, and `SUPABASE_SERVICE_ROLE_KEY` has no `NEXT_PUBLIC_` prefix. This release adds none.
+   are set, and `SUPABASE_SERVICE_ROLE_KEY` has no `NEXT_PUBLIC_` prefix. `e5e05e6` added none.
 2. **[Vercel]** Settings > Git: see whether `main` deploys by itself. If it does, **the push below is the deploy**.
 3. **[Terminal]** `npx tsc --noEmit && npm run lint && npm test && npm run build`, then review and commit without the
    private release scripts: `git add -A -- ':!supabase/release'`, `git status`, `git commit`, `git push origin main`.
@@ -662,7 +661,7 @@ select count(*) = 6 as ok from pg_indexes where schemaname = 'public' and indexn
 
 ### Step 7. Extension 1.1.1 [Browser] [Chrome Web Store]
 
-Deploying the app also publishes the new download, `/trackme-extension.zip`. Changes since 1.1.0: page addresses in
+The deployed app already offers version 1.1.1 on `/extension`; every deploy publishes the packages in `public/`. Changes since 1.1.0: page addresses in
 titles are cut to the site name, the sign-in is sent only to the server that issued it, and each upload carries the time
 it was sent. No new permission. Version 1.1.0 keeps working with the new app, and 1.1.1 with the old one, so
 members can update one at a time.
@@ -699,12 +698,12 @@ gives 0, and `select last_run_at > now() - interval '3 minutes' from public.shif
 
 ### Undo
 
-- **App:** promote the previous Vercel deployment. It works with 00036 and 00037 applied.
-- **00037:** run `supabase/rollbacks/00037_query_indexes.down.sql` between `begin;` and `commit;`. Only pages get slower.
-- **00036:** the same with `supabase/rollbacks/00036_access_hardening.down.sql`. **This opens every gap listed above
+- **App:** promote the previous Vercel deployment. It works with 00036 applied, with or without 00037.
+- **00037** (once applied): run `supabase/rollbacks/00037_query_indexes.down.sql` between `begin;` and `commit;`. Only pages get slower.
+- **00036** (only if it must go): the same with `supabase/rollbacks/00036_access_hardening.down.sql`. **This opens every gap listed above
   again.** If the functions you saved in step 2 differ from the ones in that file, run your saved versions after it. Shifts
   that ended with a membership stay ended. Undo 00036 before any older migration.
 
-Before this document was written, steps 2 to 5 and the undo ran with `scripts/test-release-00036.sh`, which reads the SQL
+Before the rollout, 00036, 00037, the checks and the undo ran with `scripts/test-release-00036.sh`, which reads the SQL
 above from this file, on throwaway `supabase/postgres` 17.4.1.054 and 15.8.1.060 databases at 00035. Hosted may differ
-where it was changed by hand, which is what step 4 looks for.
+where it was changed by hand, which is what step 4 looks for: it passed there on December 24, 2026.
