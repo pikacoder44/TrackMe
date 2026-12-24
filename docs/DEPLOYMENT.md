@@ -680,9 +680,25 @@ should still arrive: Supabase Realtime uses the same rules and was not part of t
 
 1. **[Vercel]** Settings > Environment Variables, Production: the values in [Environment variables](#environment-variables)
    are set, and `SUPABASE_SERVICE_ROLE_KEY` has no `NEXT_PUBLIC_` prefix. `e5e05e6` added none.
-2. **[Vercel]** Settings > Git: see whether `main` deploys by itself. If it does, **the push below is the deploy**.
-3. **[Terminal]** `npx tsc --noEmit && npm run lint && npm test && npm run build`, then review and commit without the
-   private release scripts: `git add -A -- ':!supabase/release'`, `git status`, `git commit`, `git push origin main`.
+2. **[Vercel]** Settings > Git: see whether `main` deploys by itself. If it does, **the merge into `main` below is the deploy**.
+3. **[Terminal]** `npx tsc --noEmit && npm run lint && npm test && npm run build`, then review and commit. Name every file
+   you stage. Never use `git add -A`, `git add .` or `git commit -a`: `.claude/`, `skills-lock.json` and
+   `supabase/release/` (private release scripts) must stay out of Git.
+   ```sh
+   git status --short                    # what changed
+   git diff --check                      # prints nothing
+   git add -- <file> <file>              # only the files of this change, one by one
+   git diff --cached --name-only         # exactly those files
+   git diff --cached --name-only | grep -E '^(\.claude/|skills-lock\.json$|supabase/release/)'   # prints nothing
+   git diff --cached                     # read it all: no secrets, nothing unexpected
+   ```
+   If a private file is listed, take it out with `git restore --staged -- <file>`. Then:
+   - Commit on the current feature branch, not on `main`: `git branch --show-current` shows which one it is, then
+     `git commit`.
+   - After approval, push it to the remote branch of the same name: `git push -u origin HEAD`.
+   - Merge it into `main` through the project's normal review process. Do not push to `main` directly.
+   - Deploy only after the required checks have passed and the deploy is approved. If `main` deploys by itself (item 2),
+     both must be done before the merge.
 4. **[Vercel]** Wait for the production deployment to be **Ready**. Note the previous one: "Promote to Production" on it
    is the way back.
    `vercel.json` sets the function region to Singapore (`sin1`), next to the database. It ships together with the text

@@ -4,9 +4,12 @@
 > follow [DEPLOYMENT.md, "Access hardening"](DEPLOYMENT.md#access-hardening-migrations-00036-and-00037), from step 5,
 > instead of steps 6 and 7 here.** Steps 0 and 8, and "If something fails" for the older migrations, still apply.
 
-**State on 2026-12-24:** migrations 00026 to 00035 are applied to the hosted project and verified, 18 of 18 checks
-passed (reported by the owner; `supabase/release/verification-supabase-editor.sql`). **Do not run them again.** Skip
-steps 2 and 4.
+**State on 2026-12-24:** migrations 00026 to 00035 are applied to the hosted project. The owner reported 18 of 18 checks
+passed, from a private script that is not in this repository. **Do not run the migrations again.** Skip steps 2 and 4.
+
+To check the hosted database again, use only what is in this repository: step 5 below for 00026 to 00035, then
+[step 4 of "Access hardening"](DEPLOYMENT.md#step-4-verify-00036-passed-8-of-8-supabase) for 00036. The files they check
+are in `supabase/migrations/`.
 
 Every query is run by you in the Supabase SQL editor. Queries marked "read only" change nothing. Background for each migration is in
 [DEPLOYMENT.md](DEPLOYMENT.md). Do not run 00020 to 00025 again.
@@ -104,7 +107,12 @@ of that file is applied: stop, do not continue with the next one.
 00027 builds an index on `activity_events`; activity upload waits meanwhile, so use a quiet time.
 If 00029 says `pg_cron is not available`, turn it on under Database > Extensions, then run 00029 and 00031 again.
 
-## 5. Verify the database and the schedule job - PASSED 18/18
+## 5. Verify the database and the schedule job
+
+Can be repeated at any time. These are not the 18 private checks named at the top, so that result does not cover them:
+compare each answer with the comment next to it. If one differs, stop, keep the output and find out what changed. Do not
+run a migration again to repair it. All queries only read, except `notify`, which asks the API to reload its schema and
+changes no data.
 
 ```sql
 select public.attendance_ready();                                              -- true
@@ -130,7 +138,7 @@ where jobid = (select jobid from cron.job where jobname = 'trackme-close-due-shi
 order by start_time desc limit 5;                                                        -- succeeded, one a minute
 ```
 
-- [ ] Run the counts of step 2 again. They may only be higher (people keep working), never lower.
+- [ ] If you saved the counts of step 2, run them again. They may only be higher (people keep working), never lower.
 
 ## 6. Deploy
 
