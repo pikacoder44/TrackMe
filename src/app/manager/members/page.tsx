@@ -7,15 +7,13 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { isJoinRequest, listOtherManagers, listPendingWorkApprovals } from "@/lib/manager-work";
+import { isJoinRequest, listPendingWorkApprovals } from "@/lib/manager-work";
 import { formatHoursMinutes } from "@/lib/work-hours";
 import { ApprovalActionButtons } from "@/components/dashboard/approval-action-buttons";
 import { PendingApprovals, type PendingMember } from "@/components/dashboard/pending-approvals";
 import { ExtensionUpdateNotice } from "./extension-update-notice";
-import { getShiftSchedule } from "@/lib/shift-schedule";
 import { InvitePanel } from "./invite-panel";
 import { SentInvitations, type SentInvitation } from "./sent-invitations";
-import { SelfApprovalNote } from "./self-approval-note";
 import { TeamRoster } from "./team-roster";
 
 interface MemberProfile {
@@ -49,7 +47,7 @@ export default async function TeamPage() {
     );
   }
 
-  const [membersResult, manual, orgResult, invitationsResult, schedule, otherManagers] = await Promise.all([
+  const [membersResult, manual, orgResult, invitationsResult] = await Promise.all([
     supabase
       .from("organization_members")
       .select("id, user_id, approval_status, created_at")
@@ -58,8 +56,6 @@ export default async function TeamPage() {
     listPendingWorkApprovals(supabase, [selected.id]),
     supabase.from("organizations").select("team_code").eq("id", selected.id).maybeSingle(),
     supabase.rpc("list_org_invitations", { p_org: selected.id }),
-    getShiftSchedule(supabase, selected.id),
-    listOtherManagers(supabase, selected.id, user.id),
   ]);
   const memberships = membersResult.data ?? [];
   const profilesResult = memberships.length
@@ -162,11 +158,6 @@ export default async function TeamPage() {
       </Panel>
 
       <TeamRoster organizationId={selected.id} members={roster} failed={failed} />
-      {schedule?.enabled && otherManagers && (
-        <Panel id="your-shifts" title="Your own shifts">
-          <SelfApprovalNote otherManagers={otherManagers} linkToPage />
-        </Panel>
-      )}
       <ExtensionUpdateNotice />
       <InvitePanel organizationId={selected.id} teamCode={(orgResult.data?.team_code as string) ?? null} />
       <SentInvitations

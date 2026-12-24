@@ -1,6 +1,7 @@
 import { BrandLogo } from "@/components/ui/brand-mark";
 import { AuthSplit } from "@/components/ui/auth-aside";
 import Link from "next/link";
+import { LinkLabel } from "@/components/ui/pending";
 import { getRequestRole, getRequestSession } from "@/lib/request-session";
 import { InvitationsPanel } from "@/components/dashboard/invitations-panel";
 import { SignOutFormButton } from "@/components/dashboard/sign-out-button";
@@ -61,7 +62,7 @@ export default async function PendingPage() {
           href="/dashboard"
           className="inline-flex h-11 w-full items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          Check again
+          <LinkLabel>Check again</LinkLabel>
         </Link>
         <SignOutFormButton />
       </div>

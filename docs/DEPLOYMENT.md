@@ -1,8 +1,14 @@
 # Deployment guide
 
-> **Hosted is already at 00036. Do not run 00020 to 00036 again, nor the rollbacks of 00020 to 00035.** Only 00037
-> and 00038 (both optional, only for speed) are not applied. The latest rollout is recorded in [Access hardening](#access-hardening-migrations-00036-and-00037), at the end. Everything
-> before it records earlier rollouts and explains the settings.
+> **Production already has 00020 to 00038, including 00036, 00037 and 00038. There is no migration left to run: never run
+> any of them there again.** The resulting database structures were checked; the migration history was not, so it proves nothing.
+> The next release is the app only: [step 6](#step-6-deploy-the-app-terminal-vercel).
+>
+> **Database rollbacks are not part of a normal release or of an app rollback.** They are exceptional and need an impact
+> assessment first: see [Undo](#undo).
+>
+> The latest rollout is recorded in [Access hardening](#access-hardening-migrations-00036-and-00037), at the end. Everything
+> before it records earlier rollouts, in the words of that time, and explains the settings.
 > The record of the 00026 to 00035 rollout: [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md).
 
 Everything here was checked on a local PostgreSQL and a local Supabase Auth and
@@ -11,9 +17,11 @@ a hosted project. Steps marked **hosted check** must be confirmed there.
 
 ## Application versions
 
-- **Old app**: the last commit (`8bb30ff`). Calls the database tables and the
+As used in the record of the 00020 to 00024 rollout below:
+
+- **Old app**: commit `8bb30ff`. Calls the database tables and the
   anonymous helper functions directly.
-- **New app**: the current working tree. Attendance goes through database
+- **New app**: the version released with 00020 to 00024. Attendance goes through database
   functions, registration and username sign-in go through the server (service
   role), and invitations replace direct enrolment.
 
@@ -61,6 +69,8 @@ Reading it:
 - 00024 requires 00023 and refuses to run without it.
 
 ## Safe sequence
+
+**Record of the 00020 to 00024 rollout, which is done. Do not follow it on production.**
 
 1. **Prepare (no change):** back up the database. In Supabase Auth, turn on
    email confirmation (invitations only reach confirmed addresses). Set the
@@ -318,6 +328,9 @@ have read it.
 
 ## Recovery
 
+**Record of the plan for the 00020 to 00024 rollout. Do not run these rollbacks on production:** later migrations build on
+00020 to 00024. For a problem today, see [Undo](#undo).
+
 Take a full backup (or a point-in-time restore point) before step 2. The
 snapshots the migrations write (`attendance_lockdown_snapshot`,
 `security_cleanup_snapshot`) are what the rollbacks read: never delete them while
@@ -342,6 +355,8 @@ Rollback scripts were tested against local databases only (`src/tests/db`). Run
 one on hosted only after reading its first lines, which say what it restores.
 
 ## Final checklist
+
+**Record of the 00020 to 00024 rollout, which is done. The boxes are not open tasks.**
 
 Before anything:
 - [ ] Backup / restore point taken and its restore tested once.
@@ -371,8 +386,8 @@ browser activity tick: Working, Idle, On Break, Offline (shift open, no recent t
 `ACTIVITY_FRESH_SECONDS` (default 150, range 60-600) sets how long a tick counts as current.
 
 Migration `00026_latest_activity_ticks.sql` adds one read-only function (row security still applies) that returns
-the newest tick per member. It is optional: until it is applied the app uses a capped plain query. Apply it any time;
-roll back with `supabase/rollbacks/00026_latest_activity_ticks.down.sql`. Not applied automatically.
+the newest tick per member. It is applied in production: do not run it again. On a database without it the app uses a
+capped plain query.
 
 Limit: ticks carry the extension's own timestamp (there is no server-received column), so freshness trusts the
 browser clock. Ticks stamped more than a minute in the future are ignored.
@@ -401,7 +416,7 @@ redirect address is stored (in the existing `extension_pairing_codes` table). En
 
 | Step | File | Purpose | Needs |
 |---|---|---|---|
-| 1 | `00026_latest_activity_ticks.sql` | Newest activity per member in one query (optional, but not applied yet) | - |
+| 1 | `00026_latest_activity_ticks.sql` | Newest activity per member in one query (optional) | - |
 | 2 | `00027_shift_schedules.sql` | Schedule, extra time and scheduler tables; shifts end at their scheduled time | 00020-00025 |
 | 3 | `00028_team_management.sql` | End a shift, remove a member, worked hours per day, exceptions, app usage, member records | 00027 |
 | 4 | `00029_shift_scheduler_cron.sql` | Runs the clock-out job every minute with `pg_cron` | 00027 |
@@ -413,7 +428,7 @@ redirect address is stored (in the existing `extension_pairing_codes` table). En
 | 10 | `00035_daily_report_access.sql` | Daily reports: only approved managers of the team and super admins | 00024 |
 | 11 | Deploy the app | - | 1-10 |
 
-00030 replaces some functions of 00027 and 00028. If either of those is ever run again, run 00030 again after it.
+This order matters on a new database only. 00030 replaces some functions of 00027 and 00028.
 00032 replaces functions of 00027 and 00030, and 00033 one of 00027. 00034 replaces one of 00030. 00027 and 00030 refuse to run while 00032 is applied.
 
 
@@ -424,7 +439,7 @@ with a short message until the migrations are there.
 
 Before: take a restore point, and use a quiet moment. 00027 adds a column to `work_sessions` and builds a small index
 on `activity_events`; activity upload waits while the index is built (the extension keeps and resends it). If a
-statement times out, the transaction leaves nothing behind and the file can be run again.
+statement had timed out, the transaction would have left nothing behind.
 
 Check the hosted version first with `select version();`. These files were run on `supabase/postgres` 15.8.1.060 and
 17.4.1.054; on any other major version, run them on a copy first.
@@ -446,8 +461,7 @@ select count(*) from pg_policies where tablename = 'daily_reports' and permissiv
 notify pgrst, 'reload schema';                                      -- if the app does not see the new functions
 ```
 
-If 00029 prints "pg_cron is not available", turn on **Database > Extensions > pg_cron** in the Supabase dashboard and
-run 00029 again (safe to repeat). No environment variable, secret, public endpoint or Vercel cron is used. Without the
+00029 needed **Database > Extensions > pg_cron** turned on in the Supabase dashboard. No environment variable, secret, public endpoint or Vercel cron is used. Without the
 job, a shift still ends at the right time, but only when the member's page or extension next contacts the server;
 Settings shows managers a warning while the job is not reporting.
 
@@ -467,7 +481,9 @@ The clean-up of 00031 deletes from `cron.job_run_details` only, and only history
 `trackme-clean-cron-history`. Other jobs keep their history. If a TrackMe job is removed and created again (rolling back
 and re-applying 00029 or 00031), the rows of the old job id stay.
 
-Undo newest first, each file in one transaction with `ON_ERROR_STOP`; a file run out of order refuses. `00035_...down.sql` stands alone (it lets every team member read daily reports again). Then `00034_...down.sql`, then `00033_...down.sql`, then `00032_...down.sql` (put the previous app back first; waiting requests lapse, managers can widen their own hours alone again; it refuses while an open shift still depends on the old end), then `00031_...down.sql` (stops the clean-up only), `00030_...down.sql` (day-off shifts are allowed
+**Database rollback is exceptional: never part of an app rollback, and only after the impact assessment in [Undo](#undo).**
+00036 to 00038 are newer and come off first. Undo newest first, each file in one transaction with `ON_ERROR_STOP`; a file run out of order refuses.
+`00035_...down.sql` stands alone (it lets every team member read daily reports again). Then `00034_...down.sql`, then `00033_...down.sql`, then `00032_...down.sql` (put the previous app back first; waiting requests lapse, managers can widen their own hours alone again; it refuses while an open shift still depends on the old end), then `00031_...down.sql` (stops the clean-up only), `00030_...down.sql` (day-off shifts are allowed
 again without approval; extra shifts that are not over are cancelled, and someone working one is clocked out with their
 hours; put the previous app back first), `00029_...down.sql` (stops the job only), `00028_...down.sql`, `00027_...down.sql`. Rolling back
 00027 removes the functions only: saved schedules, extra time, shifts, time entries and the audit trail all stay, and
@@ -520,8 +536,9 @@ select count(*) from public.activity_events where payload ? 'url';   -- expected
 | Part | State |
 |---|---|
 | Migration 00036 | **Applied to hosted Supabase on December 24, 2026.** All 8 verification checks passed. Do not run it again |
-| Application | Commit `e5e05e6` is deployed to production |
-| Migration 00037 | **Not applied.** Optional, see step 5 |
+| Application | Commit `e5e05e6` was deployed to production. Which commit production serves now is not recorded here: see Vercel |
+| Migration 00037 | **Already present in production. Do not run it again.** All six indexes exist, are valid and match the file (checked December 24, 2026, step 5) |
+| Migration 00038 | **Already present in production. Do not run it again.** All three read rules have the new text (checked December 24, 2026, step 5b) |
 
 Steps 1 to 4 are the record of 00036. The later steps also serve the next deploy. The label says where a step is done:
 **[Supabase]** SQL editor or dashboard, **[Terminal]** your computer, **[Vercel]**, **[Browser]**, **[Chrome Web Store]**.
@@ -541,12 +558,17 @@ Steps 1 to 4 are the record of 00036. The later steps also serve the next deploy
 
 It needs 00020 to 00034 and changed no existing row. The app before and after `e5e05e6` works with it.
 
-`00037_query_indexes.sql` adds six indexes and changes no rule. It is optional and can wait.
+`00037_query_indexes.sql` adds six indexes and changes no rule. `00038_rls_once_per_query.sql` changes only how three read
+rules look up teams. Both are already present in production. **Do not run either again.** The checks looked at the resulting
+indexes, rules and function, not at the migration history: when and how they were applied is not recorded here. All migration
+files and their rollbacks stay in Git.
 
-**Never run 00026 to 00036 again, and never use `supabase db push`**: the hosted project was changed by hand, its
-migration history does not list these files, and a push would run them again.
+**Never run 00020 to 00038 again on production, and never use `supabase db push` there**: the hosted project was changed by
+hand and its migration history is not verified, so a push could run files again that are already in place.
 
-### Step 1. Backup before a migration [Terminal]
+### Step 1. Backup before a migration (record) [Terminal]
+
+The next app release needs no migration. This also serves any later database change.
 
 The Free plan has no backups. From a trusted computer: `pg_dump "<connection string>" -Fc -f trackme-backup.dump`.
 The file holds personal data: store it encrypted, outside this repository.
@@ -622,17 +644,12 @@ union all select 'attendance is ready', public.attendance_ready();
 
 If a row ever says `false`, someone changed the database by hand: keep the output and find out what changed.
 
-### Step 5. 00037, not applied (optional) [Supabase]
+### Step 5. 00037, already present in production: do not run it again [Supabase]
 
-The app works the same without it; the indexes matter once the tables grow. When you decide to add them:
+Checked directly on hosted Supabase on December 24, 2026: all six indexes exist, are valid, and their definitions match the
+file. To check again, run only the read-only query at the end of this step; it must say `true`.
 
-1. Use a quiet moment. Open a new query in the SQL editor.
-2. Type `begin; set local lock_timeout = '5s';`, paste the whole file `supabase/migrations/00037_query_indexes.sql` under
-   it, and end with `commit;`. Run it once, as one query.
-3. Success is "Success. No rows returned". On any error nothing is applied. `lock timeout`: run the same query again later.
-
-Do not write anything into the migration history. Clock-ins wait while the indexes are built, well under a second at the
-present size. Check (read only):
+The app works the same without the indexes; they matter once the tables grow. Check (read only):
 
 ```sql
 -- 00037 verify
@@ -641,28 +658,17 @@ select count(*) = 6 as ok from pg_indexes where schemaname = 'public' and indexn
   'time_entries_user_started_idx', 'time_entries_org_started_idx', 'time_entries_org_waiting_idx');
 ```
 
-### Step 5b. 00038, not applied (optional) [Supabase]
+### Step 5b. 00038, already present in production: do not run it again [Supabase]
 
-`00038_rls_once_per_query.sql` rewrites the read rules of `time_entries`, `work_sessions` and `activity_events` so the
+Checked directly on hosted Supabase on December 24, 2026: the three read rules are present with the expected team rules, the
+old rule text is replaced, and `get_user_org_ids()` passed its check. To check again, run only `00038 verify` below; it must
+say `true`.
+
+`00038_rls_once_per_query.sql` rewrote the read rules of `time_entries`, `work_sessions` and `activity_events` so the
 caller's teams are looked up once per query instead of once per row. The same people read the same rows
-(`src/tests/db/rls-once-per-query.db.test.ts` compares every role, before and after). It needs 00036, and works with or
-without 00037. Together they help most: on a throwaway PostgreSQL with 40 teams a team's activity went from 76 ms to
-4 ms and its entries from 12 ms to 1 ms. Without 00037 a member's own history became slightly slower (7 ms to 10 ms), so apply 00037 first.
-
-Check first (read only). Both must be `true`; otherwise stop, the project was changed by hand:
-
-```sql
--- 00038 pre-check
-select count(*) = 3 as rules_as_expected from pg_policies
- where schemaname = 'public' and cmd = 'SELECT' and permissive = 'PERMISSIVE'
-   and tablename in ('time_entries', 'work_sessions', 'activity_events')
-   and qual like '%is_org_member(organization_id)%' and qual like '%get_user_role(organization_id)%';
-select prosecdef and prosrc like '%organization_members%' and prosrc like '%user_id = auth.uid()%'
-   and has_function_privilege('authenticated', oid, 'execute') and has_function_privilege('anon', oid, 'execute') as ok
-  from pg_proc where oid = 'public.get_user_org_ids()'::regprocedure;
-```
-
-Run it like 00037, in one query between `begin; set local lock_timeout = '5s';` and `commit;`. Then:
+(`src/tests/db/rls-once-per-query.db.test.ts` compares every role, before and after). It needs 00036. Measured on a
+throwaway PostgreSQL with 40 teams, together with 00037: a team's activity went from 76 ms to 4 ms and its entries from
+12 ms to 1 ms. Without 00037 a member's own history became slightly slower (7 ms to 10 ms).
 
 ```sql
 -- 00038 verify
@@ -671,12 +677,12 @@ select count(*) = 3 as ok from pg_policies
    and qual like '%get_user_org_ids()%' and qual not like '%is_org_member%';
 ```
 
-Afterwards open Overview, Reports and a member page as a manager, and Work history as a member. Live updates on Overview
-should still arrive: Supabase Realtime uses the same rules and was not part of the local test.
+Not covered by the local test: Supabase Realtime uses the same rules. In the smoke test (step 8), check that live updates on
+Overview still arrive.
 
 ### Step 6. Deploy the app [Terminal] [Vercel]
 
-`e5e05e6` is deployed. For the next deploy:
+An app deploy runs no migration. For the next deploy:
 
 1. **[Vercel]** Settings > Environment Variables, Production: the values in [Environment variables](#environment-variables)
    are set, and `SUPABASE_SERVICE_ROLE_KEY` has no `NEXT_PUBLIC_` prefix. `e5e05e6` added none.
@@ -750,12 +756,25 @@ gives 0, and `select last_run_at > now() - interval '3 minutes' from public.shif
 
 ### Undo
 
-- **App:** promote the previous Vercel deployment. It works with 00036 applied, with or without 00037 and 00038. The previous one runs in `iad1` and brings back the privacy text that says so.
-- **00038** (once applied): the same way with `supabase/rollbacks/00038_rls_once_per_query.down.sql`. Only pages get slower.
-- **00037** (once applied): run `supabase/rollbacks/00037_query_indexes.down.sql` between `begin;` and `commit;`. Only pages get slower.
-- **00036** (only if it must go): the same with `supabase/rollbacks/00036_access_hardening.down.sql`. **This opens every gap listed above
-  again.** If the functions you saved in step 2 differ from the ones in that file, run your saved versions after it. Shifts
-  that ended with a membership stay ended. Undo 00036 before any older migration.
+**App problem: roll back the app only.** Promote the previous Vercel deployment and leave the database as it is. The previous
+app works with 00036, 00037 and 00038 in place. It runs in `iad1` and brings back the privacy text that says so.
+
+**Database rollback: exceptional.** Never a routine step, never part of an app rollback, and not a fix for an app problem.
+Before one is even considered, write down and have the owner approve:
+
+1. The fault, and the proof that the migration causes it and that no app change or new migration can fix it.
+2. The impact: which access opens again, which functions and pages change, who is clocked in at that moment, and whether the
+   live app still works afterwards.
+3. A fresh backup, and a run of the same file on a copy of the production database. The files restore the repository's
+   versions, not changes made by hand on the hosted project.
+
+What each file would do, newest first, each in one transaction:
+
+- `supabase/rollbacks/00038_rls_once_per_query.down.sql` puts the read rules of 00001 back. Same access; pages get slower.
+- `supabase/rollbacks/00037_query_indexes.down.sql` drops the six indexes. Pages get slower.
+- `supabase/rollbacks/00036_access_hardening.down.sql` **opens every security gap listed above again.** If the functions
+  saved in step 2 differ from the ones in that file, the saved versions have to be run after it. Shifts that ended with a
+  membership stay ended. It comes before any older rollback.
 
 Before the rollout, 00036, 00037, the checks and the undo ran with `scripts/test-release-00036.sh`, which reads the SQL
 above from this file, on throwaway `supabase/postgres` 17.4.1.054 and 15.8.1.060 databases at 00035. Hosted may differ

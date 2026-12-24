@@ -35,6 +35,7 @@ export function ExportCsvButton({
   const [busy, setBusy] = useState(false)
 
   async function handleExport() {
+    if (busy) return
     setBusy(true)
     try {
       const rows = load ? await load() : entries
@@ -100,7 +101,8 @@ export function ExportCsvButton({
       variant="outline"
       size="sm"
       onClick={handleExport}
-      disabled={busy || (!load && entries.length === 0)}
+      loading={busy}
+      disabled={!load && entries.length === 0}
     >
       {busy ? 'Exporting...' : label}
     </Button>

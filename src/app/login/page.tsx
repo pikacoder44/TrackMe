@@ -3,7 +3,6 @@ import { BrandLogo } from "@/components/ui/brand-mark";
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { unstable_rethrow } from "next/navigation";
 import {
   Card,
   CardHeader,
@@ -13,6 +12,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { login } from "@/app/auth/actions";
+import { actionFailureMessage } from "@/lib/action-error";
 import { AuthAside } from "@/components/ui/auth-aside";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 
@@ -22,6 +22,7 @@ export default function LoginPage() {
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isPending) return;
     setError(null);
     const formData = new FormData(event.currentTarget);
     // Set when the extension sent the person here to sign in; the server checks it again.
@@ -32,9 +33,7 @@ export default function LoginPage() {
       try {
         res = await login(formData);
       } catch (err) {
-        // A successful sign-in redirects, which rejects this promise: let the router handle it.
-        unstable_rethrow(err);
-        setError("Could not reach the server. Check your connection and try again.");
+        setError(actionFailureMessage(err));
         return;
       }
       if (res?.error)

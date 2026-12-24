@@ -21,10 +21,10 @@ const KINDS: Record<string, { label: string; description: string }> = {
 };
 const SHOWN = 6;
 
-/** The manager's own shift: they can clock out, but every change needs someone else. */
+/** A manager's own shift (from before managers stopped clocking in): someone else has to change it. */
 const OWN: Record<string, string> = {
   close_failed: "The automatic clock-out failed. Another manager has to end it.",
-  overdue: "It is still open. Clock out in Your shift.",
+  overdue: "It is still open. Another manager has to end it.",
   long_shift: "If you forgot to clock out, another manager can correct the hours.",
   invalid_time: "Another manager has to check it.",
   no_shift_today: "No shift is planned or approved now. It ends with the next planned shift.",
@@ -48,7 +48,7 @@ export function describeExceptions(
     kind: "shift",
     label: `${row.user_id === selfId ? "You" : names.get(row.user_id) ?? "Former member"}: ${KINDS[row.kind].label}`,
     description: row.user_id === selfId ? OWN[row.kind] : KINDS[row.kind].description,
-    href: row.user_id === selfId && !row.time_entry_id ? "#my-shift" : `/manager/members/${row.user_id}#records`,
+    href: `/manager/members/${row.user_id}#records`,
   }));
   if (sorted.length > SHOWN) {
     items.push({

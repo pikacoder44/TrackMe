@@ -1,6 +1,4 @@
-import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { MyShiftSkeleton } from "@/components/dashboard/page-skeletons";
 import { getRequestRole, getRequestSession, getRequestWorkspace } from "@/lib/request-session";
 import {
   TeamDashboardClient,
@@ -9,7 +7,6 @@ import {
 } from "./dashboard-client";
 import { deriveLiveStatus, fetchLatestTicks, freshnessMs, type TickSource } from "@/lib/live-status";
 import { countPendingWorkApprovals, isJoinRequest, listOtherManagers } from "@/lib/manager-work";
-import { MyShift } from "./my-shift";
 import { describeExceptions, type AttendanceException } from "@/lib/attendance-exceptions";
 
 interface MemberWithProfile {
@@ -55,7 +52,7 @@ export default async function ManagerDashboardPage() {
   const { supabase, user } = await getRequestSession();
   if (!user) redirect("/login");
 
-  const [roleData, { workspaces, selected }] = await Promise.all([
+  const [roleData, { selected }] = await Promise.all([
     getRequestRole(),
     getRequestWorkspace(),
   ]);
@@ -254,11 +251,6 @@ export default async function ManagerDashboardPage() {
           </aside>
         );
       })}
-      <p className="flex justify-end">
-        <a href="#my-shift" className="text-sm font-medium text-slate-900 underline">
-          Go to your shift
-        </a>
-      </p>
       <TeamDashboardClient
         organizationName={selected.name}
         organizationId={organizationId}
@@ -269,16 +261,6 @@ export default async function ManagerDashboardPage() {
         todaySeconds={todaySeconds}
         attention={attention}
       />
-      {/* The team above does not wait for the manager's own shift. */}
-      <Suspense fallback={<MyShiftSkeleton />}>
-        <MyShift
-          supabase={supabase}
-          userId={user.id}
-          team={selected}
-          workspaces={workspaces}
-          otherManagers={otherManagers}
-        />
-      </Suspense>
     </div>
   );
 }

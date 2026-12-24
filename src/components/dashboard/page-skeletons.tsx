@@ -48,60 +48,57 @@ function ListSkeleton({ rows = 5 }: { rows?: number }) {
   );
 }
 
-/** Loading state for list-style dashboards (admin, manager overview and members). */
+/** The manager's Team page: a heading and a stack of lists. */
 export function ListPageSkeleton() {
   return (
-    <div
-      role="status"
-      aria-busy="true"
-      aria-label="Loading"
-      className="max-w-6xl space-y-8"
-    >
+    <div role="status" aria-busy="true" aria-label="Loading" className="space-y-6">
       <HeaderSkeleton />
-      <StatRowSkeleton />
-      <ListSkeleton />
+      <PanelSkeleton rows={2} title="w-48" />
+      <PanelSkeleton rows={5} />
     </div>
   );
 }
 
-/** Loading state for chart pages. */
+/** Reports: heading, report tabs, dates, then the report itself. */
 export function ChartPageSkeleton() {
   return (
-    <div
-      role="status"
-      aria-busy="true"
-      aria-label="Loading"
-      className="max-w-6xl space-y-8"
-    >
+    <div role="status" aria-busy="true" aria-label="Loading" className="space-y-6">
       <HeaderSkeleton />
-      <StatRowSkeleton />
-      <div className="grid gap-6 lg:grid-cols-2">
-        {[0, 1].map((i) => (
-          <CardShell key={i}>
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="mt-6 h-64 w-full" />
-          </CardShell>
-        ))}
-      </div>
+      <Skeleton className="h-10 w-72 max-w-full rounded-lg" />
+      <Skeleton className="h-13 w-full max-w-2xl rounded-lg" />
+      <ReportBody />
     </div>
   );
 }
 
-/** Loading state for the member shift page. */
+/** The member's shift page: the timer card, with today's shifts beside it. */
 export function ShiftPageSkeleton() {
   return (
-    <div
-      role="status"
-      aria-busy="true"
-      aria-label="Loading"
-      className="mx-auto w-full max-w-xl space-y-6"
-    >
+    <div role="status" aria-busy="true" aria-label="Loading" className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <CardShell>
         <Skeleton className="h-6 w-28" />
-        <Skeleton className="mt-6 h-44 w-full rounded-lg" />
-        <Skeleton className="mt-6 h-12 w-full rounded-lg" />
+        <Skeleton className="mx-auto mt-6 size-60 rounded-full sm:size-64" />
+        <Skeleton className="mt-6 h-11 w-full rounded-lg" />
       </CardShell>
-      <ListSkeleton rows={2} />
+      <PanelSkeleton rows={2} />
+    </div>
+  );
+}
+
+/** The member's work history: the past week, with the list beside it. */
+export function HistoryPageSkeleton() {
+  return (
+    <div role="status" aria-busy="true" aria-label="Loading" className="space-y-6">
+      <HeaderSkeleton />
+      <div className="grid items-start gap-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
+        <CardShell>
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="mt-3 h-10 w-32" />
+          <Skeleton className="mt-8 h-28 w-full" />
+          <Skeleton className="mt-6 h-20 w-full" />
+        </CardShell>
+        <ListSkeleton rows={6} />
+      </div>
     </div>
   );
 }
@@ -270,26 +267,9 @@ export function AdminDashboardSkeleton() {
   );
 }
 
-/** "Your attendance" on the manager overview, while the team above is already shown. */
-export function MyShiftSkeleton() {
+function ReportBody() {
   return (
-    <section id="my-shift" aria-label="Your attendance" className="scroll-mt-20">
-      <div role="status" aria-busy="true" aria-label="Loading" className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <CardShell>
-          <Skeleton className="h-6 w-28" />
-          <Skeleton className="mx-auto mt-6 size-60 rounded-full" />
-          <Skeleton className="mt-6 h-11 w-full rounded-lg" />
-        </CardShell>
-        <PanelSkeleton rows={2} />
-      </div>
-    </section>
-  );
-}
-
-/** The part of a report below its tabs and dates. */
-export function ReportTabSkeleton() {
-  return (
-    <div role="status" aria-busy="true" aria-label="Loading" className="space-y-6">
+    <>
       <CardShell>
         <Skeleton className="h-12 w-48" />
         <Skeleton className="mt-3 h-4 w-80 max-w-full" />
@@ -301,6 +281,15 @@ export function ReportTabSkeleton() {
         </CardShell>
         <PanelSkeleton rows={3} />
       </div>
+    </>
+  );
+}
+
+/** The part of a report below its tabs and dates. */
+export function ReportTabSkeleton() {
+  return (
+    <div role="status" aria-busy="true" aria-label="Loading" className="space-y-6">
+      <ReportBody />
     </div>
   );
 }

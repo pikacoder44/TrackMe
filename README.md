@@ -66,8 +66,11 @@ or with the Supabase CLI. Important notes:
   invitations are matched on the confirmed sign-in email.
 - The full compatibility matrix, the safe sequence (it is not simply "in filename order")
   and the rate-limit and proxy settings are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-- `supabase/rollbacks/` holds hand-run undo scripts for 00021 to 00035. They
-  are not part of the migration run.
+- `supabase/rollbacks/` holds hand-run undo scripts for 00021 to 00038. They are
+  not part of the migration run, a normal release or an app rollback: for an app
+  problem, roll back the app only and leave the database as it is. A database
+  rollback is exceptional, runs newest first, and needs the impact assessment
+  and owner approval in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#undo) first.
 - Take a backup before applying anything to a live project.
 - Daily report files (up to 5 MB) are stored inside the database row, so the row's
   access rules cover the file. Do not put them in a public Storage bucket.

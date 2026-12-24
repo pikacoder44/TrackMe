@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
 import { useFeedback } from "@/components/ui/feedback";
+import { actionFailureMessage } from "@/lib/action-error";
 import { describeDay, WEEK, type ShiftSchedule } from "@/lib/shift-schedule";
 import type { ScheduleRequest } from "@/lib/schedule-requests";
 import type { ScheduleDecision } from "@/lib/attendance";
@@ -47,16 +48,30 @@ export function ScheduleRequests({
   const feedback = useFeedback();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  /** The request and answer being sent, for the spinner on that button. */
+  const [sending, setSending] = useState<string | null>(null);
 
   if (requests.length === 0) return null;
 
-  const decide = (id: string, decision: ScheduleDecision) =>
+  const decide = (id: string, decision: ScheduleDecision) => {
+    if (isPending) return;
+    setError(null);
+    setSending(id + decision);
     startTransition(async () => {
-      setError(null);
-      const res = await decideScheduleRequestAction(id, decision);
-      if (res.error) setError(res.error);
-      else feedback.success(DONE[decision]);
+      try {
+        const res = await decideScheduleRequestAction(id, decision);
+        if (res.error) setError(res.error);
+        else feedback.success(DONE[decision]);
+      } catch (err) {
+        setError(actionFailureMessage(err));
+      }
     });
+  };
+  const button = (id: string, decision: ScheduleDecision) => ({
+    disabled: isPending,
+    loading: isPending && sending === id + decision,
+    onClick: () => decide(id, decision),
+  });
 
   return (
     <Panel id="schedule-requests" title="Schedule changes to approve">
@@ -78,15 +93,15 @@ export function ScheduleRequests({
               </div>
               <div className="flex flex-wrap gap-2">
                 {mine ? (
-                  <Button variant="outline" disabled={isPending} onClick={() => decide(request.id, "cancelled")}>
+                  <Button variant="outline" {...button(request.id, "cancelled")}>
                     Withdraw request
                   </Button>
                 ) : (
                   <>
-                    <Button disabled={isPending} onClick={() => decide(request.id, "approved")}>
+                    <Button {...button(request.id, "approved")}>
                       Approve change
                     </Button>
-                    <Button variant="outline" disabled={isPending} onClick={() => decide(request.id, "rejected")}>
+                    <Button variant="outline" {...button(request.id, "rejected")}>
                       Reject
                     </Button>
                   </>

@@ -12,6 +12,7 @@ vi.mock("next/navigation", async (original) => ({
 vi.mock("@/components/dashboard/theme-toggle", () => ({ ThemeToggle: () => null }));
 
 import { getRedirectError } from "next/dist/client/components/redirect";
+import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import LoginPage from "@/app/login/page";
 import RegisterPage from "@/app/register/page";
 import { SupabaseHealthBanner } from "@/components/supabase-health-banner";
@@ -72,6 +73,33 @@ describe.each(pages)("$name form", ({ Page, action, idle, busy, to }) => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not reach the server/i);
     // The message shows a moment before React ends the pending state.
     expect(await screen.findByRole("button", { name: idle })).toBeEnabled();
+  });
+
+  it.each([
+    ["a server failure", new Error("An unexpected response was received from the server."), /went wrong on our side/i],
+    ["a tab from before an update", new UnrecognizedActionError("gone"), /reload the page/i],
+  ])("does not blame the connection for %s", async (_, failure, text) => {
+    action.mockRejectedValue(failure);
+    render(<Page />);
+    submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent(text);
+    expect(screen.queryByText(/check your connection/i)).toBeNull();
+    expect(await screen.findByRole("button", { name: idle })).toBeEnabled();
+  });
+
+  it("sends one request however often it is submitted, and shows the answer", async () => {
+    let answer!: (r: unknown) => void;
+    action.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    render(<Page />);
+    const form = screen.getByRole("button", { name: idle }).closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await settle();
+    fireEvent.submit(form);
+    expect(action).toHaveBeenCalledTimes(1);
+    await act(async () => answer({ error: "Refused", safe: true }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Refused");
+    expect(screen.getByRole("button", { name: idle })).toBeEnabled();
   });
 });
 

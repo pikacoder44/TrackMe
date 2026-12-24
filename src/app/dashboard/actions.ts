@@ -7,6 +7,7 @@ import {
   attendanceMessage,
   resolveAttendanceContext,
   runAttendanceCommand,
+  UUID,
   type AttendanceOperation,
 } from "@/lib/attendance";
 import { findOpenShift, getSelectedWorkspace } from "@/lib/manager-work";
@@ -99,6 +100,17 @@ export async function clockOut(sessionId: string, idempotencyKey?: string) {
   return attendanceAction("clock_out", { sessionId, idempotencyKey });
 }
 
+/**
+ * Manual entries and reports use the browser's submission id as their primary key,
+ * so sending one submission again can never store it twice.
+ */
+const submissionIdOf = (formData: FormData) => {
+  const id = formData.get("submissionId");
+  return typeof id === "string" && UUID.test(id) ? id : null;
+};
+const NO_SUBMISSION_ID = "Reload the page and try again.";
+const DUPLICATE_KEY = "23505";
+
 /** One manual entry covers at most one day of work. */
 const MAX_MANUAL_ENTRY_HOURS = 24;
 
@@ -112,6 +124,8 @@ export async function logManualTimeEntry(formData: FormData) {
   );
 
   if (!organizationId) return { error: "Organization ID is required" };
+  const submissionId = submissionIdOf(formData);
+  if (!submissionId) return { error: NO_SUBMISSION_ID };
   // Under a second would be stored as nothing.
   if (!Number.isFinite(durationHours) || Math.round(durationHours * 3600) < 1) {
     return { error: "Please enter a valid duration greater than 0" };
@@ -138,6 +152,7 @@ export async function logManualTimeEntry(formData: FormData) {
   const startedAt = new Date(now.getTime() - durationSeconds * 1000);
 
   const { error } = await supabase.from("time_entries").insert({
+    id: submissionId,
     organization_id: organizationId,
     user_id: user.id,
     project_id: projectId,
@@ -149,6 +164,29 @@ export async function logManualTimeEntry(formData: FormData) {
     description,
   });
 
+  if (error?.code === DUPLICATE_KEY) {
+    const { data: saved } = await supabase
+      .from("time_entries")
+      .select("entry_type, project_id, duration_seconds, description")
+      .eq("id", submissionId)
+      .eq("user_id", user.id)
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+    if (!saved) return { error: formatSupabaseError(error) };
+    revalidatePath("/member/history", "page");
+    // started_at is left out: every attempt counts it back from its own "now".
+    const same =
+      saved.entry_type === "manual" &&
+      saved.project_id === projectId &&
+      saved.duration_seconds === durationSeconds &&
+      saved.description === description;
+    return same
+      ? { success: true }
+      : {
+          error: "Your earlier entry was already saved, so this version was not. Check your work history. Save again only to add another entry.",
+          code: "already_saved" as const,
+        };
+  }
   if (error) return { error: formatSupabaseError(error) };
   revalidatePath("/member/history", "page");
   return { success: true };
@@ -253,6 +291,8 @@ export async function uploadDailyReportAction(formData: FormData) {
   if (!organizationId) {
     return { error: "Organization ID is required" };
   }
+  const submissionId = submissionIdOf(formData);
+  if (!submissionId) return { error: NO_SUBMISSION_ID };
   if (!file || file.size === 0) {
     return { error: "Please select a valid report file to upload." };
   }
@@ -289,6 +329,7 @@ export async function uploadDailyReportAction(formData: FormData) {
     const todayStr = new Date().toISOString().slice(0, 10);
 
     const { error: insertErr } = await supabase.from("daily_reports").insert({
+      id: submissionId,
       organization_id: organizationId,
       manager_id: user.id,
       file_url: fileUrl,
@@ -296,6 +337,25 @@ export async function uploadDailyReportAction(formData: FormData) {
       report_date: todayStr,
     });
 
+    if (insertErr?.code === DUPLICATE_KEY) {
+      const { data: saved } = await supabase
+        .from("daily_reports")
+        .select("file_name, file_url")
+        .eq("id", submissionId)
+        .eq("manager_id", user.id)
+        .eq("organization_id", organizationId)
+        .maybeSingle();
+      if (!saved) return { error: formatSupabaseError(insertErr) };
+      revalidatePath("/manager", "layout");
+      revalidatePath("/admin", "page");
+      return saved.file_name === file.name && saved.file_url === fileUrl
+        ? { success: true, fileName: file.name }
+        : {
+            error: `Your earlier file, ${saved.file_name}, was already saved, so this one was not. Upload again to replace it.`,
+            code: "already_saved" as const,
+            fileName: saved.file_name as string,
+          };
+    }
     if (insertErr) {
       return { error: formatSupabaseError(insertErr) };
     }

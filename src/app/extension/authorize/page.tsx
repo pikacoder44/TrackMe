@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BrandLogo } from "@/components/ui/brand-mark";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/pending";
 import { createClient } from "@/lib/supabase/server";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
 import { decideTracking } from "@/lib/tracking-access";
@@ -97,12 +97,12 @@ export default async function AuthorizeExtensionPage({ searchParams }: { searchP
         <input type="hidden" name="code_challenge" value={params.codeChallenge} />
         <input type="hidden" name="code_challenge_method" value="S256" />
         <input type="hidden" name="response_type" value="code" />
-        <Button type="submit" name="decision" value="allow" className="flex-1">
+        <SubmitButton name="decision" value="allow" className="flex-1" pendingLabel="Connecting...">
           Agree and connect
-        </Button>
-        <Button type="submit" name="decision" value="deny" variant="outline" className="flex-1">
+        </SubmitButton>
+        <SubmitButton name="decision" value="deny" variant="outline" className="flex-1" pendingLabel="Cancelling...">
           Cancel
-        </Button>
+        </SubmitButton>
       </form>
     </Shell>
   );

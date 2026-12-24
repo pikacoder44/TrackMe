@@ -17,14 +17,12 @@ import type {
   EmployeeStatus,
   ManagerActivityEvent,
 } from "@/app/manager/dashboard-client";
-import { listOtherManagers } from "@/lib/manager-work";
 import { getShiftSchedule } from "@/lib/shift-schedule";
 import { getMemberRecords } from "@/lib/work-records";
 import { parseRange, todayIn } from "@/lib/work-hours";
 import { UUID } from "@/lib/attendance";
 import { PageHeader } from "@/components/ui/page-header";
 import { MemberRecords } from "./member-records";
-import { SelfApprovalNote } from "../self-approval-note";
 
 interface MemberWithProfile {
   user_id: string;
@@ -76,11 +74,8 @@ export default async function EmployeeDetailPage({
     const schedule = await getShiftSchedule(supabase, orgId);
     const timeZone = schedule?.timezone ?? "UTC";
     const range = parseRange(query, todayIn(timeZone, new Date(nowMs)));
-    const [records, otherManagers] = await Promise.all([
-      getMemberRecords(supabase, orgId, employeeId, range, timeZone),
-      own ? listOtherManagers(supabase, orgId, user.id) : null,
-    ]);
-    return { schedule, timeZone, range, records, otherManagers };
+    const records = await getMemberRecords(supabase, orgId, employeeId, range, timeZone);
+    return { schedule, timeZone, range, records };
   };
 
   const twelveHoursAgo = new Date(nowMs - 12 * 60 * 60 * 1000).toISOString();
@@ -128,7 +123,6 @@ export default async function EmployeeDetailPage({
       scheduleOn={loaded.schedule?.enabled === true && Boolean(targetMember)}
       asOf={asOf}
       own={own}
-      selfApproval={loaded.otherManagers && <SelfApprovalNote otherManagers={loaded.otherManagers} />}
     />
   );
 

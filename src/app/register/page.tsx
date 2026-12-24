@@ -3,7 +3,7 @@ import { BrandLogo } from "@/components/ui/brand-mark";
 
 import { AuthAside } from "@/components/ui/auth-aside";
 import { useState, useTransition, Suspense } from "react";
-import { unstable_rethrow, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   Card,
@@ -16,6 +16,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { register } from "@/app/auth/actions";
+import { actionFailureMessage } from "@/lib/action-error";
+import { BrandLoader } from "@/components/ui/brand-loader";
 import { ArrowRight, KeyRound, Mail, User } from "lucide-react";
 
 function RegisterContent() {
@@ -31,6 +33,7 @@ function RegisterContent() {
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isPending) return;
     setError(null);
     const formData = new FormData(event.currentTarget);
     startTransition(async () => {
@@ -38,9 +41,7 @@ function RegisterContent() {
         const res = await register(formData);
         if (res?.error) setError(res.error);
       } catch (err) {
-        // A successful registration redirects, which rejects this promise: let the router handle it.
-        unstable_rethrow(err);
-        setError("Could not reach the server. Check your connection and try again.");
+        setError(actionFailureMessage(err));
       }
     });
   }
@@ -304,11 +305,7 @@ export default function RegisterPage() {
       <AuthAside title="Set up your team in a minute" />
       <div className="flex items-start justify-center bg-slate-50 p-4 py-8 sm:items-center sm:py-4">
       <Suspense
-        fallback={
-          <div className="text-sm text-muted-foreground">
-            Loading registration form...
-          </div>
-        }
+        fallback={<BrandLoader label="Loading registration form..." />}
       >
         <RegisterContent />
       </Suspense>

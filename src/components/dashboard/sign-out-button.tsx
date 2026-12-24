@@ -3,7 +3,7 @@
 import { useFormStatus } from "react-dom";
 import { logout } from "@/app/auth/actions";
 import { SignOutIcon } from "@/components/dashboard/app-shell";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/pending";
 import { Spinner } from "@/components/ui/spinner";
 
 function SidebarSubmit() {
@@ -30,26 +30,18 @@ export function SignOutButton() {
   );
 }
 
-function PageSubmit() {
-  const { pending } = useFormStatus();
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      type="submit"
-      loading={pending}
-      className="h-10 w-full rounded-lg border-slate-200 text-sm "
-    >
-      {pending ? "Signing out..." : "Sign out to use another account"}
-    </Button>
-  );
-}
-
 /** The wide version on the waiting page. */
 export function SignOutFormButton() {
   return (
     <form action={logout}>
-      <PageSubmit />
+      <SubmitButton
+        variant="outline"
+        size="sm"
+        pendingLabel="Signing out..."
+        className="h-10 w-full rounded-lg border-slate-200 text-sm "
+      >
+        Sign out to use another account
+      </SubmitButton>
     </form>
   );
 }

@@ -117,6 +117,9 @@ describe("plain words for managers", () => {
     );
     expect(items.map((i) => i.label)).toEqual(["Former member: shift could not be ended", "Ann: time entry needs checking", "Ann: shift ends soon"]);
     expect(items[0].href).toBe("/manager/members/u2#records");
+    // A manager can't act on their own shift, so the row says who can.
+    const [own] = describeExceptions([row("overdue", "me")], new Map(), "me");
+    expect(own).toMatchObject({ label: "You: shift is past its end time", description: "It is still open. Another manager has to end it.", href: "/manager/members/me#records" });
     const many = describeExceptions(Array.from({ length: 9 }, (_, i) => row("overdue", `u${i}`)), new Map());
     expect(many).toHaveLength(7);
     expect(many.at(-1)).toMatchObject({ count: 3 });

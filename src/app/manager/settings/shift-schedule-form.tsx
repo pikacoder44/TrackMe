@@ -6,6 +6,7 @@ import { FIELD_CLASS, Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useFeedback } from "@/components/ui/feedback";
+import { actionFailureMessage } from "@/lib/action-error";
 import { useMounted } from "@/components/dashboard/use-mounted";
 import { SettingRow } from "@/components/dashboard/setting-row";
 import { describeDay, endsNextDay, WEEK, type ShiftSchedule } from "@/lib/shift-schedule";
@@ -54,6 +55,7 @@ export function ShiftScheduleForm({
 
   const save = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isPending) return;
     const days = rows
       .filter((row) => row.works)
       .map(({ weekday, start, end }) => ({ weekday, start, end }));
@@ -63,10 +65,14 @@ export function ShiftScheduleForm({
     }
     setError(null);
     startTransition(async () => {
-      const res = await saveShiftScheduleAction(organizationId, { enabled, timezone, days });
-      if (res.error) setError(res.error);
-      else if (res.pending) feedback.success("Sent for approval. The current schedule stays until then.");
-      else feedback.success("Shift schedule saved.");
+      try {
+        const res = await saveShiftScheduleAction(organizationId, { enabled, timezone, days });
+        if (res.error) setError(res.error);
+        else if (res.pending) feedback.success("Sent for approval. The current schedule stays until then.");
+        else feedback.success("Shift schedule saved.");
+      } catch (err) {
+        setError(actionFailureMessage(err));
+      }
     });
   };
 

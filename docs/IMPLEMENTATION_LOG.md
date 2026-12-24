@@ -1,6 +1,21 @@
 # Implementation log: core product (December 2026)
 
-Working-tree only. Nothing was committed, pushed, deployed or applied to the hosted database.
+A history of what was built and why. Sections are in the order of the work and keep their original details; where a later
+decision replaced an earlier one, the entry says so.
+
+**State on December 24, 2026**
+
+| Part | State | How it is known |
+|---|---|---|
+| 00026 to 00035 | In production | Reported by the owner: 18 of 18 checks passed |
+| 00036 | In production | All 8 verification checks passed |
+| 00037 | In production | Six indexes checked: present, valid, matching the file |
+| 00038 | In production | Three read rules and `get_user_org_ids()` checked |
+| Migration history of the hosted project | **Not verified** | The checks above looked at structures only |
+| App `e5e05e6` | Was deployed to production | Recorded at that release |
+| Speed and sign-in pass, manager role and loading feedback | Not deployed | Not in `main` |
+
+Never run these migrations again. Release steps: `docs/DEPLOYMENT.md`, step 6.
 
 ## Decisions
 
@@ -14,8 +29,8 @@ Working-tree only. Nothing was committed, pushed, deployed or applied to the hos
 | Day without a shift | Needs an extra shift: approved by a manager for one member, with a start, an end (24 hours at most, up to 31 days ahead) and a reason. It ends by itself. It cannot overlap a scheduled shift. |
 | Shift that nothing covers | Only possible if it was open when the schedule was turned on or changed. It ends with the next scheduled one. After more than 16 hours it is marked for the manager to check. |
 | Cron history | A separate daily job keeps 30 days of `cron.job_run_details` for the two TrackMe jobs only (00031). |
-| Manager's own attendance | Overview has the member tracker for the selected team. Today's hours and reports use the same functions as for members. Own records are read only; a co-manager changes them. |
-| Manager's own extra shift | Never self-approved. The Team page says so and links co-managers; with none, it says to ask the admin. |
+| Manager's own attendance | **Current: managers have no clock-in, breaks or shift notes of their own.** Older records of their own stay, count in reports and are read only; a co-manager changes them. Replaced: Overview used to have the member tracker for the selected team. |
+| Manager's own extra shift | Never self-approved: still enforced by the database, for shifts in older data. Replaced: the note about it on the Team page is gone with the manager's own clock-in. |
 | Changed hours | A schedule saved after a shift should have ended applies from when it was saved. Worked time is never taken back. |
 | Extra time | Granted by a manager, not for themselves, one at a time, at most 24 hours ahead, with a reason. |
 | Taking an entry out | Undecided entries are declined (final). Approved ones are corrected to zero, because decisions are final. |
@@ -48,15 +63,15 @@ Working-tree only. Nothing was committed, pushed, deployed or applied to the hos
 - The Super Admin export reported too few hours when a page of entries could not be read. It now fails.
 - The deployment guide said that rolling back 00027 deletes schedules. It does not.
 
-## To do by the owner
+## Release of 00026 to 00035
 
-Apply 00026 to 00035, check the job, deploy, publish extension 1.1.0. Steps: `docs/DEPLOYMENT.md`, last section.
+Done: the migrations are in production (`docs/PRODUCTION_CHECKLIST.md`). The extension is now at 1.1.1; its Chrome Web Store release is described in `docs/DEPLOYMENT.md`, step 7.
 
 ## Extension and managers with several teams
 
 The extension did not track a manager's shift that ran in any team but their first one. The sync route would also have filed such activity under the first team. Activity now follows the shift's team (`events/sync`, `sessions/current`, `auth/status`). It is a server change only: the published extension does not need an update, and attendance records are not touched.
 
-- A manager with no open shift is not tracked, whichever team is selected.
+- A manager with no open shift is not tracked, whichever team is selected. Since managers no longer clock in, this matters only for shifts in older data.
 
 ## Schedule changes need a second person (00032)
 
@@ -75,10 +90,9 @@ A manager could widen or switch off their team's schedule, clock in, and put it 
 
 Reproduced two faults: someone added to a team during a save clocked in under the old hours, and an approval landing in the middle of a clock-in skipped the schedule rules. Every command now holds the team's schedule in shared mode, and the rules no longer depend on the first membership check.
 
-## Hardening pass (00036 applied to hosted, 00037 not applied)
+## Hardening pass (00036 and 00037, both in production)
 
-- State: migration 00036 was applied to hosted Supabase on December 24, 2026, and all 8 verification checks passed. The
-  application commit `e5e05e6` is deployed to production. Migration 00037 (optional indexes) remains unapplied.
+- State: 00036 was applied to hosted Supabase on December 24, 2026, and the application commit `e5e05e6` was deployed.
 - Database: the gaps listed in `docs/DEPLOYMENT.md`, "Access hardening".
 - Privacy: app name and window title are no longer sent to a manager's browser for offline or on-break people, and
   full addresses in Chrome's title-less pages are reduced to the host, in the extension and on the server.
@@ -105,7 +119,16 @@ Not changed, owner decisions:
 - Activity and report files are kept without limit and live in the database. Growth and a proposal: `docs/RETENTION_PLAN.md`.
 - Sign-in stays limited to 10 attempts per name in 15 minutes, so someone can lock a known name out for that long.
 
-## Speed and sign-in pass (not deployed, 00038 not applied)
+## Manager role and loading feedback (not deployed, no migration)
+
+- Managers no longer clock in: "Your attendance" on Overview, "Your own shifts" on Team and the links to them are gone.
+  Database rules, API and recorded shifts are unchanged. A manager's shift that is still open at release has no button to
+  end it: a co-manager ends it on that person's page, or their schedule does.
+- Every form reports a dropped connection in place; before, many replaced the page with the error screen. An outage, a lost
+  connection and a tab from before an update have different messages.
+- The pressed button, filter, tab, page link or team switch shows progress. Skeletons match the pages they stand in for.
+
+## Speed and sign-in pass (app not deployed, 00038 in production)
 
 - A successful login or registration no longer flashes "Could not reach the server": the redirect of a Server Action
   rejects its promise, and the forms now pass it on to the router (`unstable_rethrow`). Outages have their own message.
@@ -115,4 +138,4 @@ Not changed, owner decisions:
   after 1 second for shift changes, and not in hidden tabs.
 - Charts load when shown. Work history shows 50 entries per page; the CSV still holds all of them.
 - `vercel.json` moves the functions to Singapore, next to the database. The privacy text changes in the same deployment.
-- 00038 reads the caller's teams once per query in three read rules. Written and tested locally only.
+- 00038 reads the caller's teams once per query in three read rules.

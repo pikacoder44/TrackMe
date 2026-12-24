@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
+import { LinkLabel } from "@/components/ui/pending";
 import { HISTORY_PAGE_ROWS, historyPage, ownEntries } from "@/lib/history";
 import { getRequestSession } from "@/lib/request-session";
 import { allRows } from "@/lib/supabase/all-rows";
@@ -241,7 +242,7 @@ export default async function TimesheetsPage({
                   prefetch={false}
                   className={buttonVariants({ variant: "outline", size: "sm" })}
                 >
-                  Newer
+                  <LinkLabel>Newer</LinkLabel>
                 </Link>
               ) : (
                 <span />
@@ -253,7 +254,7 @@ export default async function TimesheetsPage({
                   prefetch={false}
                   className={buttonVariants({ variant: "outline", size: "sm" })}
                 >
-                  Older
+                  <LinkLabel>Older</LinkLabel>
                 </Link>
               ) : (
                 <span />

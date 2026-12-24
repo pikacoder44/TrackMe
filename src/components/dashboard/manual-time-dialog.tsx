@@ -1,7 +1,7 @@
 "use client";
 
 import { FIELD_CLASS } from "@/components/ui/input";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import {
   Dialog,
   DialogContent,
@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useFeedback } from "@/components/ui/feedback";
+import { actionFailureMessage } from "@/lib/action-error";
 import { logManualTimeEntry } from "@/app/dashboard/actions";
 
 interface Project {
@@ -33,6 +34,8 @@ export function ManualTimeDialog({
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  // Kept until the server confirms what it stored, so trying again can't add the time twice.
+  const submissionId = useRef<string | null>(null);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,20 +48,30 @@ export function ManualTimeDialog({
       return;
     }
     formData.append("organizationId", organizationId);
+    submissionId.current ??= crypto.randomUUID();
+    formData.append("submissionId", submissionId.current);
 
     startTransition(async () => {
-      const res = await logManualTimeEntry(formData);
-      if (res?.error) {
-        setError("Could not save your time. Please try again.");
-      } else {
-        setOpen(false);
-        feedback.success("Time logged.");
+      try {
+        const res = await logManualTimeEntry(formData);
+        if (res.code === "already_saved") {
+          submissionId.current = null;
+          setError(res.error);
+        } else if (res.error) {
+          setError("Could not save your time. Please try again.");
+        } else {
+          submissionId.current = null;
+          setOpen(false);
+          feedback.success("Time logged.");
+        }
+      } catch (err) {
+        setError(actionFailureMessage(err));
       }
     });
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => !isPending && setOpen(next)}>
       <DialogTrigger
         render={
           <Button size="sm" className="h-10 rounded-lg px-4">

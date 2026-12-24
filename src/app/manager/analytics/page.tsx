@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FIELD_CLASS } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
+import { LinkLabel } from "@/components/ui/pending";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { AppIcon } from "@/components/ui/app-icon";
 import { WeeklyChart } from "@/components/dashboard/analytics/weekly-chart";
@@ -446,7 +447,7 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
       <nav aria-label="Report type" className="flex w-fit max-w-full overflow-x-auto rounded-lg border border-slate-300 p-0.5">
         {TABS.map((t) => (
           <IntentLink key={t.key} href={href({ tab: t.key })} aria-current={t.key === tab ? "page" : undefined} className={tabClass(t.key === tab)}>
-            {t.label}
+            <LinkLabel>{t.label}</LinkLabel>
           </IntentLink>
         ))}
       </nav>
@@ -480,7 +481,7 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
             <nav aria-label="Group hours" className="flex rounded-lg border border-slate-300 p-0.5">
               {GROUPINGS.map((g) => (
                 <IntentLink key={g.key} href={href({ group: g.key })} aria-current={g.key === group ? "page" : undefined} className={tabClass(g.key === group)}>
-                  {g.label}
+                  <LinkLabel>{g.label}</LinkLabel>
                 </IntentLink>
               ))}
             </nav>

@@ -1,6 +1,7 @@
+import Form from "next/form";
 import Link from "next/link";
 import { FIELD_CLASS } from "@/components/ui/input";
-import { buttonVariants } from "@/components/ui/button";
+import { LinkLabel, SubmitButton } from "@/components/ui/pending";
 import type { DateRange } from "@/lib/work-hours";
 
 interface DateRangeFilterProps extends DateRange {
@@ -18,7 +19,7 @@ interface DateRangeFilterProps extends DateRange {
 export function DateRangeFilter({ action, from, to, keep = {}, selectNames = [], children }: DateRangeFilterProps) {
   const field = `${FIELD_CLASS} w-auto`;
   return (
-    <form action={action} className="flex flex-wrap items-end gap-3 text-xs text-slate-500">
+    <Form action={action} prefetch={false} scroll={false} className="flex flex-wrap items-end gap-3 text-xs text-slate-500">
       {Object.entries(keep).filter(([name]) => !selectNames.includes(name)).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
@@ -31,9 +32,9 @@ export function DateRangeFilter({ action, from, to, keep = {}, selectNames = [],
         <input key={to} type="date" name="to" defaultValue={to} required className={field} />
       </label>
       {children}
-      <button type="submit" className={buttonVariants({ variant: "outline" })}>
+      <SubmitButton variant="outline" pendingLabel="Applying...">
         Apply
-      </button>
+      </SubmitButton>
       <span className="flex h-9 items-center gap-3">
         {[7, 30, 90].map((days) => (
           <Link
@@ -41,10 +42,10 @@ export function DateRangeFilter({ action, from, to, keep = {}, selectNames = [],
             href={`${action}?${new URLSearchParams({ ...keep, range: String(days) })}`}
             className="rounded underline-offset-2 hover:text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {days} days
+            <LinkLabel>{`${days} days`}</LinkLabel>
           </Link>
         ))}
       </span>
-    </form>
+    </Form>
   );
 }
