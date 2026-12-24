@@ -146,9 +146,10 @@ export async function countPendingWorkApprovals(
   organizationIds: string[],
 ): Promise<number | null> {
   if (organizationIds.length === 0) return 0;
-  const { data, error } = await supabase
+  // A head count: a list of ids would stop at the server's 1000-row limit.
+  const { count, error } = await supabase
     .from("time_entries")
-    .select("id")
+    .select("id", { count: "exact", head: true })
     .in("organization_id", organizationIds)
     .eq("entry_type", "manual")
     .eq("approval_status", "pending");
@@ -156,7 +157,7 @@ export async function countPendingWorkApprovals(
     console.error("[manager] pending work count failed:", error.code, error.message);
     return null;
   }
-  return data?.length ?? 0;
+  return count ?? 0;
 }
 
 /**

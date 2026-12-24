@@ -37,6 +37,27 @@
   // page title left behind in the browser.
   const MAX_EVENT_AGE_MS = 24 * 60 * 60 * 1000;
 
+  /**
+   * A tab title with any page address cut down to its host name. Chrome titles a
+   * page that has no title with the address itself; the address must not leave the
+   * browser. The server has the same rule (src/lib/page-title.ts); same test cases.
+   */
+  function scrubTitle(title) {
+    const host = (address) => {
+      try {
+        return new URL(address).hostname || "Local file";
+      } catch {
+        return "Web page";
+      }
+    };
+    const text = String(title || "").trim();
+    if (/^(data|blob|javascript):/i.test(text)) return "Web page";
+    const cut = text.replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, host);
+    // Chrome drops the scheme: the whole title is then "host/path", with no spaces.
+    const bare = /^((?:[a-z0-9-]+\.)+[a-z]{2,}|localhost|\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-f:]+\])(?::\d+)?[/?#]\S*$/i.exec(cut);
+    return bare ? bare[1] : cut;
+  }
+
   /** The claims inside an access token, or null. Read, not verified: the server does that. */
   function tokenClaims(accessToken) {
     try {
@@ -77,7 +98,8 @@
 
   /** The exact request body for one upload. Used by the sender and by batching. */
   function buildSyncBody(sessionId, events) {
-    return JSON.stringify({ session_id: sessionId, events });
+    // sent_at lets the server cancel out a wrong clock on this computer.
+    return JSON.stringify({ session_id: sessionId, sent_at: new Date().toISOString(), events });
   }
 
   function backoffDelay(failures) {
@@ -881,7 +903,7 @@
   }
 
   const api = {
-    tokenUserId, ownEvents, NO_SHIFT, MAX_EVENT_AGE_MS,
+    scrubTitle, tokenUserId, ownEvents, NO_SHIFT, MAX_EVENT_AGE_MS,
     isNewerAttendance,
     dueShiftNotice, createShiftNotifier,
     createBrowserConnector, parseAuthorizeResult, newPkcePair,

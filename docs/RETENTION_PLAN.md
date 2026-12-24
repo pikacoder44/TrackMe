@@ -3,6 +3,29 @@
 Status: waiting for the owner's approval. Nothing here is implemented: no migration, no job, no deletion.
 What happens today is in [DATA_RETENTION.md](DATA_RETENTION.md).
 
+## How fast it grows
+
+Measured on a local PostgreSQL: one activity row takes about 530 bytes with its indexes. The extension sends about 1,400 rows
+in an 8-hour shift, so one person adds about 0.7 MB a working day. The Supabase Free plan allows 500 MB for the whole database.
+
+| People | A working day | Free plan full after | Kept at 90 days (about 64 working days) |
+|---|---|---|---|
+| 5 | 3.5 MB | about 140 working days | 225 MB |
+| 10 | 7 MB | about 70 working days | 450 MB |
+| 25 | 18 MB | about 28 working days | 1.1 GB |
+
+Daily report files come on top (they are stored in the row, one third larger than the file). So above about 10 people 90 days
+do not fit the Free plan: use the Pro plan or a shorter period. **Until this is decided**, look at the size once a week (read only):
+
+```sql
+select pg_size_pretty(pg_database_size(current_database())) as database,
+       pg_size_pretty(pg_total_relation_size('public.activity_events')) as activity,
+       pg_size_pretty(pg_total_relation_size('public.daily_reports')) as reports;
+```
+
+At 350 MB, upgrade the plan or start with the activity rule below. Do not delete activity by hand: breaks are stored in the
+same table, and deleting them changes people's hours.
+
 ## Rules
 
 | Data | Kept | Clock starts at | What the job deletes |
@@ -73,9 +96,11 @@ Reason: whoever holds the server key must not be able to change the log.
 
 ## How it would run
 
-- **00036, no deletion:** `retention_holds`, `retention_runs` (date, rule, row count, error; no personal data), an index on
+The numbers are the next free ones, after 00037.
+
+- **00038, no deletion:** `retention_holds`, `retention_runs` (date, rule, row count, error; no personal data), an index on
   activity time for ticks, and `retention_preview()`, which only counts what each rule would delete.
-- **00037, deletion:** one function per rule and the changed log trigger, each rule off until switched on. Not callable by any
+- **00039, deletion:** one function per rule and the changed log trigger, each rule off until switched on. Not callable by any
   API role. Rollback removes the jobs and functions and restores the strict trigger. **It cannot bring deleted rows back.**
 - `pg_cron` at night, as its own job, so it can neither delay nor stop the job that ends shifts. Small batches with a time
   limit. One failing rule does not stop the others.
@@ -89,9 +114,9 @@ deletion starts, they must say "Activity is kept for 90 days" instead of showing
 ## Steps
 
 1. Owner decides the points below; a lawyer confirms the periods.
-2. Build 00036 and the app message. Tests, then `retention_preview()` on a copy of the live data. Owner reviews the counts.
+2. Build 00038 and the app message. Tests, then `retention_preview()` on a copy of the live data. Owner reviews the counts.
 3. Publish the new privacy text and tell existing users before anything is deleted.
-4. Take a backup. Apply 00037. Switch on activity first, watch a week, then reports and invitations, then shifts, then the log.
+4. Take a backup. Apply 00039. Switch on activity first, watch a week, then reports and invitations, then shifts, then the log.
 5. Build "close account" before the first deletion request is handled.
 
 Tests needed: each period one minute before and after its limit; hours, breaks and midnight shifts identical before and after the

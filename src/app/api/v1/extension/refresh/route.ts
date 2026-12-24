@@ -46,11 +46,14 @@ export async function POST(request: Request) {
     const session = data.session;
     if (!session?.access_token || !session.refresh_token) return retryLater();
 
-    return NextResponse.json({
-      accessToken: session.access_token,
-      refreshToken: session.refresh_token,
-      expiresAt: session.expires_at ?? null,
-    });
+    return NextResponse.json(
+      {
+        accessToken: session.access_token,
+        refreshToken: session.refresh_token,
+        expiresAt: session.expires_at ?? null,
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (err) {
     console.error("[extension refresh] unexpected failure", err instanceof Error ? err.name : "unknown");
     return retryLater();

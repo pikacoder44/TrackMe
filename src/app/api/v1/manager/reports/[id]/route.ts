@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getManagerWorkspaces } from "@/lib/manager-work";
 import { UUID } from "@/lib/attendance";
+import { resolveUserSystemRole } from "@/lib/auth-rbac";
 
 const notFound = () => NextResponse.json({ error: "Report not found." }, { status: 404 });
 
 /**
- * Downloads one daily report for a manager of its team. The file is always sent
+ * Downloads one daily report for a manager of its team or a super admin. The file is always sent
  * as a download, never shown as a page: it was uploaded by a person.
  * Missing and not-yours give the same answer.
  */
@@ -26,7 +27,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         .maybeSingle(),
       getManagerWorkspaces(supabase, user.id),
     ]);
-    if (!report || !workspaces.some((w) => w.id === report.organization_id)) return notFound();
+    if (!report) return notFound();
+    const manages = workspaces.some((w) => w.id === report.organization_id);
+    if (!manages && (await resolveUserSystemRole(supabase, user)).role !== "super_admin") return notFound();
 
     const url = report.file_url as string;
     const inline = /^data:([\w.+/-]*)(?:;[\w=.+-]+)*;base64,/.exec(url);

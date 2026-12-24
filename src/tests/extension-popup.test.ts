@@ -112,6 +112,45 @@ describe("extension popup", () => {
     expect(el("alert-message").textContent).toBe("Could not reach the server. Check the address.");
   });
 
+  describe("the sign-in stays with the server that issued it", () => {
+    const connect = async () => {
+      Object.assign(store, { serverUrl: "https://home.test", authToken: "at", refreshToken: "rt" });
+      fetchMock.mockResolvedValue({ ok: true, json: async () => ({ authenticated: false }) });
+      loadPopup();
+      await flush();
+    };
+    const type = (url: string, button: string) => {
+      el<HTMLInputElement>("input-server-url").value = url;
+      el(button).click();
+      return flush();
+    };
+    const sentToken = () => fetchMock.mock.calls.at(-1)![1].headers.Authorization;
+
+    it("Test Connection sends it only to that server", async () => {
+      await connect();
+      await type("https://other.test", "btn-test-connection");
+      expect(sentToken()).toBeUndefined();
+      await type("https://home.test/", "btn-test-connection");
+      expect(sentToken()).toBe("Bearer at");
+    });
+
+    it("saving another server signs out; saving the same one does not", async () => {
+      await connect();
+      await type("https://home.test/", "btn-save-settings");
+      expect(store).toMatchObject({ authToken: "at", refreshToken: "rt" });
+      await type("https://other.test", "btn-save-settings");
+      expect(store).toMatchObject({ authToken: "", refreshToken: "", serverUrl: "https://other.test" });
+    });
+
+    it.each(["http://other.test", "ftp://other.test", "not an address"])("refuses %s", async (url) => {
+      await connect();
+      await type(url, "btn-save-settings");
+      expect(store.serverUrl).toBe("https://home.test");
+      await type(url, "btn-test-connection");
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
   it("the connect form exchanges the pairing code instead of reloading the popup", async () => {
     fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: "Code expired" }) });
     loadPopup();

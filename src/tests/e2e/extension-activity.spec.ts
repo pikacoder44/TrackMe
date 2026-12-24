@@ -112,6 +112,31 @@ test("sync stores a tick once however often it is resent, and keeps no page addr
   expect(JSON.stringify(rows)).not.toMatch(/SECRET|pull\/42/);
 });
 
+test("activity recorded on a break or after clock-out is not kept", async () => {
+  const org = await createOrg({ requireApproval: false });
+  const member = await createUser({ role: "member", approved: true, orgId: org.id });
+  const headers = { Authorization: `Bearer ${await tokenFor(member)}`, "Content-Type": "application/json" };
+  const post = async (path: string, body: unknown) => {
+    const res = await fetch(`${E2E.appUrl}/api/v1/${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+    expect(res.ok, path).toBe(true);
+    return res.json();
+  };
+  const clock = await post("sessions/clock-in", {});
+  const session_id = clock.sessionId ?? clock.session?.sessionId ?? clock.state?.sessionId;
+  const tick = (title: string) => ({ idempotency_key: crypto.randomUUID(), event_type: "active_tick", timestamp: new Date().toISOString(), app_name: "GitHub", window_title: title });
+  const send = (...events: unknown[]) => post("events/sync", { session_id, sent_at: new Date().toISOString(), events });
+
+  const working = tick("working"); // sent only after the break has started
+  await post("sessions/break", { session_id, type: "break_start" });
+  expect(await send(working, tick("on break"))).toMatchObject({ synced: 1, rejected: 1 });
+  await post("sessions/break", { session_id, type: "break_end" });
+  const after = tick("back at work");
+  await post("sessions/clock-out", { session_id });
+  expect(await send(after, tick("off shift"))).toMatchObject({ synced: 1, rejected: 1 });
+  const { rows } = await db().query("SELECT window_title FROM public.activity_events WHERE user_id=$1 AND event_type='active_tick' ORDER BY recorded_at", [member.id]);
+  expect(rows.map((r) => r.window_title)).toEqual(["working", "back at work"]);
+});
+
 test("two people, one browser: what the first left unsent never reaches the second, and is still delivered to the first", async () => {
   test.setTimeout(120_000);
   const org = await createOrg({ requireApproval: false });

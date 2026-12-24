@@ -227,6 +227,7 @@ interface Tick {
   session_id: string;
   user_id: string;
   event_type: string;
+  timestamp: string;
 }
 const { createSyncEngine, createSessionReconciler } = require("../../extension/sync-engine.js") as {
   createSyncEngine: (deps: unknown) => {
@@ -302,6 +303,7 @@ function createExtension() {
       session_id: store.sessionId as string,
       user_id: store.shiftUserId as string,
       event_type: "active_tick",
+      timestamp: new Date(Date.now() - 1).toISOString(), // before anything that happens next
     };
     await engine.appendEvent(tick);
     return tick;
@@ -457,6 +459,7 @@ describe("dashboard clock-in -> extension activity -> dashboards", () => {
       session_id: foreign.id,
       user_id: db.userId,
       event_type: "active_tick",
+      timestamp: new Date().toISOString(),
     });
     await ext.engine.drain();
 

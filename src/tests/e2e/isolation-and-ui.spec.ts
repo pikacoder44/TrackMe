@@ -104,6 +104,37 @@ test.describe("cross-organization isolation", () => {
 });
 
 test.describe("error and empty states", () => {
+  test("a manager cannot reject or delete an approved member around the removal function", async () => {
+    const org = await createOrg();
+    const manager = await createUser({ role: "manager", approved: true, orgId: org.id });
+    const member = await createUser({ role: "member", approved: true, orgId: org.id });
+    const memberToken = await tokenFor(member);
+    await fetch(`${E2E.appUrl}/api/v1/sessions/clock-in`, { method: "POST", headers: { Authorization: `Bearer ${memberToken}` } });
+    const token = await tokenFor(manager);
+    const row = `organization_members?user_id=eq.${member.id}`;
+    const headers = { Prefer: "return=representation" };
+
+    const reject = await rest(row, token, { method: "PATCH", headers, body: JSON.stringify({ approval_status: "rejected" }) });
+    expect(await reject.json()).toEqual([]);
+    const remove = await rest(row, token, { method: "DELETE", headers });
+    expect(await remove.json()).toEqual([]);
+    const state = async () =>
+      (await db().query(
+        `SELECT (SELECT approval_status::text FROM public.organization_members WHERE user_id=$1) AS membership,
+                (SELECT status::text FROM public.work_sessions WHERE user_id=$1) AS shift,
+                (SELECT count(*)::int FROM public.attendance_audit WHERE user_id=$1 AND operation='member_removed') AS audited`,
+        [member.id],
+      )).rows[0];
+    expect(await state()).toEqual({ membership: "approved", shift: "active", audited: 0 });
+
+    const proper = await rest("rpc/manager_remove_member", token, {
+      method: "POST",
+      body: JSON.stringify({ p_org: org.id, p_user: member.id, p_reason: "Left the company" }),
+    });
+    expect(await proper.json()).toMatchObject({ ok: true });
+    expect(await state()).toEqual({ membership: null, shift: "completed", audited: 1 });
+  });
+
   test("an invalid join link explains itself and offers a way back", async ({ page }) => {
     await page.goto("/join/NOPE-NOPE-1");
     await expect(page.getByText("Invalid Team Link")).toBeVisible();
@@ -116,6 +147,12 @@ test.describe("error and empty states", () => {
     await expect(page.getByText(`Join ${org.name}`)).toBeVisible();
     await page.getByRole("link", { name: /create account with this team/i }).click();
     await expect(page.locator('input[name="teamCode"]')).toHaveValue(org.teamCode);
+  });
+
+  test("no other site can frame the app", async ({ request }) => {
+    const headers = (await request.get("/login")).headers();
+    expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(headers["x-frame-options"]).toBe("DENY");
   });
 
   test("an unknown page shows a clear not-found page", async ({ page }) => {

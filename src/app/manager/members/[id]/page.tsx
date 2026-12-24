@@ -2,6 +2,7 @@ import { deriveLiveStatus, freshnessMs, pickLatestTicks } from "@/lib/live-statu
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { allRows } from "@/lib/supabase/all-rows";
 import { EmployeeDetailClient } from "./employee-detail-client";
 import {
   Card,
@@ -168,15 +169,20 @@ export default async function EmployeeDetailPage({
       .eq("user_id", employeeId)
       .in("status", ["active", "paused"])
       .maybeSingle(),
-    supabase
-      .from("activity_events")
-      .select(
-        "id, user_id, session_id, event_type, window_title, app_name, recorded_at, payload",
-      )
-      .eq("organization_id", orgId)
-      .eq("user_id", employeeId)
-      .gte("recorded_at", twelveHoursAgo)
-      .order("recorded_at", { ascending: false }),
+    // Ticks every 30 s plus tab changes pass 1000 rows within one long shift.
+    allRows((from, to) =>
+      supabase
+        .from("activity_events")
+        .select(
+          "id, user_id, session_id, event_type, window_title, app_name, recorded_at, payload",
+        )
+        .eq("organization_id", orgId)
+        .eq("user_id", employeeId)
+        .gte("recorded_at", twelveHoursAgo)
+        .order("recorded_at", { ascending: false })
+        .order("id")
+        .range(from, to),
+    ),
   ]);
 
   const activeSession = sessionResult.data as WorkSession | null;
@@ -210,7 +216,6 @@ export default async function EmployeeDetailPage({
     },
   );
 
-  const latestEvent = rawEvents[0] || null;
   const startedAt = activeSession?.started_at ?? null;
   const tick = startedAt
     ? pickLatestTicks(
@@ -237,6 +242,7 @@ export default async function EmployeeDetailPage({
   } as const;
   const status = deriveLiveStatus(live, nowMs, freshnessMs());
 
+  const reporting = status === "working" || status === "idle";
   const employee: EmployeeStatus = {
     userId: targetMember.user_id,
     name:
@@ -249,8 +255,8 @@ export default async function EmployeeDetailPage({
     live,
     sessionId: activeSession?.id ?? null,
     startedAt: activeSession?.started_at ?? null,
-    lastWindow: latestEvent?.windowTitle ?? null,
-    lastApp: latestEvent?.appName ?? null,
+    lastWindow: (reporting && tick?.windowTitle) || null,
+    lastApp: (reporting && tick?.appName) || null,
   };
 
   return (

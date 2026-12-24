@@ -1,3 +1,4 @@
+import JSZip from "jszip";
 import { test, expect, db, createOrg, createUser, login, tokenFor, rest, uid } from "./helpers";
 
 test.describe("super admin", () => {
@@ -34,6 +35,21 @@ test.describe("super admin", () => {
     // The super admin page never lists employees or Team Codes.
     const body = await page.locator("body").innerText();
     expect(body).not.toMatch(/E2E[A-Z0-9]{6}/);
+  });
+
+  test("the report counts the hours of all teams, names no employee, and is closed to others", async ({ page }) => {
+    const org = await createOrg();
+    const member = await createUser({ role: "member", approved: true, orgId: org.id, name: "Hidden Employee" });
+    await db().query("INSERT INTO public.time_entries (organization_id,user_id,entry_type,approval_status,started_at,ended_at,duration_seconds) VALUES ($1,$2,'manual','approved',now()-interval '3 hours',now(),10800)", [org.id, member.id]);
+    await login(page, await createUser({ role: "super_admin" }));
+    await expect(page).toHaveURL(/\/admin/);
+    const res = await page.request.get("/api/v1/admin/export-audit");
+    expect(res.status()).toBe(200);
+    const xml = await (await JSZip.loadAsync(await res.body())).file("word/document.xml")!.async("string");
+    expect(Number(/([\d.]+) hours/.exec(xml)![1])).toBeGreaterThanOrEqual(3);
+    expect(xml).not.toContain("Hidden Employee");
+    await page.context().clearCookies();
+    expect((await page.request.get("/api/v1/admin/export-audit")).status()).toBe(401);
   });
 
   test("an ordinary signed-in user cannot create an organization through the API", async () => {

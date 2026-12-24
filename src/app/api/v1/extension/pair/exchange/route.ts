@@ -86,9 +86,12 @@ export async function POST(request: Request) {
     );
   }
 
-  return NextResponse.json({
-    accessToken: session.access_token,
-    refreshToken: session.refresh_token,
-    expiresAt: session.expires_at,
-  });
+  return NextResponse.json(
+    {
+      accessToken: session.access_token,
+      refreshToken: session.refresh_token,
+      expiresAt: session.expires_at,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

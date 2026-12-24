@@ -46,7 +46,8 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
         </p>
         <p>
           The extension checks your shift about every 30 seconds. It can record for a short time after you start a break or
-          clock out on the website, and for longer if the browser is offline and cannot check.
+          clock out on the website, and for longer if the browser is offline and cannot check. Our server discards entries
+          recorded during a break or after the end of the shift.
         </p>
         <p>
           The extension does not record what you type, screenshots, page contents, files, your location, or full page

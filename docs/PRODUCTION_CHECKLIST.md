@@ -1,8 +1,12 @@
-# Production release checklist (extension 1.1.0, migrations 00026 to 00035)
+# Production release checklist (migrations 00026 to 00035: done)
+
+> **For the next release (00036, 00037, extension 1.1.1) follow
+> [DEPLOYMENT.md, "This release"](DEPLOYMENT.md#this-release-access-hardening-migrations-00036-and-00037---not-applied-yet)
+> instead of steps 6 and 7 here.** Steps 0 and 8, and "If something fails" for the older migrations, still apply.
 
 **State on 2026-12-24:** migrations 00026 to 00035 are applied to the hosted project and verified, 18 of 18 checks
 passed (reported by the owner; `supabase/release/verification-supabase-editor.sql`). **Do not run them again.** Skip
-steps 2 and 4. The new app is not deployed yet: `/privacy` answers 404. Continue at step 0, then 6.
+steps 2 and 4.
 
 Every query is run by you in the Supabase SQL editor. Queries marked "read only" change nothing. Background for each migration is in
 [DEPLOYMENT.md](DEPLOYMENT.md). Do not run 00020 to 00025 again.
@@ -155,7 +159,7 @@ Use a test team, not real staff.
 
 ## 8. Chrome Web Store (only after 6 and 7)
 
-- [ ] `npm run extension:store`; upload `release/trackme-chrome-web-store-1.1.0.zip` as a **draft**.
+- [ ] `npm run extension:store`; upload `release/trackme-chrome-web-store-1.1.1.zip` as a **draft**.
 - [ ] Copy the item id, set `EXTENSION_REDIRECT_ORIGINS=https://<item id>.chromiumapp.org`, redeploy.
 - [ ] Enter the text and declarations from [CHROME_WEB_STORE.md](CHROME_WEB_STORE.md), upload the images.
 - [ ] Give the reviewer a test account on a test team, with steps to clock in.
@@ -165,5 +169,6 @@ Use a test team, not real staff.
 
 - Migration error: nothing of that file is applied. Fix before going on.
 - App problem after step 6: redeploy the previous app. The migrations are additive and the old app keeps working.
-- Undo migrations only if you must, newest first, each in one transaction: `supabase/rollbacks/00035` down to `00026`.
+- Undo migrations only if you must, newest first, each in one transaction: `supabase/rollbacks/00037`, `00036` (if
+  applied), then `00035` down to `00026`.
   Rolling back 00035 lets every team member read daily reports again. Schedules and hours stay stored.

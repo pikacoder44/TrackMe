@@ -74,3 +74,31 @@ A manager could widen or switch off their team's schedule, clock in, and put it 
 ## Clock-in racing a schedule save (00034)
 
 Reproduced two faults: someone added to a team during a save clocked in under the old hours, and an approval landing in the middle of a clock-in skipped the schedule rules. Every command now holds the team's schedule in shared mode, and the rules no longer depend on the first membership check.
+
+## Hardening pass (00036 and 00037, not applied to hosted)
+
+- Database: the gaps listed in `docs/DEPLOYMENT.md`, "Access hardening".
+- Privacy: app name and window title are no longer sent to a manager's browser for offline or on-break people, and
+  full addresses in Chrome's title-less pages are reduced to the host, in the extension and on the server.
+- Extension: the stored sign-in is sent only to the server that issued it.
+- Lists longer than 1,000 rows were cut silently (member history and export, 12-hour activity, review count).
+- Admin report downloads use the app's download route instead of the stored address, and lists no longer load files.
+- Database error text is no longer shown to users; pages that fail to load show a retry screen.
+- Member status: a manager could reject or delete an approved member's row directly, with no reason, no audit row and the
+  shift left running. Rows of members now change through the functions only, and losing a membership in any way ends the
+  open shift (`membership_end_shift`).
+- Activity recorded during a break or after the end of a shift is dropped by `events/sync`. Upload requests carry
+  `sent_at`, so a wrong computer clock is allowed for. Builds that do not send it are judged by their own clock.
+- The super admin's workspace report always said 0 hours: row security gives super admins no shifts. The two team totals are
+  now read by the server after the role check, and nothing about single people is added.
+- Browsers refuse to show TrackMe inside another site, and refuse `<base>` and plug-ins (CSP). There is no `script-src`: it needs a
+  nonce on every page, which would turn off static pages.
+- Indexes for the dashboard queries (00037), measured before and after.
+- `scripts/test-release-00036.sh` runs the rollout SQL of `docs/DEPLOYMENT.md` on real Supabase PostgreSQL images.
+
+Not changed, owner decisions:
+
+- Manager sign-up does not verify the email address.
+- Members can read their team's Team Code through the API.
+- Activity and report files are kept without limit and live in the database. Growth and a proposal: `docs/RETENTION_PLAN.md`.
+- Sign-in stays limited to 10 attempts per name in 15 minutes, so someone can lock a known name out for that long.

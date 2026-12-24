@@ -24,6 +24,7 @@ const check = (name, ok, note = "") => {
 const health = await fetch(`${APP_URL.replace(/\/$/, "")}/api/health`);
 check("app health is ok (attendance functions present: migration 00020)", health.status === 200, `status ${health.status}`);
 check("security headers are sent", health.headers.get("x-content-type-options") === "nosniff" && health.headers.get("x-frame-options") === "DENY");
+check("other sites cannot frame the app (release with 00036)", /frame-ancestors 'none'/.test(health.headers.get("content-security-policy") ?? ""));
 
 const lookup = await rpc("get_email_by_username", { p_username: rand() });
 const locked = lookup.status === 401 || lookup.status === 403;

@@ -2,28 +2,28 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createMiddlewareClient } from "@/lib/supabase/middleware";
 import { getRoleHome, resolveUserSystemRole } from "@/lib/auth-rbac";
 
-const ALLOWED_ORIGIN = "http://localhost:5173";
-
-function getCorsHeaders(origin: string | null) {
-  // Support browser extension origins (chrome-extension://, moz-extension://) and localhost development
-  // Local development origins are only trusted outside production.
+function getCorsHeaders(origin: string | null, ownOrigin: string) {
+  // Our own origin and browser extensions; localhost only outside production.
+  // Anyone else gets no Access-Control-Allow-Origin, so the browser refuses.
   const isAllowed =
     origin &&
-    (origin.startsWith("chrome-extension://") ||
+    (origin === ownOrigin ||
+      origin.startsWith("chrome-extension://") ||
       origin.startsWith("moz-extension://") ||
       (process.env.NODE_ENV !== "production" &&
-        (origin.startsWith("http://localhost:") || origin === ALLOWED_ORIGIN)));
+        origin.startsWith("http://localhost:")));
 
-  const allowedOrigin = isAllowed ? origin : ALLOWED_ORIGIN;
-
-  return {
-    "Access-Control-Allow-Origin": allowedOrigin,
+  const headers: Record<string, string> = {
     "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
     "Access-Control-Allow-Headers":
       "Content-Type, Authorization, x-session-id, x-organization-id",
+    // The answer depends on who asks, so caches must not share it.
+    Vary: "Origin",
     // No credentials: the extension authenticates with a bearer token, and the
     // dashboard calls the API from its own origin.
   };
+  if (isAllowed) headers["Access-Control-Allow-Origin"] = origin;
+  return headers;
 }
 
 export async function proxy(request: NextRequest) {
@@ -31,7 +31,10 @@ export async function proxy(request: NextRequest) {
   const isApi = pathname.startsWith("/api/");
 
   if (isApi) {
-    const corsHeaders = getCorsHeaders(request.headers.get("origin"));
+    const corsHeaders = getCorsHeaders(
+      request.headers.get("origin"),
+      request.nextUrl.origin,
+    );
 
     if (request.method === "OPTIONS") {
       return new NextResponse(null, {

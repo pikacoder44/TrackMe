@@ -59,7 +59,7 @@ export default async function AdminDashboardPage() {
     db
       .from("daily_reports")
       .select(
-        "id, organization_id, manager_id, file_url, file_name, report_date, created_at",
+        "id, organization_id, manager_id, file_name, report_date, created_at",
       )
       .eq("report_date", todayStr),
     db

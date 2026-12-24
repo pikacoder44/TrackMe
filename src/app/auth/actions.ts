@@ -144,6 +144,14 @@ export async function register(formData: FormData) {
   try {
     const supabase = await createClient();
 
+    // Counted before anything is looked up, so this form cannot be used to test
+    // usernames or Team Codes without limit.
+    const limit = await withinRateLimits(createAdminClient(), [
+      await ipCheck("register", RATE_LIMITS.registerPerIp),
+      ...(role === "member" ? [await ipCheck("teamcode", RATE_LIMITS.teamCodePerIp)] : []),
+    ]);
+    if (!limit.allowed) return { error: rateLimitMessage(limit) };
+
     // Usernames are unique. Refuse a taken one instead of letting the database
     // quietly rename it, which would make "log in as <username>" open a
     // different account than the person expects.
@@ -163,11 +171,6 @@ export async function register(formData: FormData) {
     // Managers self-register for Super Admin approval, without a team code.
     if (role === "manager") {
       const adminSupabase = createAdminClient();
-      const managerLimit = await withinRateLimits(adminSupabase, [
-        await ipCheck("register", RATE_LIMITS.registerPerIp),
-      ]);
-      if (!managerLimit.allowed) return { error: rateLimitMessage(managerLimit) };
-
       let newUserId: string;
 
       if (adminSupabase?.auth?.admin) {
@@ -264,12 +267,6 @@ export async function register(formData: FormData) {
       console.error("REGISTER: employee sign-up needs SUPABASE_SERVICE_ROLE_KEY");
       return { error: "Registration is unavailable right now. Please try again later." };
     }
-
-    const limit = await withinRateLimits(admin, [
-      await ipCheck("register", RATE_LIMITS.registerPerIp),
-      await ipCheck("teamcode", RATE_LIMITS.teamCodePerIp),
-    ]);
-    if (!limit.allowed) return { error: rateLimitMessage(limit) };
 
     const { data: verifiedOrg, error: verifyErr } = await admin.rpc(
       "verify_team_code",

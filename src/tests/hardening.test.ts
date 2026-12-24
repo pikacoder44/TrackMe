@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
 import { NextRequest } from "next/server";
 
@@ -28,7 +28,7 @@ vi.mock("@/lib/supabase/server", () => ({
       const q: Record<string, unknown> = {};
       const self = () => q;
       Object.assign(q, {
-        select: self, eq: self, order: self, limit: self, ilike: self,
+        select: self, eq: self, in: self, order: self, limit: self, ilike: self,
         range: async (from: number) => h.readError ? { data: null, error: h.readError } : ({ data: (h.tables[table] ?? []).slice(from, from + 1000) }),
         maybeSingle: async () => ({ data: table === "organization_members" ? h.membership : null }),
         single: async () => ({ data: table === "organization_members" ? h.manager : null }),
@@ -43,9 +43,11 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/lib/auth-rbac", () => ({ resolveUserSystemRole: async () => ({ role: h.role }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({ rpc: async () => ({ data: { allowed: true, retry_after_seconds: 0 }, error: null }) }),
-}));
+vi.mock("@/lib/supabase/admin", async () => {
+  const { createClient } = await import("@/lib/supabase/server");
+  const { from } = await createClient();
+  return { createAdminClient: () => ({ from, rpc: async () => ({ data: { allowed: true, retry_after_seconds: 0 }, error: null }) }) };
+});
 vi.mock("@/lib/supabase/middleware", () => ({ createMiddlewareClient: async () => ({}) }));
 
 import { logManualTimeEntry, uploadDailyReportAction } from "@/app/dashboard/actions";
@@ -170,19 +172,35 @@ describe("Super Admin audit export", () => {
 });
 
 describe("API cross-origin rules", () => {
-  const preflight = (origin: string) =>
-    proxy(new NextRequest("http://app.test/api/v1/events/sync", { method: "OPTIONS", headers: { origin } }));
-  it("trusts extensions, never sends credentials, and trusts localhost only in development", async () => {
-    const ext = await preflight("chrome-extension://abc");
-    expect(ext.headers.get("access-control-allow-origin")).toBe("chrome-extension://abc");
-    expect(ext.headers.get("access-control-allow-credentials")).toBeNull();
+  const call = (origin?: string, method = "OPTIONS") =>
+    proxy(new NextRequest("http://app.test/api/v1/events/sync", { method, headers: origin ? { origin } : {} }));
+  const allowed = async (origin?: string, method?: string) =>
+    (await call(origin, method)).headers.get("access-control-allow-origin");
+  afterEach(() => { vi.unstubAllEnvs(); });
 
-    vi.stubEnv("NODE_ENV", "production");
-    const prod = await preflight("http://localhost:3000");
-    expect(prod.headers.get("access-control-allow-origin")).not.toBe("http://localhost:3000");
+  describe.each(["OPTIONS", "GET"])("%s in production", (method) => {
+    beforeEach(() => { vi.stubEnv("NODE_ENV", "production"); });
+    it.each(["http://app.test", "chrome-extension://abc", "moz-extension://abc"])("allows %s", async (origin) => {
+      expect(await allowed(origin, method)).toBe(origin);
+    });
+    it.each(["http://localhost:3000", "http://localhost:5173", "https://evil.test", "http://app.test.evil.test", "null", undefined])(
+      "names no allowed origin for %s",
+      async (origin) => { expect(await allowed(origin, method)).toBeNull(); },
+    );
+  });
+  it("allows localhost in development, but no other unknown origin", async () => {
     vi.stubEnv("NODE_ENV", "development");
-    const dev = await preflight("http://localhost:3000");
-    expect(dev.headers.get("access-control-allow-origin")).toBe("http://localhost:3000");
-    vi.unstubAllEnvs();
+    expect(await allowed("http://localhost:3000")).toBe("http://localhost:3000");
+    expect(await allowed("https://evil.test")).toBeNull();
+  });
+  it("answers every preflight with the same methods and headers, varies by origin, never sends credentials", async () => {
+    for (const origin of ["chrome-extension://abc", "https://evil.test", undefined]) {
+      const res = await call(origin);
+      expect(res.status).toBe(204);
+      expect(res.headers.get("access-control-allow-methods")).toBe("GET, POST, PUT, DELETE, OPTIONS");
+      expect(res.headers.get("access-control-allow-headers")).toBe("Content-Type, Authorization, x-session-id, x-organization-id");
+      expect(res.headers.get("vary")).toBe("Origin");
+      expect(res.headers.get("access-control-allow-credentials")).toBeNull();
+    }
   });
 });

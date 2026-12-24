@@ -149,6 +149,12 @@ describe("GET /api/v1/manager/reports/[id]", () => {
     h.user = null;
     expect((await get()).status).toBe(401);
   });
+  it("serves a super admin, who manages no team", async () => {
+    report("data:text/plain;base64,QQ==");
+    h.tables.organization_members = null;
+    h.tables.profiles = { role: "super_admin", approval_status: "approved" };
+    expect((await get()).status).toBe(200);
+  });
   it("a member of the team cannot use it", async () => {
     report("data:text/plain;base64,QQ==");
     h.tables.organization_members = null; // the query asks for approved manager rows only

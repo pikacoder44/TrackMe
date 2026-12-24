@@ -1,6 +1,8 @@
 import { countsTowardHours } from "@/lib/work-hours";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { allRows } from "@/lib/supabase/all-rows";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
 import {
   Document,
@@ -17,7 +19,7 @@ import {
 } from "docx";
 
 async function fetchAllDurations(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: Pick<Awaited<ReturnType<typeof createClient>>, "from">,
 ) {
   const rows: { duration_seconds: number | null }[] = [];
   for (let from = 0; ; from += 1000) {
@@ -54,34 +56,40 @@ export async function GET() {
       );
     }
 
+    // Row security gives a super admin no shifts or hours, on purpose. The report
+    // needs only their totals, so those are read here on the server, after the role
+    // check above, and no single row leaves this function.
+    const totals = createAdminClient();
+    if (!totals) throw new Error("The report needs SUPABASE_SERVICE_ROLE_KEY.");
+
     const [orgsResult, membersResult, sessionsResult, entriesResult] =
       await Promise.all([
         supabase
           .from("organizations")
           .select("id, name, slug, require_approval, created_at")
           .order("name"),
-        supabase
-          .from("organization_members")
-          .select(
-            "id, organization_id, user_id, role, approval_status, created_at, organization:organizations(name), profile:profiles(email, full_name, username)",
-          ),
-        supabase
+        allRows((from, to) =>
+          supabase
+            .from("organization_members")
+            .select(
+              "id, organization_id, user_id, role, approval_status, created_at, organization:organizations(name), profile:profiles(email, full_name, username)",
+            )
+            .order("id")
+            .range(from, to),
+        ),
+        totals
           .from("work_sessions")
-          .select("id, organization_id, status, started_at, ended_at, user_id")
-          .order("started_at", { ascending: false })
-          .limit(50),
+          .select("id", { count: "exact", head: true })
+          .in("status", ["active", "paused"]),
         // Entries are read in pages: one request is capped at 1000 rows, which
         // would silently under-report the total.
-        fetchAllDurations(supabase),
+        fetchAllDurations(totals),
       ]);
-    const activeSessions = await supabase
-      .from("work_sessions")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "active");
+    const failed = orgsResult.error ?? membersResult.error ?? sessionsResult.error;
+    if (failed) throw failed;
 
     const organizations = orgsResult.data || [];
     const members = membersResult.data || [];
-    const sessions = sessionsResult.data || [];
     const entries = entriesResult;
 
     const totalTrackedSeconds = entries.reduce(
@@ -89,7 +97,7 @@ export async function GET() {
       0,
     );
     const totalTrackedHours = (totalTrackedSeconds / 3600).toFixed(1);
-    const activeSessionsCount = activeSessions.count ?? 0;
+    const activeSessionsCount = sessionsResult.count ?? 0;
     // The Super Admin report covers teams and managers, not individual
     // employees, so only manager rows are listed by name.
     const managerRows = members.filter((m) => m.role === "manager");
@@ -342,7 +350,7 @@ export async function GET() {
             new Paragraph({
               children: [
                 new TextRun(
-                  `The ${sessions.length} most recent work sessions are summarised in the figures above. Individual employee records are not part of this report.`,
+                  "Work sessions are summarised in the figures above. Individual employee records are not part of this report.",
                 ),
               ],
             }),
@@ -359,17 +367,13 @@ export async function GET() {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "Content-Disposition": `attachment; filename="TrackMe-System-Audit-${new Date().toISOString().slice(0, 10)}.docx"`,
+        "Cache-Control": "private, no-store",
       },
     });
   } catch (err: unknown) {
     console.error("SYSTEM AUDIT EXPORT ERROR:", err);
     return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Failed to generate audit report",
-      },
+      { error: "Could not create the report. Please try again." },
       { status: 500 },
     );
   }

@@ -433,29 +433,55 @@ btnToggleSettings.addEventListener("click", () => {
   settingsPanel.classList.toggle("hidden");
 });
 
+// The typed server address, or null. Tokens travel to it, so it is https, or a
+// server on this computer.
+function typedServerUrl() {
+  const value = inputServerUrl.value.trim().replace(/\/+$/, "") || DEFAULT_SERVER_URL;
+  try {
+    const url = new URL(value);
+    const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+    return url.protocol === "https:" || (url.protocol === "http:" && local) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+const sameServer = (url) => new URL(url).origin === new URL(serverUrl).origin;
+
 // Save Settings
 async function handleSaveSettings() {
-  const urlVal =
-    inputServerUrl.value.trim().replace(/\/+$/, "") || DEFAULT_SERVER_URL;
+  const urlVal = typedServerUrl();
+  if (!urlVal) {
+    showAlert("Enter an address that starts with https://", "error");
+    return;
+  }
 
+  // A sign-in belongs to the server that issued it. It is never sent to another one.
+  const moved = authToken && !sameServer(urlVal);
+  if (moved) await clearConnection();
   serverUrl = urlVal;
   inputServerUrl.value = serverUrl;
   await chrome.storage.local.set({ serverUrl });
 
   settingsPanel.classList.add("hidden");
-  showAlert("Settings saved.", "success", 2500);
+  showAlert(moved ? "Settings saved. Connect again for this server." : "Settings saved.", "success", 2500);
   loadState();
 }
 
 // Test Connection
 async function handleTestConnection() {
+  const testUrl = typedServerUrl();
+  if (!testUrl) {
+    showAlert("Enter an address that starts with https://", "error");
+    return;
+  }
+
   btnTestConnection.disabled = true;
   btnTestConnection.textContent = "Testing...";
 
-  const testUrl =
-    inputServerUrl.value.trim().replace(/\/+$/, "") || DEFAULT_SERVER_URL;
   const headers = {};
-  if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+  // Testing another address must not hand it the sign-in.
+  if (authToken && sameServer(testUrl)) headers["Authorization"] = `Bearer ${authToken}`;
 
   try {
     const res = await fetch(`${testUrl}/api/v1/auth/status`, {

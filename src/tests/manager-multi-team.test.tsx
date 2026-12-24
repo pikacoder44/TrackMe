@@ -21,7 +21,7 @@ vi.mock("@/lib/supabase/server", () => ({
     rpc: async () => ({ data: [], error: null }),
     from: (table: string) => {
       const q: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "neq", "not", "in", "order", "limit", "ilike", "gte", "gt", "lt", "is"]) {
+      for (const m of ["select", "eq", "neq", "not", "in", "order", "range", "limit", "ilike", "gte", "gt", "lt", "is"]) {
         q[m] = (...args: unknown[]) => { h.calls.push({ table, method: m, args }); return q; };
       }
       q.maybeSingle = async () => ({ data: first(h.data[table]) });

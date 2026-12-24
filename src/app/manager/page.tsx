@@ -172,6 +172,9 @@ export default async function ManagerDashboardPage() {
       lastTickType: tick?.tickType || null,
       lastActivityAt: tick?.recordedAt || null,
     } as const;
+    const status = deriveLiveStatus(live, nowMs, freshMs);
+    // Offline, on a break or off shift: the app and title do not leave the server.
+    const reporting = status === "working" || status === "idle";
     return {
       userId: member.user_id,
       name:
@@ -180,12 +183,12 @@ export default async function ManagerDashboardPage() {
         "Unknown",
       email: memberProfilesById.get(member.user_id)?.email || "",
       role: member.role,
-      status: deriveLiveStatus(live, nowMs, freshMs),
+      status,
       live,
       sessionId: session?.id || null,
       startedAt: session?.started_at || null,
-      lastWindow: tick?.windowTitle || null,
-      lastApp: tick?.appName || null,
+      lastWindow: (reporting && tick?.windowTitle) || null,
+      lastApp: (reporting && tick?.appName) || null,
     };
   });
 

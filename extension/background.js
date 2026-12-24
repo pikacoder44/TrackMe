@@ -238,9 +238,9 @@ async function captureTick(reason = "tick") {
   const eventType = isActive ? "active_tick" : "idle_tick";
   const fullUrl = activeTab?.url || "";
   const domain = extractDomain(fullUrl);
-  const windowTitle =
-    activeTab?.title || (isActive ? "Active Browser Window" : "Idle");
-  const appName = deriveAppName(fullUrl, activeTab?.title);
+  const title = self.TrackMeSync.scrubTitle(activeTab?.title);
+  const windowTitle = title || (isActive ? "Active Browser Window" : "Idle");
+  const appName = deriveAppName(fullUrl, title);
 
   const tick = {
     idempotency_key: generateUUID(),

@@ -739,13 +739,13 @@ suite("rollbacks", () => {
     await undo.query("INSERT INTO auth.users (id,email) VALUES ($1,'x@t.io')", [m]);
     await undo.query("INSERT INTO public.organizations (id,name,slug) VALUES ($1,'T','undo')", [o]);
     await undo.query("INSERT INTO public.shift_extensions (organization_id,user_id,starts_at,ends_at,reason,created_by) VALUES ($1,$2,now() + interval '1 day',now() + interval '2 days','Stock count',$2)", [o, m]);
-    for (const f of ["00034_schedule_join_race.down.sql", "00033_dst_local_times.down.sql", "00032_schedule_change_approval.down.sql", "00031_cron_history_cleanup.down.sql", "00030_extra_shifts.down.sql"]) await server.applyFile("undo", rollback(f));
+    for (const f of ["00036_access_hardening.down.sql", "00034_schedule_join_race.down.sql", "00033_dst_local_times.down.sql", "00032_schedule_change_approval.down.sql", "00031_cron_history_cleanup.down.sql", "00030_extra_shifts.down.sql"]) await server.applyFile("undo", rollback(f));
     expect(await shape()).toEqual(before); // word for word, grants included
     expect((await undo.query("SELECT revoked_at IS NOT NULL r, starts_at IS NOT NULL s FROM public.shift_extensions")).rows).toEqual([{ r: true, s: true }]);
     expect((await undo.query("SELECT operation, source FROM public.attendance_audit")).rows).toEqual([{ operation: "extra_shift_cancel", source: "system" }]);
-    for (const f of ["00030_extra_shifts.sql", "00031_cron_history_cleanup.sql", "00030_extra_shifts.sql", "00032_schedule_change_approval.sql", "00033_dst_local_times.sql", "00034_schedule_join_race.sql"]) await server.applyFile("undo", migration(f));
+    for (const f of ["00030_extra_shifts.sql", "00031_cron_history_cleanup.sql", "00030_extra_shifts.sql", "00032_schedule_change_approval.sql", "00033_dst_local_times.sql", "00034_schedule_join_race.sql", "00036_access_hardening.sql"]) await server.applyFile("undo", migration(f));
     expect(await shape()).toEqual(latest);
-    for (const f of ["00034_schedule_join_race.down.sql", "00033_dst_local_times.down.sql", "00032_schedule_change_approval.down.sql", "00031_cron_history_cleanup.down.sql", "00030_extra_shifts.down.sql"]) await server.applyFile("undo", rollback(f));
+    for (const f of ["00036_access_hardening.down.sql", "00034_schedule_join_race.down.sql", "00033_dst_local_times.down.sql", "00032_schedule_change_approval.down.sql", "00031_cron_history_cleanup.down.sql", "00030_extra_shifts.down.sql"]) await server.applyFile("undo", rollback(f));
     for (const f of ["00029_shift_scheduler_cron.down.sql", "00028_team_management.down.sql", "00027_shift_schedules.down.sql"]) await server.applyFile("undo", rollback(f));
     const db = server.pool("undo");
     expect((await db.query("SELECT public.attendance_ready() r")).rows[0].r).toBe(true);

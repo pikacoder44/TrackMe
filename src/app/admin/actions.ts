@@ -7,6 +7,7 @@ import { getManagerUnassignmentScope } from "@/lib/admin-dashboard";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateTeamCode } from "@/lib/team-code";
+import { formatSupabaseError } from "@/lib/supabase/error-utils";
 
 async function assertSuperAdmin() {
   const supabase = await createClient();
@@ -22,6 +23,24 @@ async function assertSuperAdmin() {
   }
 
   return { supabase, user };
+}
+
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The one profile named by an id, email or username, or null. The text is only ever a
+ * value for one column: never part of a filter expression, and never a pattern.
+ */
+async function findProfile(db: Awaited<ReturnType<typeof createClient>>, identifier: string) {
+  if (identifier.includes("*")) return null; // PostgREST reads * as a wildcard
+  const exact = identifier.replace(/[\\%_]/g, "\\$&");
+  const columns = db.from("profiles").select("id, username, email, role, approval_status");
+  const { data } = await (UUID.test(identifier)
+    ? columns.eq("id", identifier)
+    : columns.ilike(identifier.includes("@") ? "email" : "username", exact)
+  ).maybeSingle();
+  return data;
 }
 
 /** Returns only real registered approved managers (tied to actual auth.users). */
@@ -98,29 +117,11 @@ export async function createTeamAction(formData: FormData) {
     }
 
     if (orgError) {
-      return { error: orgError.message };
+      return { error: formatSupabaseError(orgError) };
     }
 
     if (rawManager && rawManager !== "none" && newOrg) {
-      const isUuid =
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          rawManager,
-        );
-
-      let query = db
-        .from("profiles")
-        .select("id, username, email, role, approval_status");
-      if (isUuid) {
-        query = query.or(
-          `id.eq.${rawManager},username.ilike.${rawManager},email.ilike.${rawManager}`,
-        );
-      } else {
-        query = query.or(
-          `username.ilike.${rawManager},email.ilike.${rawManager}`,
-        );
-      }
-
-      const { data: managerProfile } = await query.maybeSingle();
+      const managerProfile = await findProfile(db, rawManager);
 
       // Only assign if this is a real approved manager
       if (
@@ -221,25 +222,7 @@ export async function assignManagerToTeamAction(
     const adminClient = createAdminClient();
     const db = adminClient || supabase;
 
-    const isUuid =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        cleanIdentifier,
-      );
-
-    let query = db
-      .from("profiles")
-      .select("id, username, email, role, approval_status");
-    if (isUuid) {
-      query = query.or(
-        `id.eq.${cleanIdentifier},username.ilike.${cleanIdentifier},email.ilike.${cleanIdentifier}`,
-      );
-    } else {
-      query = query.or(
-        `username.ilike.${cleanIdentifier},email.ilike.${cleanIdentifier}`,
-      );
-    }
-
-    const { data: managerProfile } = await query.maybeSingle();
+    const managerProfile = await findProfile(db, cleanIdentifier);
 
     if (!managerProfile) {
       return {
@@ -266,7 +249,7 @@ export async function assignManagerToTeamAction(
     );
 
     if (upsertError) {
-      return { error: upsertError.message };
+      return { error: formatSupabaseError(upsertError) };
     }
 
     revalidatePath("/admin", "page");
@@ -300,7 +283,7 @@ export async function unassignManagerFromTeamAction(
       .select("id")
       .maybeSingle();
 
-    if (error) return { error: error.message };
+    if (error) return { error: formatSupabaseError(error) };
     if (!data) return { error: "Manager assignment not found." };
 
     revalidatePath("/admin", "page");
@@ -322,13 +305,19 @@ export async function approveManagerAction(managerId: string) {
     const adminClient = createAdminClient();
     if (!adminClient) return { error: "Admin client unavailable." };
 
-    const { error } = await adminClient
+    const { data, error } = await adminClient
       .from("profiles")
       .update({ approval_status: "approved", is_pending_signup: false })
       .eq("id", managerId)
-      .eq("role", "manager");
+      .eq("role", "manager")
+      // Only a waiting request is decided: access of an approved manager is
+      // taken away by removing their team assignment.
+      .eq("approval_status", "pending")
+      .select("id")
+      .maybeSingle();
 
-    if (error) return { error: error.message };
+    if (error) return { error: formatSupabaseError(error) };
+    if (!data) return { error: "This request was already decided." };
 
     revalidatePath("/admin", "page");
     revalidatePath("/admin", "layout");
@@ -349,13 +338,19 @@ export async function rejectManagerAction(managerId: string) {
     const adminClient = createAdminClient();
     if (!adminClient) return { error: "Admin client unavailable." };
 
-    const { error } = await adminClient
+    const { data, error } = await adminClient
       .from("profiles")
       .update({ approval_status: "rejected", is_pending_signup: false })
       .eq("id", managerId)
-      .eq("role", "manager");
+      .eq("role", "manager")
+      // Only a waiting request is decided: access of an approved manager is
+      // taken away by removing their team assignment.
+      .eq("approval_status", "pending")
+      .select("id")
+      .maybeSingle();
 
-    if (error) return { error: error.message };
+    if (error) return { error: formatSupabaseError(error) };
+    if (!data) return { error: "This request was already decided." };
 
     revalidatePath("/admin", "page");
     revalidatePath("/admin", "layout");

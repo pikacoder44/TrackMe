@@ -34,11 +34,14 @@ class Query implements PromiseLike<{ data: unknown; error: null }> {
   gte(k: string, v: string) { return this.f((r) => String(r[k]) >= v); }
   not(k: string) { return this.f((r) => r[k] != null); }
   order(k: string, o?: { ascending?: boolean }) {
+    // The id is only a tie-break after the real sort column.
+    if (k === "id") return this;
     const dir = o?.ascending === false ? -1 : 1;
     this.rows = [...this.rows].sort((a, b) => (String(a[k]) < String(b[k]) ? -1 : 1) * dir);
     return this;
   }
   limit(n: number) { this.max = n; return this; }
+  range(from: number, to: number) { this.rows = this.rows.slice(from, to + 1); return this; }
   maybeSingle() { this.single = true; return this; }
   then<A = { data: unknown; error: null }, B = never>(
     ok?: ((v: { data: unknown; error: null }) => A | PromiseLike<A>) | null,
@@ -202,6 +205,18 @@ describe("manager dashboard shows live member status", () => {
     ];
     const s = await loadStatuses();
     expect(s.u1).toMatchObject({ status: "working", lastApp: "Docs" });
+  });
+
+  it.each([
+    ["on a break", "paused", 5],
+    ["offline", "active", 400],
+    ["off shift", null, 5],
+  ])("sends no app or title to the page for someone %s", async (_who, status, ago) => {
+    h.tables.work_sessions = status ? [{ ...shift("s-u1", "u1"), status }] : [];
+    h.tables.activity_events = [tick("e1", "u1", "GitHub", ago)];
+    const s = await loadStatuses();
+    expect(s.u1).toMatchObject({ lastApp: null, lastWindow: null });
+    expect(JSON.stringify(h.props)).not.toContain("GitHub");
   });
 
   it("never exposes a page address, only app and window title", async () => {

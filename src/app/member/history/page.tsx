@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { allRows } from "@/lib/supabase/all-rows";
 import { History } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { countsTowardHours, describeEntry, formatHoursMinutes } from "@/lib/work-hours";
@@ -32,13 +33,17 @@ export default async function TimesheetsPage() {
       .from("organization_members")
       .select("organization_id")
       .eq("user_id", user.id),
-    supabase
-      .from("time_entries")
-      .select(
-        "id, started_at, ended_at, duration_seconds, entry_type, approval_status, flag_reason, description, project:projects(name)",
-      )
-      .eq("user_id", user.id)
-      .order("started_at", { ascending: false }),
+    allRows((from, to) =>
+      supabase
+        .from("time_entries")
+        .select(
+          "id, started_at, ended_at, duration_seconds, entry_type, approval_status, flag_reason, description, project:projects(name)",
+        )
+        .eq("user_id", user.id)
+        .order("started_at", { ascending: false })
+        .order("id")
+        .range(from, to),
+    ),
   ]);
 
   const currentOrg = membershipsResult.data?.[0]?.organization_id;

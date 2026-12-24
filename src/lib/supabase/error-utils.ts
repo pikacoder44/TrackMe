@@ -3,6 +3,8 @@ const UNREACHABLE_MESSAGE =
 const LOCAL_CONNECTION_REFUSED_MESSAGE =
   "Local database connection refused. Ensure local Supabase/Docker is running.";
 
+const DATABASE_MESSAGE = "Something went wrong. Please try again.";
+
 type ErrorRecord = Record<string, unknown>;
 
 function isRecord(value: unknown): value is ErrorRecord {
@@ -48,6 +50,12 @@ export function formatSupabaseError(error: unknown): string {
     )
   ) {
     return UNREACHABLE_MESSAGE;
+  }
+
+  // A Postgres or PostgREST code means the text names tables and rules. Log it, show none of it.
+  if (chain.some((item) => typeof item.code === "string" && /^(PGRST\d+|[0-9A-Z]{5})$/.test(item.code))) {
+    console.error("[database]", details);
+    return DATABASE_MESSAGE;
   }
 
   for (const item of [...chain].reverse()) {

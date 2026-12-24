@@ -1,6 +1,6 @@
 # Chrome Web Store listing
 
-Text for the store dashboard, checked against the code of extension 1.1.0. Do not say it records less than this.
+Text for the store dashboard, checked against the code of extension 1.1.1. Do not say it records less than this.
 
 ## Listing
 
@@ -25,7 +25,7 @@ shift, for team managers to see.
 >
 > It does not record what you type, screenshots, page contents or full page addresses. It records nothing before you
 > agree and connect. It checks your shift about every 30 seconds, so recording can continue briefly after a break starts
-> or you clock out, and for longer while the browser is offline.
+> or you clock out, and for longer while the browser is offline. TrackMe discards those entries when they arrive.
 >
 > You clock in and out on the TrackMe website. The extension follows that shift, keeps activity while you are offline and
 > sends it later, and tells you when a scheduled shift is about to end or has ended.

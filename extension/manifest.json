@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxWL+bctLO1S0Da/tqCFLouXMZgaOjbgyjZIguebf9DCstEZtLXnpJwswIVbzO6f2v+96ZQjMO8fCTsmNBfCzgNYvIm9gnhccWrzEntY7fDkwdap+2QXh7e8D37HQdR92oj3V5q678yj2/TvaHfmGVBO7t+Q3M+44jpOomabDlGLrzwX150Be/yEBbX4aLkhtDstTBgcl83r+EcHR2/ZWFlPMyP3BmnRKqtNgMWzy3WF/e7I3zQVCJXaPG0/ls+pZjOVy99sKWwWYCeocR1QOGqlN64V45EsCAa92Aup2tpk0QCjxZRegPF6xiTOwAOWtjLqydp47TFtC/iRHM47GtwIDAQAB",
   "name": "TrackMe Extension",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Records website names, page titles and active or idle status during a TrackMe work shift, for team managers to see.",
   "permissions": [
     "tabs",

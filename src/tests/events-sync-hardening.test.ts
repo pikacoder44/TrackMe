@@ -4,7 +4,9 @@ const h = vi.hoisted(() => ({
   upserts: [] as Record<string, unknown>[][],
   seen: new Set<string>(),
   dbError: null as unknown,
-  ownSession: null as { id: string } | null,
+  ownSession: null as { id: string; ended_at?: string | null } | null,
+  breaks: [] as { event_type: string; recorded_at: string }[],
+  breaksError: null as unknown,
   ownError: null as unknown,
   role: "member",
   shiftOrg: null as string | null,
@@ -35,6 +37,12 @@ vi.mock("@/lib/supabase/server", () => ({
             },
           }
         : {
+            select: () => {
+              const chain: Record<string, unknown> = {};
+              for (const m of ["eq", "in"]) chain[m] = () => chain;
+              chain.order = async () => ({ data: h.breaksError ? null : h.breaks, error: h.breaksError });
+              return chain;
+            },
             // Like the real table: a repeated idempotency key is a unique violation (23505).
             insert: (input: Record<string, unknown> | Record<string, unknown>[]) => {
               const rows = Array.isArray(input) ? input : [input];
@@ -87,6 +95,8 @@ beforeEach(() => {
   h.seen = new Set();
   h.dbError = null;
   h.ownSession = null;
+  h.breaks = [];
+  h.breaksError = null;
   h.ownError = null;
   h.role = "member";
   h.shiftOrg = null;
@@ -320,6 +330,62 @@ describe("session ownership", () => {
   it("never trusts user or workspace fields sent on an event", async () => {
     await send({ events: [ev({ user_id: h.userId, organization_id: "other", session_id: SESSION })] });
     expect(rows()[0]).toMatchObject({ user_id: h.userId, organization_id: "o1", session_id: null });
+  });
+});
+
+describe("breaks and the end of the shift", () => {
+  const MIN = 60_000;
+  const ago = (min: number) => new Date(Date.now() - min * MIN).toISOString();
+  const at = (min: number, label = String(min)) => ev({ timestamp: ago(min), window_title: label });
+  const kept = () => rows().map((r) => r.window_title);
+  beforeEach(() => {
+    h.ownSession = { id: SESSION, ended_at: null };
+  });
+
+  it("keeps what was recorded while working and drops what was recorded on a break", async () => {
+    h.breaks = [
+      { event_type: "break_start", recorded_at: ago(50) },
+      { event_type: "break_end", recorded_at: ago(40) },
+      { event_type: "break_start", recorded_at: ago(10) },
+    ];
+    const res = await send({ session_id: SESSION, events: [at(60), at(45), at(41), at(39), at(11), at(9), at(0)] });
+    expect(res.status).toBe(200); // never a 4xx: the extension would retry forever
+    expect(await res.json()).toMatchObject({ synced: 3, rejected: 4, session_verified: true });
+    expect(kept()).toEqual(["60", "39", "11"]);
+  });
+
+  it("drops what was recorded after the shift ended, but keeps late uploads from before", async () => {
+    h.ownSession = { id: SESSION, ended_at: ago(30) };
+    const res = await send({ session_id: SESSION, events: [at(31), at(29), at(1)] });
+    expect(await res.json()).toMatchObject({ synced: 1, rejected: 2 });
+    expect(kept()).toEqual(["31"]);
+  });
+
+  it("stores nothing when everything was recorded on a break", async () => {
+    h.breaks = [{ event_type: "break_start", recorded_at: ago(5) }];
+    expect(await (await send({ session_id: SESSION, events: [at(1)] })).json()).toMatchObject({ synced: 0, rejected: 1 });
+    expect(h.upserts).toEqual([]);
+  });
+
+  it.each([["an hour slow", 60], ["an hour fast", -60]])("is right for a computer whose clock is %s", async (_name, slow) => {
+    h.breaks = [
+      { event_type: "break_start", recorded_at: ago(20) },
+      { event_type: "break_end", recorded_at: ago(10) },
+    ];
+    const events = [30, 15, 5].map((min) => at(min + slow, String(min)));
+    await send({ session_id: SESSION, sent_at: ago(slow), events });
+    expect(kept()).toEqual(["30", "5"]);
+  });
+
+  it("ignores an absurd sending time", async () => {
+    await send({ session_id: SESSION, sent_at: "1970-01-01T00:00:00Z", events: [at(1)] });
+    expect(kept()).toEqual(["1"]);
+  });
+
+  it("a failed lookup is a 500, so nothing is stored blindly and nothing is lost", async () => {
+    h.breaksError = { code: "XX000" };
+    expect((await send({ session_id: SESSION, events: [at(1)] })).status).toBe(500);
+    expect(rows()).toEqual([]);
   });
 });
 

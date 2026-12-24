@@ -112,7 +112,8 @@ export async function logManualTimeEntry(formData: FormData) {
   );
 
   if (!organizationId) return { error: "Organization ID is required" };
-  if (!Number.isFinite(durationHours) || durationHours <= 0) {
+  // Under a second would be stored as nothing.
+  if (!Number.isFinite(durationHours) || Math.round(durationHours * 3600) < 1) {
     return { error: "Please enter a valid duration greater than 0" };
   }
   if (durationHours > MAX_MANUAL_ENTRY_HOURS) {
@@ -231,6 +232,10 @@ export async function rejectEmployee(memberId: string) {
     p_membership_id: memberId,
     p_approval_status: "rejected",
   });
+  // 55000 (00036): someone approved them meanwhile. Leaving a team needs a reason.
+  if (error?.code === "55000") {
+    return { error: "They are already on the team. Remove them on their own page instead." };
+  }
   if (error) return { error: formatSupabaseError(error) };
 
   revalidatePath("/manager", "layout");

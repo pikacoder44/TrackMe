@@ -518,7 +518,6 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
             id: "report-1",
             organization_id: "team-1",
             manager_id: "manager-2",
-            file_url: "/report.pdf",
             file_name: "report.pdf",
             report_date: "2026-12-14",
             created_at: "2026-12-14T12:00:00.000Z",
@@ -527,7 +526,6 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
             id: "report-unassigned",
             organization_id: "team-1",
             manager_id: "manager-pending",
-            file_url: "/other.pdf",
             file_name: "other.pdf",
             report_date: "2026-12-14",
             created_at: "2026-12-14T13:00:00.000Z",
@@ -542,6 +540,7 @@ describe("Auth, RBAC, Team Join & Multi-Role Architecture", () => {
       ]);
       expect(overview.todayReports).toHaveLength(1);
       expect(overview.todayReports[0].managerName).toBe("Morgan Two");
+      expect(overview.todayReports[0].fileUrl).toBe("/api/v1/manager/reports/report-1");
       expect(overview.managers[1].hasUploadedToday).toBe(true);
     });
 

@@ -4,6 +4,8 @@ import { getTrackingAccess } from "@/lib/tracking-access";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RATE_LIMITS, rateKey, withinRateLimits } from "@/lib/rate-limit";
 import { managesWorkspace } from "@/lib/manager-work";
+import { scrubTitle } from "@/lib/page-title";
+import { clockOffset, duringWork } from "@/lib/activity-window";
 
 interface IngestionEvent {
   idempotency_key?: string;
@@ -20,6 +22,8 @@ interface IngestionEvent {
 interface IngestionPayload {
   session_id?: string | null;
   organization_id?: string | null;
+  /** The sender's clock at upload time, to cancel out a clock that is wrong. */
+  sent_at?: string;
   events?: IngestionEvent[];
 }
 
@@ -92,7 +96,8 @@ async function storeEvents(
 }
 
 function text(value: unknown, fallback: string, max: number): string {
-  return typeof value === "string" && value.trim() ? value.trim().slice(0, max) : fallback;
+  // Cut long input first, so the address rule never runs over megabytes.
+  return typeof value === "string" && value.trim() ? scrubTitle(value.slice(0, 8192)).slice(0, max) : fallback;
 }
 
 /** Host name only: no scheme, path, query, fragment, port or credentials. */
@@ -289,12 +294,12 @@ export async function POST(request: NextRequest) {
     // Invalid events are dropped, not failed: a 4xx would make the extension
     // queue retry the same event forever.
     const serverNow = Date.now();
-    const valid: ValidEvent[] = [];
+    let valid: ValidEvent[] = [];
     for (const e of submitted) {
       const v = validateEvent(e, serverNow, user.id);
       if (v) valid.push(v);
     }
-    const rejected = submitted.length - valid.length;
+    let rejected = submitted.length - valid.length;
     if (valid.length === 0) {
       return NextResponse.json({
         status: "success",
@@ -333,16 +338,18 @@ export async function POST(request: NextRequest) {
     }
 
     let verifiedSessionId: string | null = null;
+    let endedAt: string | null = null;
     if (isValidUuid(session_id)) {
       const { data: ownSession, error } = await supabase
         .from("work_sessions")
-        .select("id")
+        .select("id, ended_at")
         .eq("id", session_id)
         .eq("user_id", user.id)
         .eq("organization_id", shiftOrgId)
         .maybeSingle();
       if (error) throw error; // 500: the extension keeps the events and retries
       verifiedSessionId = ownSession?.id ?? null;
+      endedAt = ownSession?.ended_at ?? null;
       // Someone else's shift: on a shared browser, an older extension sends what the
       // last person left behind. It is never filed under the person connected now.
       // 200, so the queue does not retry forever.
@@ -353,6 +360,30 @@ export async function POST(request: NextRequest) {
           synced: 0,
           rejected: submitted.length,
           session_verified: false,
+        });
+      }
+    }
+
+    // The extension notices a break or clock-out up to half a minute late, or much
+    // later when offline. What it recorded meanwhile is not work and is not kept.
+    if (verifiedSessionId) {
+      const { data: breaks, error } = await supabase
+        .from("activity_events")
+        .select("event_type, recorded_at")
+        .eq("session_id", verifiedSessionId)
+        .in("event_type", ["break_start", "break_end"])
+        .order("recorded_at", { ascending: true });
+      if (error) throw error; // 500: the extension keeps the events and retries
+      const offset = clockOffset(body.sent_at, serverNow, MAX_CLOCK_SKEW_MS);
+      valid = valid.filter((v) => duringWork(Date.parse(v.recorded_at) + offset, endedAt, breaks ?? []));
+      rejected = submitted.length - valid.length;
+      if (valid.length === 0) {
+        return NextResponse.json({
+          status: "success",
+          received: submitted.length,
+          synced: 0,
+          rejected,
+          session_verified: true,
         });
       }
     }

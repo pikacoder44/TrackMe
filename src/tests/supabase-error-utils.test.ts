@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { formatSupabaseError } from "@/lib/supabase/error-utils";
 
 const unreachableMessage =
@@ -46,6 +46,13 @@ describe("Supabase error formatting", () => {
         message: "Connect Timeout Error",
       }),
     ).toBe(unreachableMessage);
+  });
+
+  it.each(["23505", "42501", "P0001", "PGRST204"])("never shows database text (%s)", (code) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(formatSupabaseError({ code, message: 'violates constraint "x"' })).toBe(
+      "Something went wrong. Please try again.",
+    );
   });
 
   it("preserves the underlying message for other Supabase errors", () => {

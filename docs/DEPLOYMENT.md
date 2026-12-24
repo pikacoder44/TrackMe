@@ -1,9 +1,9 @@
 # Deployment guide
 
-> **Hosted is already at 00025. Do not run 00020 to 00025, or their rollbacks, again.** For this release, follow
-> only [Shift schedules and manager tools](#shift-schedules-and-manager-tools-migrations-00027-to-00034) (it starts
-> at 00026). The sections before "Live team status" record the earlier rollout.
-> The same steps as one ordered checklist, with backup, data checks and smoke test: [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md).
+> **Hosted is already at 00035. Do not run 00020 to 00035, or their rollbacks, again.** For this release, follow only
+> [This release](#this-release-access-hardening-migrations-00036-and-00037---not-applied-yet), at the end. Everything
+> before it records earlier rollouts and explains the settings.
+> The record of the 00026 to 00035 rollout: [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md).
 
 Everything here was checked on a local PostgreSQL and a local Supabase Auth and
 PostgREST stack (`npm run test:db`, `npm run test:e2e`). Nothing was run against
@@ -160,6 +160,8 @@ to the local stack.
 | `SUPABASE_SERVICE_ROLE_KEY` | server runtime only | **NEVER** | Bypasses all row security. Never prefix it `NEXT_PUBLIC_`, never put it in the extension, a log, a ticket or git. Needed for employee registration, username sign-in, manager approval, team creation, extension pairing and rate limiting. `SUPABASE_SERVICE_KEY` is accepted as an old alias; use one name only. |
 | `TRUSTED_IP_HEADER` | server runtime, optional | no | See the next section. |
 | `TRUSTED_PROXY_HOPS` | server runtime, optional | no | Default `1`. |
+| `EXTENSION_REDIRECT_ORIGINS` | server runtime | no | Needed for the Chrome Web Store version only: `https://<item id>.chromiumapp.org`. |
+| `ACTIVITY_FRESH_SECONDS` | server runtime, optional | no | Default `150`. See Live team status. |
 
 Not for production: `NEXT_DIST_DIR`, `E2E_JWT_SECRET`, `TRACKME_REQUIRE_DB`
 (test tooling only). `NODE_ENV=production` (set by `next start` and by Vercel)
@@ -396,7 +398,7 @@ redirect address is stored (in the existing `extension_pairing_codes` table). En
 
 ## Shift schedules and manager tools (migrations 00027 to 00034)
 
-Hosted is at 00025. Apply in this order, each file as one transaction (`begin;` ... `commit;`), then deploy the app:
+**Applied on hosted (recorded on 2026-12-24). Kept as the record; do not run again.** The order was, each file as one transaction (`begin;` ... `commit;`), then deploy the app:
 
 | Step | File | Purpose | Needs |
 |---|---|---|---|
@@ -472,9 +474,9 @@ hours; put the previous app back first), `00029_...down.sql` (stops the job only
 00027 removes the functions only: saved schedules, extra time, shifts, time entries and the audit trail all stay, and
 the schedule works again if 00027 is applied again.
 
-### Extension 1.1.0
+### Extension 1.1.0 and later
 
-New permission: `notifications`, used only for "Your shift ends in 5 minutes." and "Your shift has ended. ...".
+New permission in 1.1.0: `notifications`, used only for "Your shift ends in 5 minutes." and "Your shift has ended. ...".
 Chromium shows a new warning for it ("Display notifications"). When an installed extension updates, Chrome turns it off
 until the person accepts, so **activity is not tracked until then**; attendance is not affected. Blocking the
 notifications themselves does not stop tracking. The Team page tells managers this. TrackMe cannot see who accepted.
@@ -513,3 +515,196 @@ Before 833cd19 the extension also sent page addresses. Check hosted for old rows
 ```sql
 select count(*) from public.activity_events where payload ? 'url';   -- expected 0
 ```
+
+## This release: access hardening (migrations 00036 and 00037) - not applied yet
+
+Follow this section from top to bottom. The label says where you do the step: **[Supabase]** SQL editor or dashboard,
+**[Terminal]** your computer, **[Vercel]**, **[Browser]**, **[Chrome Web Store]**. Every step is manual; nothing here
+has been run against a hosted service.
+
+`00036_access_hardening.sql` closes gaps that direct API calls reach:
+
+- A rejected manager whose membership still says approved can no longer read team data or decide join requests.
+- People still waiting or rejected no longer see teammates' profiles and email addresses.
+- Nobody changes the email shown on their own profile.
+- Only approved members add time entries, from 1 second to 24 hours, ending after they start.
+- A new Team Code needs 8 to 20 characters.
+- Nobody rejects, deletes or re-assigns a member's row directly. An approved member leaves through
+  `manager_remove_member` only, which asks for a reason, ends the open shift and writes the audit row. A super admin
+  still assigns and removes managers.
+- Whoever loses access to a team, also a manager removed by a super admin, has their open shift there ended, paid once
+  and recorded.
+
+It needs 00020 to 00034 and changes no existing row. The app that is live now and the new one both work before and after
+it, so it does not depend on the deploy. Apply it first: it closes the gaps without waiting for the app.
+
+`00037_query_indexes.sql` adds six indexes and changes no rule. It is optional and can wait.
+
+**Never run 00026 to 00035 again, and never use `supabase db push`**: the hosted project was changed by hand, its
+migration history does not list these files, and a push would run them again.
+
+### Step 1. Backup [Terminal]
+
+The Free plan has no backups. From a trusted computer: `pg_dump "<connection string>" -Fc -f trackme-before-00036.dump`.
+The file holds personal data: store it encrypted, outside this repository.
+
+### Step 2. Pre-checks [Supabase]
+
+Both are read only. Run them in the SQL editor.
+
+```sql
+-- 1. Managers who lose team access. Every row should be someone you rejected or have not approved.
+select m.organization_id, m.user_id, p.role, p.approval_status
+from public.organization_members m left join public.profiles p on p.id = m.user_id
+where m.role::text = 'manager' and m.approval_status::text = 'approved'
+  and (p.role::text is distinct from 'manager' or p.approval_status::text is distinct from 'approved');
+
+-- 2. Keep this output. The rollback file restores the repository's versions, not hosted changes to them.
+select pg_get_functiondef(f::regprocedure) from unnest(array['public.get_user_role(uuid)',
+  'public.profiles_protect()', 'public.organizations_protect()']) as f;
+```
+
+| Check | Expected | If not |
+|---|---|---|
+| 1 | No rows, or only people you rejected or never approved | Someone in the list should keep access: **do not apply 00036 yet.** Still `pending`: approve them on `/admin`. Already `rejected`: `/admin` cannot change that back, see below. Then run the check again |
+| 2 | Three function definitions. Save the output in a file | An error `function ... does not exist` means the database is not at 00035: **stop**, do not apply |
+
+Only for a rejected manager you do want back. This **changes data**, one account, so be sure of the id:
+
+```sql
+update public.profiles set approval_status = 'approved', is_pending_signup = false
+where id = '<user_id from check 1>' and role::text = 'manager' and approval_status::text = 'rejected';   -- UPDATE 1
+```
+
+A row whose `role` is not `manager` means the account itself is wrong: stop and find out why.
+
+00036 also replaces the function that answers join requests. Save its present version too (read only, one definition):
+
+```sql
+-- 00036 save
+select pg_get_functiondef('public.manager_set_member_approval(uuid,public.approval_status)'::regprocedure);
+```
+
+### Step 3. Apply 00036 [Supabase]
+
+1. Use a quiet moment. Open a new query in the SQL editor.
+2. Type `begin; set local lock_timeout = '5s';`, paste the whole file `supabase/migrations/00036_access_hardening.sql`
+   under it, and end with `commit;`. Run it once, as one query.
+3. Success is "Success. No rows returned". On any error nothing is applied. `lock timeout`: run the same query again
+   later. `Apply 00020 to 00034 first.`: stop, the database is not in the expected state.
+
+The same from a terminal, instead of the editor:
+
+```sh
+psql "<connection string>" -X -v ON_ERROR_STOP=1 --single-transaction \
+  -c "set local lock_timeout = '5s'" -f supabase/migrations/00036_access_hardening.sql
+```
+
+Do not write anything into the migration history. Running the file a second time is harmless.
+
+### Step 4. Verify 00036 [Supabase]
+
+Read only. Every row must say `true`.
+
+```sql
+-- 00036 verify
+select 'four restrictive policies' as check, count(*) = 4 as ok from pg_policies
+where schemaname = 'public' and permissive = 'RESTRICTIVE' and policyname in (
+  'Only approved teammates read other profiles', 'Only approved members add sensible time entries',
+  'Member rows are changed by functions only', 'Member rows are deleted by functions only')
+union all select 'row security is on', bool_and(relrowsecurity) from pg_class
+where oid in ('public.profiles'::regclass, 'public.time_entries'::regclass, 'public.organization_members'::regclass)
+union all select 'shift-ending trigger is on', count(*) = 1 from pg_trigger
+where tgrelid = 'public.organization_members'::regclass and tgname = 'membership_end_shift' and tgenabled = 'O'
+union all select 'functions have a fixed search path', count(*) = 6 from pg_proc
+where pronamespace = 'public'::regnamespace and proconfig @> array['search_path=""'] and proname in (
+  'get_user_role', 'shares_approved_team', 'profiles_protect', 'organizations_protect',
+  'manager_set_member_approval', 'membership_end_shift')
+union all select 'signed-out callers cannot decide requests',
+  not has_function_privilege('anon', 'public.manager_set_member_approval(uuid,public.approval_status)', 'execute')
+union all select 'signed-in callers can',
+  has_function_privilege('authenticated', 'public.manager_set_member_approval(uuid,public.approval_status)', 'execute')
+union all select 'nobody calls the trigger function',
+  not has_function_privilege('authenticated', 'public.membership_end_shift()', 'execute')
+union all select 'attendance is ready', public.attendance_ready();
+```
+
+Then open the live app as a manager and as a member: the team list, names and history still load.
+Any `false`, or a page that no longer loads: undo it (below) and keep the output.
+
+### Step 5. Apply 00037 (optional) [Supabase]
+
+Same way as step 3, with `supabase/migrations/00037_query_indexes.sql`. Clock-ins wait while the indexes are built, well
+under a second at the present size. Check (read only):
+
+```sql
+-- 00037 verify
+select count(*) = 6 as ok from pg_indexes where schemaname = 'public' and indexname in (
+  'work_sessions_user_started_idx', 'work_sessions_org_started_idx', 'work_sessions_org_open_idx',
+  'time_entries_user_started_idx', 'time_entries_org_started_idx', 'time_entries_org_waiting_idx');
+```
+
+### Step 6. Deploy the app [Terminal] [Vercel]
+
+1. **[Vercel]** Settings > Environment Variables, Production: the values in [Environment variables](#environment-variables)
+   are set, and `SUPABASE_SERVICE_ROLE_KEY` has no `NEXT_PUBLIC_` prefix. This release adds none.
+2. **[Vercel]** Settings > Git: see whether `main` deploys by itself. If it does, **the push below is the deploy**.
+3. **[Terminal]** `npx tsc --noEmit && npm run lint && npm test && npm run build`, then review and commit without the
+   private release scripts: `git add -A -- ':!supabase/release'`, `git status`, `git commit`, `git push origin main`.
+4. **[Vercel]** Wait for the production deployment to be **Ready**. Note the previous one: "Promote to Production" on it
+   is the way back.
+5. **[Terminal]** Read-only checks:
+   ```sh
+   curl -s https://track-me-wine.vercel.app/api/health          # {"status":"ok"}
+   APP_URL=https://track-me-wine.vercel.app SUPABASE_URL=<url> SUPABASE_ANON_KEY=<anon key> node scripts/smoke-check.mjs
+   ```
+   No line says `FAIL`, and the username lookup is `CLOSED`.
+
+### Step 7. Extension 1.1.1 [Browser] [Chrome Web Store]
+
+Deploying the app also publishes the new download, `/trackme-extension.zip`. Changes since 1.1.0: page addresses in
+titles are cut to the site name, the sign-in is sent only to the server that issued it, and each upload carries the time
+it was sent. No new permission. Version 1.1.0 keeps working with the new app, and 1.1.1 with the old one, so
+members can update one at a time.
+
+- **Installed from a folder:** Chrome does not update these. Each member downloads the zip from `/extension`, replaces the files in the
+  **same folder**, and presses the reload arrow on `chrome://extensions`. The sign-in and waiting activity stay. Removing the
+  extension instead deletes both. Coming from a version before 1.1.0, Chrome may ask for the notification permission and
+  keep the extension off until it is accepted.
+- **Chrome Web Store:** follow [Chrome Web Store package](#chrome-web-store-package) with
+  `release/trackme-chrome-web-store-1.1.1.zip` (`npm run extension:store`). Upload it as a draft, set
+  `EXTENSION_REDIRECT_ORIGINS` on Vercel and redeploy, and only then submit it.
+
+### Step 8. Smoke test in production [Browser]
+
+Use two test teams (A and B) with test accounts, never real staff.
+
+| Area | Do | Expect |
+|---|---|---|
+| Authentication | Sign in by email and by username. Then a wrong password, and an unknown username | Both work. Both failures show the same message |
+| Authentication | Sign out, press Back, open `/manager` | The sign-in page |
+| Roles | As a member open `/manager` and `/admin`; as a manager open `/admin` | Sent back to the own area |
+| Roles | Register a member with a Team Code; open the app before approval, then approve as the manager | Waiting page first, then the member page |
+| Roles | As the manager remove a test member who is clocked in | A reason is asked for; the member's shift ends and its hours stay in Reports |
+| Tenant isolation | As manager A open the address of a member page and of a report download of team B | Not found; no name, no file |
+| Activity privacy | Clock in with the extension connected and visit two sites | Overview shows site and title, never a full address |
+| Activity privacy | Start a break, wait a minute, visit another site; clock out and do the same | Neither site appears |
+| Reports | Manager uploads and opens a daily report; super admin opens it on `/admin`; a member opens its address | Opens, opens, refused |
+| Reports | Super admin downloads the workspace report | Team hours are not all zero; no Team Codes, no employee names |
+| Attendance | Clock In, break, resume, Clock Out; press Clock In in two tabs at once | One shift, one time entry, break taken off |
+| Attendance | Test team with a schedule: let a shift pass its end with the browser closed | One finished shift that ends at the scheduled time |
+
+Afterwards, read only: `select count(*) from public.activity_events where payload ? 'url' and recorded_at > now() - interval '1 day';`
+gives 0, and `select last_run_at > now() - interval '3 minutes' from public.shift_scheduler_status;` gives `true`.
+
+### Undo
+
+- **App:** promote the previous Vercel deployment. It works with 00036 and 00037 applied.
+- **00037:** run `supabase/rollbacks/00037_query_indexes.down.sql` between `begin;` and `commit;`. Only pages get slower.
+- **00036:** the same with `supabase/rollbacks/00036_access_hardening.down.sql`. **This opens every gap listed above
+  again.** If the functions you saved in step 2 differ from the ones in that file, run your saved versions after it. Shifts
+  that ended with a membership stay ended. Undo 00036 before any older migration.
+
+Before this document was written, steps 2 to 5 and the undo ran with `scripts/test-release-00036.sh`, which reads the SQL
+above from this file, on throwaway `supabase/postgres` 17.4.1.054 and 15.8.1.060 databases at 00035. Hosted may differ
+where it was changed by hand, which is what step 4 looks for.

@@ -277,7 +277,8 @@ export function TeamDashboardClient({
         const matchesSearch =
           emp.name.toLowerCase().includes(query) ||
           emp.email.toLowerCase().includes(query) ||
-          (emp.lastApp && emp.lastApp.toLowerCase().includes(query));
+          // Only an app that is on screen: a search must not reveal it for anyone else.
+          ((emp.status === "working" || emp.status === "idle") && emp.lastApp?.toLowerCase().includes(query));
 
         const matchesStatus =
           statusFilter === "all" || emp.status === statusFilter;

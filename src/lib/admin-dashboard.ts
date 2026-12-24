@@ -28,7 +28,6 @@ export interface AdminDailyReport {
   id: string
   organization_id: string
   manager_id: string
-  file_url: string
   file_name: string
   report_date: string
   created_at: string
@@ -140,7 +139,8 @@ export function buildAdminTeamOverview(
     managers,
     todayReports: teamReports.map((report) => ({
       id: report.id,
-      fileUrl: report.file_url,
+      // Never the stored address: managers write that column.
+      fileUrl: `/api/v1/manager/reports/${report.id}`,
       fileName: report.file_name,
       createdAt: report.created_at,
       managerId: report.manager_id,
