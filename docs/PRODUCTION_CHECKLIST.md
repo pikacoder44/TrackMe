@@ -1,6 +1,6 @@
 # Production release checklist (migrations 00026 to 00035: done)
 
-> **00036 is applied too (December 24, 2026): do not run it again. 00037 is not applied and optional. For the next deploy
+> **00036 is applied too (December 24, 2026): do not run it again. 00037 and 00038 are not applied and optional. For the next deploy
 > follow [DEPLOYMENT.md, "Access hardening"](DEPLOYMENT.md#access-hardening-migrations-00036-and-00037), from step 5,
 > instead of steps 6 and 7 here.** Steps 0 and 8, and "If something fails" for the older migrations, still apply.
 
@@ -169,6 +169,6 @@ Use a test team, not real staff.
 
 - Migration error: nothing of that file is applied. Fix before going on.
 - App problem after step 6: redeploy the previous app. The migrations are additive and the old app keeps working.
-- Undo migrations only if you must, newest first, each in one transaction: `supabase/rollbacks/00037`, `00036` (if
+- Undo migrations only if you must, newest first, each in one transaction: `supabase/rollbacks/00038`, `00037`, `00036` (if
   applied), then `00035` down to `00026`.
   Rolling back 00035 lets every team member read daily reports again. Schedules and hours stay stored.

@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { resolveUserSystemRole } from "@/lib/auth-rbac";
+import { getRequestRole, getRequestSession } from "@/lib/request-session";
 import { AppShell } from "@/components/dashboard/app-shell";
 import { SignOutButton } from "@/components/dashboard/sign-out-button";
 
@@ -9,25 +8,19 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRequestSession();
 
   if (!user) {
     redirect("/login");
   }
 
-  const { role } = await resolveUserSystemRole(supabase, user);
-  if (role !== "super_admin") {
+  const [roleData, { data: profile }] = await Promise.all([
+    getRequestRole(),
+    supabase.from("profiles").select("full_name, email").eq("id", user.id).maybeSingle(),
+  ]);
+  if (roleData?.role !== "super_admin") {
     redirect("/dashboard");
   }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name, email")
-    .eq("id", user.id)
-    .maybeSingle();
 
   return (
     <AppShell

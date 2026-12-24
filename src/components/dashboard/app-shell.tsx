@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { CommandMenu } from "@/components/dashboard/command-menu";
@@ -22,6 +22,8 @@ import {
 import { cn } from "@/lib/utils";
 import { BrandLogo, BrandMark } from "@/components/ui/brand-mark";
 import { Avatar } from "@/components/ui/avatar";
+import { IntentLink } from "@/components/ui/intent-link";
+import { Spinner } from "@/components/ui/spinner";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 
 const ICONS = {
@@ -98,11 +100,27 @@ function Brand({ collapsed }: { collapsed?: boolean }) {
   return (
     <Link
       href="/dashboard"
+      prefetch={false}
       aria-label="TrackMe home"
       className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {collapsed ? <BrandMark /> : <BrandLogo />}
     </Link>
+  );
+}
+
+/** The page's icon, or a spinner from the click until the page starts to show. */
+function NavItemIcon({ icon: Icon, active }: { icon: LucideIcon; active: boolean }) {
+  const { pending } = useLinkStatus();
+  if (pending) return <Spinner className="text-accent-foreground" />;
+  return (
+    <Icon
+      aria-hidden="true"
+      className={cn(
+        "size-4 shrink-0",
+        active ? "text-accent-foreground" : "text-slate-400 group-hover:text-slate-600",
+      )}
+    />
   );
 }
 
@@ -125,10 +143,9 @@ function NavList({
             <p className="px-2.5 pb-1.5 text-xs text-slate-400">{group.title}</p>
           )}
           {group.items.map((item) => {
-            const Icon = ICONS[item.icon];
             const active = isActive(pathname, item, all);
             return (
-              <Link
+              <IntentLink
                 key={item.href}
                 href={item.href}
                 title={collapsed ? item.label : undefined}
@@ -143,15 +160,9 @@ function NavList({
                     : "text-slate-600 hover:bg-slate-100/60 hover:text-slate-900",
                 )}
               >
-                <Icon
-                  aria-hidden="true"
-                  className={cn(
-                    "size-4 shrink-0",
-                    active ? "text-accent-foreground" : "text-slate-400 group-hover:text-slate-600",
-                  )}
-                />
+                <NavItemIcon icon={ICONS[item.icon]} active={active} />
                 {!collapsed && <span className="truncate">{item.label}</span>}
-              </Link>
+              </IntentLink>
             );
           })}
         </div>

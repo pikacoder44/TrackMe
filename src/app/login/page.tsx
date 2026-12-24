@@ -3,6 +3,7 @@ import { BrandLogo } from "@/components/ui/brand-mark";
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import {
   Card,
   CardHeader,
@@ -30,7 +31,9 @@ export default function LoginPage() {
       let res: Awaited<ReturnType<typeof login>> | undefined;
       try {
         res = await login(formData);
-      } catch {
+      } catch (err) {
+        // A successful sign-in redirects, which rejects this promise: let the router handle it.
+        unstable_rethrow(err);
         setError("Could not reach the server. Check your connection and try again.");
         return;
       }

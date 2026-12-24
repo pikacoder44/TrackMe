@@ -25,6 +25,21 @@ function getErrorChain(error: unknown): ErrorRecord[] {
   return chain;
 }
 
+/** Safe to show anyone. Says nothing about the details they entered. */
+export const SERVICE_UNAVAILABLE_MESSAGE =
+  "We can't reach the service right now. Please try again in a moment.";
+
+/** No definite answer came back (network, timeout, 5xx), so the request itself was never judged. */
+export function isServiceFailure(error: unknown): boolean {
+  return getErrorChain(error).some(
+    (item) =>
+      item.name === "AuthRetryableFetchError" ||
+      Number(item.status) >= 500 ||
+      (typeof item.message === "string" &&
+        /fetch failed|ECONNREFUSED|ENOTFOUND|timeout/i.test(item.message)),
+  );
+}
+
 export function formatSupabaseError(error: unknown): string {
   const chain = getErrorChain(error);
   const details = chain

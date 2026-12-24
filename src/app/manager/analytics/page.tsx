@@ -1,10 +1,10 @@
-import Link from "next/link";
+import { Suspense } from "react";
+import { IntentLink } from "@/components/ui/intent-link";
+import { ReportTabSkeleton } from "@/components/dashboard/page-skeletons";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Download, FileText, Monitor, Users } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
-import { resolveUserSystemRole } from "@/lib/auth-rbac";
-import { getSelectedWorkspace } from "@/lib/manager-work";
+import { getRequestRole, getRequestSession, getRequestWorkspace } from "@/lib/request-session";
 import { getShiftSchedule } from "@/lib/shift-schedule";
 import { aggregateEventsToAppUsage, formatDurationHHMMSS } from "@/lib/telemetry";
 import {
@@ -215,9 +215,9 @@ async function HoursTab({ group, groupLinks, ...props }: TabProps & { group: Hou
                 key: id,
                 seconds,
                 name: (
-                  <Link href={`/manager/members/${id}?from=${range.from}&to=${range.to}#records`} className="hover:underline">
+                  <IntentLink href={`/manager/members/${id}?from=${range.from}&to=${range.to}#records`} className="hover:underline">
                     {names.get(id) ?? "Former member"}
-                  </Link>
+                  </IntentLink>
                 ),
               }))}
             />
@@ -396,18 +396,18 @@ async function DailyTab({ supabase, organizationId, range, timeZone, memberId, n
 
 export default async function ReportsPage({ searchParams }: { searchParams?: Promise<ReportParams> }) {
   const params = (await searchParams) ?? {};
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRequestSession();
   if (!user) redirect("/login");
 
-  const roleData = await resolveUserSystemRole(supabase, user);
+  const [roleData, { selected }] = await Promise.all([
+    getRequestRole(),
+    getRequestWorkspace(),
+  ]);
+  if (!roleData) redirect("/login");
   if (roleData.role !== "manager" || roleData.approvalStatus !== "approved") {
     redirect(roleData.role === "super_admin" ? "/admin" : "/member");
   }
 
-  const { selected } = await getSelectedWorkspace(supabase, user.id);
   if (!selected) {
     return (
       <div className="max-w-6xl space-y-8">
@@ -445,9 +445,9 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
       <PageHeader title="Reports" description={selected.name} />
       <nav aria-label="Report type" className="flex w-fit max-w-full overflow-x-auto rounded-lg border border-slate-300 p-0.5">
         {TABS.map((t) => (
-          <Link key={t.key} href={href({ tab: t.key })} aria-current={t.key === tab ? "page" : undefined} className={tabClass(t.key === tab)}>
+          <IntentLink key={t.key} href={href({ tab: t.key })} aria-current={t.key === tab ? "page" : undefined} className={tabClass(t.key === tab)}>
             {t.label}
-          </Link>
+          </IntentLink>
         ))}
       </nav>
 
@@ -470,6 +470,8 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
         </label>
       </DateRangeFilter>
 
+      {/* Tabs and dates answer at once; the new key shows the skeleton while the numbers load. */}
+      <Suspense key={href({})} fallback={<ReportTabSkeleton />}>
       {tab === "hours" && (
         <HoursTab
           {...tabProps}
@@ -477,9 +479,9 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
           groupLinks={
             <nav aria-label="Group hours" className="flex rounded-lg border border-slate-300 p-0.5">
               {GROUPINGS.map((g) => (
-                <Link key={g.key} href={href({ group: g.key })} aria-current={g.key === group ? "page" : undefined} className={tabClass(g.key === group)}>
+                <IntentLink key={g.key} href={href({ group: g.key })} aria-current={g.key === group ? "page" : undefined} className={tabClass(g.key === group)}>
                   {g.label}
-                </Link>
+                </IntentLink>
               ))}
             </nav>
           }
@@ -487,6 +489,7 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
       )}
       {tab === "apps" && <AppsTab {...tabProps} />}
       {tab === "daily" && <DailyTab {...tabProps} />}
+      </Suspense>
     </div>
   );
 }

@@ -96,11 +96,11 @@ Reason: whoever holds the server key must not be able to change the log.
 
 ## How it would run
 
-The numbers are the next free ones, after 00037.
+The numbers are the next free ones, after 00038.
 
-- **00038, no deletion:** `retention_holds`, `retention_runs` (date, rule, row count, error; no personal data), an index on
+- **00039, no deletion:** `retention_holds`, `retention_runs` (date, rule, row count, error; no personal data), an index on
   activity time for ticks, and `retention_preview()`, which only counts what each rule would delete.
-- **00039, deletion:** one function per rule and the changed log trigger, each rule off until switched on. Not callable by any
+- **00040, deletion:** one function per rule and the changed log trigger, each rule off until switched on. Not callable by any
   API role. Rollback removes the jobs and functions and restores the strict trigger. **It cannot bring deleted rows back.**
 - `pg_cron` at night, as its own job, so it can neither delay nor stop the job that ends shifts. Small batches with a time
   limit. One failing rule does not stop the others.
@@ -114,9 +114,9 @@ deletion starts, they must say "Activity is kept for 90 days" instead of showing
 ## Steps
 
 1. Owner decides the points below; a lawyer confirms the periods.
-2. Build 00038 and the app message. Tests, then `retention_preview()` on a copy of the live data. Owner reviews the counts.
+2. Build 00039 and the app message. Tests, then `retention_preview()` on a copy of the live data. Owner reviews the counts.
 3. Publish the new privacy text and tell existing users before anything is deleted.
-4. Take a backup. Apply 00039. Switch on activity first, watch a week, then reports and invitations, then shifts, then the log.
+4. Take a backup. Apply 00040. Switch on activity first, watch a week, then reports and invitations, then shifts, then the log.
 5. Build "close account" before the first deletion request is handled.
 
 Tests needed: each period one minute before and after its limit; hours, breaks and midnight shifts identical before and after the

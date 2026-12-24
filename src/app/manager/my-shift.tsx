@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { IntentLink } from "@/components/ui/intent-link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TimeTracker } from "@/components/dashboard/time-tracker";
 import { TodayShiftsList } from "@/components/dashboard/today-shifts-list";
@@ -78,9 +78,9 @@ export async function MyShift({
           {schedule?.enabled && otherManagers && <SelfApprovalNote otherManagers={otherManagers} />}
           <p className="text-xs text-slate-500">
             Only another manager can change your recorded time.{" "}
-            <Link href={`/manager/members/${userId}#records`} className="font-medium text-slate-900 underline">
+            <IntentLink href={`/manager/members/${userId}#records`} className="font-medium text-slate-900 underline">
               Your records
-            </Link>
+            </IntentLink>
           </p>
         </div>
       </div>

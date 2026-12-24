@@ -1,13 +1,14 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { resolveUserSystemRole } from "@/lib/auth-rbac";
+import { MyShiftSkeleton } from "@/components/dashboard/page-skeletons";
+import { getRequestRole, getRequestSession, getRequestWorkspace } from "@/lib/request-session";
 import {
   TeamDashboardClient,
   type AttentionItem,
   type EmployeeStatus,
 } from "./dashboard-client";
 import { deriveLiveStatus, fetchLatestTicks, freshnessMs, type TickSource } from "@/lib/live-status";
-import { countPendingWorkApprovals, getSelectedWorkspace, isJoinRequest, listOtherManagers } from "@/lib/manager-work";
+import { countPendingWorkApprovals, isJoinRequest, listOtherManagers } from "@/lib/manager-work";
 import { MyShift } from "./my-shift";
 import { describeExceptions, type AttendanceException } from "@/lib/attendance-exceptions";
 
@@ -51,19 +52,19 @@ function logQueryError(query: string, error: unknown) {
 }
 
 export default async function ManagerDashboardPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRequestSession();
   if (!user) redirect("/login");
 
-  const roleData = await resolveUserSystemRole(supabase, user);
+  const [roleData, { workspaces, selected }] = await Promise.all([
+    getRequestRole(),
+    getRequestWorkspace(),
+  ]);
+  if (!roleData) redirect("/login");
   if (roleData.role !== "manager") {
     redirect(roleData.role === "super_admin" ? "/admin" : "/member");
   }
   if (roleData.approvalStatus !== "approved") redirect("/pending");
 
-  const { workspaces, selected } = await getSelectedWorkspace(supabase, user.id);
   if (!selected) redirect("/pending");
 
   const organizationId = selected.id;
@@ -123,12 +124,23 @@ export default async function ManagerDashboardPage() {
 
   const allMembers = (membersResult.data ||
     []) as unknown as MemberWithProfile[];
-  const memberProfilesResult = allMembers.length
-    ? await supabase
-        .from("profiles")
-        .select("id, email, full_name, approval_status")
-        .in("id", [...new Set(allMembers.map((member) => member.user_id))])
-    : { data: [], error: null };
+  const activeSessions = (sessionsResult.data || []) as WorkSession[];
+  // One server clock reading drives every status on this page.
+  // eslint-disable-next-line react-hooks/purity
+  const nowMs = Date.now();
+  const shiftStartByUser = new Map(
+    activeSessions.map((session) => [session.user_id, session.started_at]),
+  );
+  const [memberProfilesResult, { ticks: latestTickByUser, failed: activityFailed }] =
+    await Promise.all([
+      allMembers.length
+        ? supabase
+            .from("profiles")
+            .select("id, email, full_name, approval_status")
+            .in("id", [...new Set(allMembers.map((member) => member.user_id))])
+        : { data: [], error: null },
+      fetchLatestTicks(supabase as unknown as TickSource, organizationId, shiftStartByUser, nowMs),
+    ]);
   logQueryError("member profiles", memberProfilesResult.error);
   const memberProfilesById = new Map(
     ((memberProfilesResult.data || []) as MemberProfile[]).map((profile) => [
@@ -136,16 +148,6 @@ export default async function ManagerDashboardPage() {
       profile,
     ]),
   );
-  const activeSessions = (sessionsResult.data || []) as WorkSession[];
-
-  // One server clock reading drives every status on this page.
-  // eslint-disable-next-line react-hooks/purity
-  const nowMs = Date.now();
-  const shiftStartByUser = new Map(
-    activeSessions.map((session) => [session.user_id, session.started_at]),
-  );
-  const { ticks: latestTickByUser, failed: activityFailed } =
-    await fetchLatestTicks(supabase as unknown as TickSource, organizationId, shiftStartByUser, nowMs);
   if (activityFailed) logQueryError("activity events", { message: "query failed" });
 
   const joinRequests = allMembers.filter((member) =>
@@ -267,13 +269,16 @@ export default async function ManagerDashboardPage() {
         todaySeconds={todaySeconds}
         attention={attention}
       />
-      <MyShift
-        supabase={supabase}
-        userId={user.id}
-        team={selected}
-        workspaces={workspaces}
-        otherManagers={otherManagers}
-      />
+      {/* The team above does not wait for the manager's own shift. */}
+      <Suspense fallback={<MyShiftSkeleton />}>
+        <MyShift
+          supabase={supabase}
+          userId={user.id}
+          team={selected}
+          workspaces={workspaces}
+          otherManagers={otherManagers}
+        />
+      </Suspense>
     </div>
   );
 }

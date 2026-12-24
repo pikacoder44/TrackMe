@@ -39,11 +39,15 @@ export function useAttendance(organizationId: string, initial: AttendanceState) 
       });
       if (!res.ok) return;
       const body = (await res.json()) as { attendance?: AttendanceState };
+      const before = held.current.revision;
       apply(body.attendance);
+      // History and activity are server rendered: reload them when this person's own
+      // shift changed, not for every shift in the team. -1 is the page's own first answer.
+      if (before >= 0 && held.current.revision !== before) router.refresh();
     } catch {
       // Offline: keep what the server last confirmed.
     }
-  }, [apply]);
+  }, [apply, router]);
 
   useEffect(() => {
     alive.current = true;
@@ -60,10 +64,7 @@ export function useAttendance(organizationId: string, initial: AttendanceState) 
           table: "work_sessions",
           filter: `organization_id=eq.${organizationId}`,
         },
-        () => {
-          void refresh();
-          router.refresh(); // history and activity are server rendered
-        },
+        () => void refresh(),
       )
       .subscribe();
 
@@ -85,7 +86,7 @@ export function useAttendance(organizationId: string, initial: AttendanceState) 
       document.removeEventListener("visibilitychange", onWake);
       supabase.removeChannel(channel);
     };
-  }, [organizationId, refresh, router]);
+  }, [organizationId, refresh]);
 
   return { attendance, apply, refresh };
 }

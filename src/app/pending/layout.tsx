@@ -1,22 +1,17 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { resolveUserSystemRole } from "@/lib/auth-rbac";
+import { getRequestRole, getRequestSession } from "@/lib/request-session";
 
 export default async function PendingLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRequestSession();
   if (!user) redirect("/login");
 
-  const { role, approvalStatus, isPendingSignup } = await resolveUserSystemRole(
-    supabase,
-    user,
-  );
+  const roleData = await getRequestRole();
+  if (!roleData) redirect("/login");
+  const { role, approvalStatus, isPendingSignup } = roleData;
   if (role === "super_admin") redirect("/admin");
   if (role === "member") {
     if (!isPendingSignup && approvalStatus === "approved") redirect("/member");

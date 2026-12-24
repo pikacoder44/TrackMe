@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { IntentLink } from "@/components/ui/intent-link";
+import { getRequestSession, getRequestWorkspace } from "@/lib/request-session";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CheckCircle2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { getSelectedWorkspace, isJoinRequest, listOtherManagers, listPendingWorkApprovals } from "@/lib/manager-work";
+import { isJoinRequest, listOtherManagers, listPendingWorkApprovals } from "@/lib/manager-work";
 import { formatHoursMinutes } from "@/lib/work-hours";
 import { ApprovalActionButtons } from "@/components/dashboard/approval-action-buttons";
 import { PendingApprovals, type PendingMember } from "@/components/dashboard/pending-approvals";
@@ -28,16 +28,12 @@ interface MemberProfile {
 }
 
 export default async function TeamPage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRequestSession();
 
   if (!user) return null;
 
   // A manager can lead several teams, and may also be a member of one.
-  const { selected } = await getSelectedWorkspace(supabase, user.id);
+  const { selected } = await getRequestWorkspace();
 
   if (!selected) {
     return (
@@ -143,12 +139,12 @@ export default async function TeamPage() {
                   <Avatar name={entry.memberName} size="sm" />
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link
+                      <IntentLink
                         href={`/manager/members/${entry.userId}`}
                         className="text-sm font-medium text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {entry.memberName}
-                      </Link>
+                      </IntentLink>
                       <StatusBadge tone="brand">{entry.projectName}</StatusBadge>
                     </div>
                     <p className="text-sm text-slate-600">{entry.description || "No note added"}</p>

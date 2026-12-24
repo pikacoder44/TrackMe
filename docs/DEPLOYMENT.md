@@ -1,7 +1,7 @@
 # Deployment guide
 
 > **Hosted is already at 00036. Do not run 00020 to 00036 again, nor the rollbacks of 00020 to 00035.** Only 00037
-> (optional indexes) is not applied. The latest rollout is recorded in [Access hardening](#access-hardening-migrations-00036-and-00037), at the end. Everything
+> and 00038 (both optional, only for speed) are not applied. The latest rollout is recorded in [Access hardening](#access-hardening-migrations-00036-and-00037), at the end. Everything
 > before it records earlier rollouts and explains the settings.
 > The record of the 00026 to 00035 rollout: [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md).
 
@@ -641,6 +641,39 @@ select count(*) = 6 as ok from pg_indexes where schemaname = 'public' and indexn
   'time_entries_user_started_idx', 'time_entries_org_started_idx', 'time_entries_org_waiting_idx');
 ```
 
+### Step 5b. 00038, not applied (optional) [Supabase]
+
+`00038_rls_once_per_query.sql` rewrites the read rules of `time_entries`, `work_sessions` and `activity_events` so the
+caller's teams are looked up once per query instead of once per row. The same people read the same rows
+(`src/tests/db/rls-once-per-query.db.test.ts` compares every role, before and after). It needs 00036, and works with or
+without 00037. Together they help most: on a throwaway PostgreSQL with 40 teams a team's activity went from 76 ms to
+4 ms and its entries from 12 ms to 1 ms. Without 00037 a member's own history became slightly slower (7 ms to 10 ms), so apply 00037 first.
+
+Check first (read only). Both must be `true`; otherwise stop, the project was changed by hand:
+
+```sql
+-- 00038 pre-check
+select count(*) = 3 as rules_as_expected from pg_policies
+ where schemaname = 'public' and cmd = 'SELECT' and permissive = 'PERMISSIVE'
+   and tablename in ('time_entries', 'work_sessions', 'activity_events')
+   and qual like '%is_org_member(organization_id)%' and qual like '%get_user_role(organization_id)%';
+select prosecdef and prosrc like '%organization_members%' and prosrc like '%user_id = auth.uid()%'
+   and has_function_privilege('authenticated', oid, 'execute') and has_function_privilege('anon', oid, 'execute') as ok
+  from pg_proc where oid = 'public.get_user_org_ids()'::regprocedure;
+```
+
+Run it like 00037, in one query between `begin; set local lock_timeout = '5s';` and `commit;`. Then:
+
+```sql
+-- 00038 verify
+select count(*) = 3 as ok from pg_policies
+ where schemaname = 'public' and cmd = 'SELECT' and tablename in ('time_entries', 'work_sessions', 'activity_events')
+   and qual like '%get_user_org_ids()%' and qual not like '%is_org_member%';
+```
+
+Afterwards open Overview, Reports and a member page as a manager, and Work history as a member. Live updates on Overview
+should still arrive: Supabase Realtime uses the same rules and was not part of the local test.
+
 ### Step 6. Deploy the app [Terminal] [Vercel]
 
 `e5e05e6` is deployed. For the next deploy:
@@ -652,8 +685,11 @@ select count(*) = 6 as ok from pg_indexes where schemaname = 'public' and indexn
    private release scripts: `git add -A -- ':!supabase/release'`, `git status`, `git commit`, `git push origin main`.
 4. **[Vercel]** Wait for the production deployment to be **Ready**. Note the previous one: "Promote to Production" on it
    is the way back.
-5. **[Terminal]** Read-only checks:
+   `vercel.json` sets the function region to Singapore (`sin1`), next to the database. It ships together with the text
+   on `/privacy` that says so: never deploy one without the other. A region chosen in the Vercel dashboard is replaced by the file.
+5. **[Terminal]** Read-only checks. The region of the function is the second part of `x-vercel-id` and must be `sin1`:
    ```sh
+   curl -sI https://track-me-wine.vercel.app/api/health | grep -i x-vercel-id   # sin1::sin1::... (first part: where you are)
    curl -s https://track-me-wine.vercel.app/api/health          # {"status":"ok"}
    APP_URL=https://track-me-wine.vercel.app SUPABASE_URL=<url> SUPABASE_ANON_KEY=<anon key> node scripts/smoke-check.mjs
    ```
@@ -698,7 +734,8 @@ gives 0, and `select last_run_at > now() - interval '3 minutes' from public.shif
 
 ### Undo
 
-- **App:** promote the previous Vercel deployment. It works with 00036 applied, with or without 00037.
+- **App:** promote the previous Vercel deployment. It works with 00036 applied, with or without 00037 and 00038. The previous one runs in `iad1` and brings back the privacy text that says so.
+- **00038** (once applied): the same way with `supabase/rollbacks/00038_rls_once_per_query.down.sql`. Only pages get slower.
 - **00037** (once applied): run `supabase/rollbacks/00037_query_indexes.down.sql` between `begin;` and `commit;`. Only pages get slower.
 - **00036** (only if it must go): the same with `supabase/rollbacks/00036_access_hardening.down.sql`. **This opens every gap listed above
   again.** If the functions you saved in step 2 differ from the ones in that file, run your saved versions after it. Shifts

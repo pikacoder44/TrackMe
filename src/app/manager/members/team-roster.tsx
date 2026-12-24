@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { IntentLink } from "@/components/ui/intent-link";
 import { useState } from "react";
 import { Search, UserPlus } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
@@ -65,7 +65,7 @@ export function TeamRoster({
         <ul className="divide-y divide-slate-100">
           {shown.map((m) => (
             <li key={m.userId} className="flex items-center gap-3 px-4 py-3 sm:px-5">
-              <Link
+              <IntentLink
                 href={`/manager/members/${m.userId}`}
                 className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
@@ -74,7 +74,7 @@ export function TeamRoster({
                   <span className="block truncate text-sm font-medium text-slate-900 group-hover:underline">{m.name}</span>
                   <span className="block truncate text-xs text-slate-500">{m.email}</span>
                 </span>
-              </Link>
+              </IntentLink>
               <RemoveMemberButton organizationId={organizationId} userId={m.userId} name={m.name} />
             </li>
           ))}

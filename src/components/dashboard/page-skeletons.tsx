@@ -269,3 +269,38 @@ export function AdminDashboardSkeleton() {
     </div>
   );
 }
+
+/** "Your attendance" on the manager overview, while the team above is already shown. */
+export function MyShiftSkeleton() {
+  return (
+    <section id="my-shift" aria-label="Your attendance" className="scroll-mt-20">
+      <div role="status" aria-busy="true" aria-label="Loading" className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <CardShell>
+          <Skeleton className="h-6 w-28" />
+          <Skeleton className="mx-auto mt-6 size-60 rounded-full" />
+          <Skeleton className="mt-6 h-11 w-full rounded-lg" />
+        </CardShell>
+        <PanelSkeleton rows={2} />
+      </div>
+    </section>
+  );
+}
+
+/** The part of a report below its tabs and dates. */
+export function ReportTabSkeleton() {
+  return (
+    <div role="status" aria-busy="true" aria-label="Loading" className="space-y-6">
+      <CardShell>
+        <Skeleton className="h-12 w-48" />
+        <Skeleton className="mt-3 h-4 w-80 max-w-full" />
+      </CardShell>
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <CardShell>
+          <Skeleton className="h-5 w-24" />
+          <Skeleton className="mt-6 h-72 w-full" />
+        </CardShell>
+        <PanelSkeleton rows={3} />
+      </div>
+    </div>
+  );
+}

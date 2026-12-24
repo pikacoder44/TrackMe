@@ -3,7 +3,7 @@ import { BrandLogo } from "@/components/ui/brand-mark";
 
 import { AuthAside } from "@/components/ui/auth-aside";
 import { useState, useTransition, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { unstable_rethrow, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   Card,
@@ -37,7 +37,9 @@ function RegisterContent() {
       try {
         const res = await register(formData);
         if (res?.error) setError(res.error);
-      } catch {
+      } catch (err) {
+        // A successful registration redirects, which rejects this promise: let the router handle it.
+        unstable_rethrow(err);
         setError("Could not reach the server. Check your connection and try again.");
       }
     });

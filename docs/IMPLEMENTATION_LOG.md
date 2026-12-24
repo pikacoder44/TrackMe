@@ -104,3 +104,15 @@ Not changed, owner decisions:
 - Members can read their team's Team Code through the API.
 - Activity and report files are kept without limit and live in the database. Growth and a proposal: `docs/RETENTION_PLAN.md`.
 - Sign-in stays limited to 10 attempts per name in 15 minutes, so someone can lock a known name out for that long.
+
+## Speed and sign-in pass (not deployed, 00038 not applied)
+
+- A successful login or registration no longer flashes "Could not reach the server": the redirect of a Server Action
+  rejects its promise, and the forms now pass it on to the router (`unstable_rethrow`). Outages have their own message.
+- Pages look up the person, role and team once per request (`src/lib/request-session.ts`, React `cache()`, never shared
+  between requests) and ask independent questions together.
+- Links prepare their page on hover or focus only (`IntentLink`). Live pages refresh at most every 10 seconds for activity,
+  after 1 second for shift changes, and not in hidden tabs.
+- Charts load when shown. Work history shows 50 entries per page; the CSV still holds all of them.
+- `vercel.json` moves the functions to Singapore, next to the database. The privacy text changes in the same deployment.
+- 00038 reads the caller's teams once per query in three read rules. Written and tested locally only.

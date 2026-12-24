@@ -2,7 +2,7 @@
 
 import { FIELD_CLASS } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import Link from "next/link";
+import { IntentLink } from "@/components/ui/intent-link";
 import { useState, useEffect, useMemo } from "react";
 import { useLiveRefresh } from "@/components/dashboard/use-live-refresh";
 import {
@@ -86,7 +86,7 @@ function NeedsAttention({ items }: { items: AttentionItem[] }) {
       <ul className="divide-y divide-slate-100">
         {items.map((item) => (
           <li key={item.key}>
-            <Link
+            <IntentLink
               href={item.href}
               className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
             >
@@ -99,7 +99,7 @@ function NeedsAttention({ items }: { items: AttentionItem[] }) {
                 <span className="block truncate text-xs text-slate-500">{item.description}</span>
               </span>
               <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
-            </Link>
+            </IntentLink>
           </li>
         ))}
       </ul>
@@ -374,12 +374,12 @@ export function TeamDashboardClient({
               title="No team members yet"
               description="Create a Team Code and share it so your team can join."
               action={
-                <Link
+                <IntentLink
                   href="/manager/members#invites"
                   className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                 >
                   Invite member
-                </Link>
+                </IntentLink>
               }
             />
           ) : (
@@ -404,7 +404,7 @@ export function TeamDashboardClient({
             <ul className="divide-y divide-slate-100 ">
               {filteredEmployees.map((emp) => (
                 <li key={emp.userId}>
-                  <Link
+                  <IntentLink
                     id={`employee-card-${emp.userId}`}
                     href={`/manager/members/${emp.userId}`}
                     className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5 md:grid-cols-[minmax(0,1.4fr)_8rem_minmax(0,1fr)_6rem_1rem] "
@@ -443,7 +443,7 @@ export function TeamDashboardClient({
                       aria-hidden="true"
                       className="hidden size-4 text-slate-300 group-hover:text-slate-500 md:block"
                     />
-                  </Link>
+                  </IntentLink>
                 </li>
               ))}
             </ul>

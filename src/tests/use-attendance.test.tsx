@@ -44,6 +44,14 @@ describe("useAttendance", () => {
     expect(router.refresh).toHaveBeenCalled();
   });
 
+  it("a colleague's shift change does not reload this person's page", async () => {
+    renderHook(() => useAttendance("org", st(2, true)));
+    await act(async () => {});
+    answer(st(2, true));
+    await act(async () => { h.change?.(); });
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
   it("polls while visible, and an older answer never overwrites a newer one", async () => {
     const { result } = renderHook(() => useAttendance("org", st(4, true)));
     await act(async () => {});

@@ -109,4 +109,22 @@ describe("login", () => {
     expect(await login(form({ username: "azan", password: "x" }))).toMatchObject({ error: expect.stringMatching(/email/i) });
     await expect(login(form({ username: "me@x.io", password: "secret1" }))).rejects.toThrow("NEXT_REDIRECT");
   });
+
+  it("never blames the person's details for an outage", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const outage = { error: expect.stringMatching(/can't reach the service/), safe: true };
+    // What auth-js returns when the request never got an answer.
+    mocks.signIn.mockResolvedValue({ data: { user: null }, error: { name: "AuthRetryableFetchError", message: "fetch failed", status: 0 } });
+    expect(await login(form({ username: "me@x.io", password: "secret1" }))).toEqual(outage);
+    mocks.signIn.mockResolvedValue({ data: { user: null }, error: { message: "upstream", status: 502 } });
+    expect(await login(form({ username: "me@x.io", password: "secret1" }))).toEqual(outage);
+    mocks.signIn.mockRejectedValue(new TypeError("fetch failed"));
+    expect(await login(form({ username: "me@x.io", password: "secret1" }))).toEqual(outage);
+
+    mocks.signIn.mockClear();
+    mocks.adminRpc.mockImplementation(async (fn: string) =>
+      fn === "rate_limit_hit" ? { data: { allowed: true }, error: null } : { data: null, error: { message: "TypeError: fetch failed", code: "" } });
+    expect(await login(form({ username: "azan", password: "secret1" }))).toEqual(outage);
+    expect(mocks.signIn).not.toHaveBeenCalled();
+  });
 });

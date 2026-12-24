@@ -158,6 +158,12 @@ Database-authoritative, API-command, event-driven. The dashboard and the browser
 - `scripts/test-release-00036.sh` runs the rollout SQL of `docs/DEPLOYMENT.md` in a container. Change that SQL only together with a run of it.
 - Registration and login helpers (`join_org_by_team_code`, `verify_team_code`, `get_email_by_username`) are service-role only (migration 00024); the server passes the user id from its own sign-up result, never a client value, and never returns the resolved email. Only a super admin creates organizations. Managers invite by email (`invite_member_by_email`); the invitee accepts, so nobody is enrolled silently. Failed or repeated attempts (login, Team Code checks, registration, code changes, invites, extension pairing) are counted by `rate_limit_hit` through `src/lib/rate-limit.ts`.
 
+## Speed rules
+- Pages and layouts take the user, role and team from `src/lib/request-session.ts` (React `cache()`, one request only). Server Actions and routes check for themselves. Never cache user data across requests, and keep `getUser()`.
+- Links in live lists and the sidebar use `IntentLink`: every prefetch runs the sign-in and role checks.
+- Read rules of `time_entries`, `work_sessions` and `activity_events` look up teams once per query (00038, replaces those policies of 00001). Change them in a new migration, and keep `src/tests/db/rls-once-per-query.db.test.ts` passing.
+- `vercel.json` (`sin1`) and the location text on `/privacy` change together, in one deployment.
+
 ## Local Setup and Verification
 
 Requirements: Node.js 20+ and a local or hosted Supabase project with PostgreSQL, RLS, and Realtime.

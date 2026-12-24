@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
-import { getManagerUnassignmentScope } from "@/lib/admin-dashboard";
+import { getManagerUnassignmentScope, listApprovedManagers } from "@/lib/admin-dashboard";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateTeamCode } from "@/lib/team-code";
@@ -49,26 +49,7 @@ export async function getCandidateManagers() {
   const adminClient = createAdminClient();
   const db = adminClient || supabase;
 
-  const { data, error } = await db
-    .from("profiles")
-    .select("id, full_name, username, email, role, approval_status")
-    .eq("role", "manager")
-    .eq("approval_status", "approved")
-    .order("username");
-
-  if (error || !data) {
-    return [];
-  }
-
-  return data.map((p) => ({
-    id: p.id,
-    username: p.username || (p.email ? p.email.split("@")[0] : "manager"),
-    fullName:
-      p.full_name ||
-      p.username ||
-      (p.email ? p.email.split("@")[0] : "Manager"),
-    email: p.email || "",
-  }));
+  return listApprovedManagers(db);
 }
 
 export async function createTeamAction(formData: FormData) {
