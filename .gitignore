@@ -55,3 +55,6 @@ next-env.d.ts
 
 # Local skill installation lockfile
 skills-lock.json
+
+# Completed historical Supabase release package (local archive)
+supabase/release/
