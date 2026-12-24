@@ -8,21 +8,18 @@ export const metadata: Metadata = {
   description: "What TrackMe records about people at work, who can see it, and how long it is kept.",
 };
 
-// Fill these in before publishing. Nothing in the code base says what they are.
-const OPERATOR = "[COMPANY LEGAL NAME]";
-const ADDRESS = "[BUSINESS ADDRESS]";
-const CONTACT = "[PRIVACY CONTACT EMAIL]";
-const REGION = "[HOSTING COUNTRY OR REGION]";
-const RESPONSE_TIME = "[RESPONSE TIME, FOR EXAMPLE 30 DAYS]";
-const BACKUPS = "[HOW LONG DATABASE BACKUPS ARE KEPT]";
-const EFFECTIVE = "[EFFECTIVE DATE]";
+const OPERATOR = "Syed Muhammad Hashir Ali";
+const ADDRESS = "Ward #13, Muzaffargarh, Pakistan";
+const CONTACT = "pikaop125@gmail.com";
+// Pending: fill in before publishing (docs/PRIVACY_INFO_NEEDED.md).
+const EFFECTIVE = "[PENDING: DEPLOYMENT DATE]"; // the day this page first goes live, not the build date
 
 const SECTIONS: { title: string; body: React.ReactNode }[] = [
   {
     title: "Who this covers",
     body: (
       <p>
-        TrackMe is a work tracking service run by {OPERATOR}. This policy covers the TrackMe website and the TrackMe
+        TrackMe is a work tracking service run by {OPERATOR}, an individual based in Pakistan. This policy covers the TrackMe website and the TrackMe
         extension for Google Chrome. Employers use TrackMe to record the working time and browser activity of their teams.
       </p>
     ),
@@ -122,7 +119,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           reports.
         </li>
         <li>
-          <strong>Staff who operate TrackMe</strong> at {OPERATOR} can reach the database when needed to run, repair or
+          <strong>{OPERATOR}</strong>, who operates TrackMe, can reach the database when needed to run, repair or
           secure the service, or to answer a request.
         </li>
       </ul>
@@ -138,7 +135,12 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           <li>Vercel: website and server hosting.</li>
         </ul>
         <p>
-          Data is stored in {REGION}. We do not sell personal data, use it for advertising, or use it to decide
+          TrackMe uses hosting infrastructure in Singapore: the database is in the Supabase region ap-southeast-1.
+          The website and server application run on Vercel, and application processing may occur in the United States (Washington, D.C.).
+          This means your data may be handled outside the country you are in.
+        </p>
+        <p>
+          We do not sell personal data, use it for advertising, or use it to decide
           creditworthiness. The website has no advertising or analytics trackers. We may disclose data when the law requires it.
         </p>
         <p>
@@ -155,6 +157,10 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
         <p>
           <strong>Activity, shifts, hours and daily reports are not deleted automatically.</strong> There is no time limit
           today. They stay until the account they belong to is deleted, or the people who run the service delete them.
+        </p>
+        <p>
+          The database is on the Supabase Free plan, which has no scheduled backups. We do not promise a backup or a
+          backup retention period, so lost or deleted data may not be recoverable.
         </p>
         <ul>
           <li>Leaving a team does not delete your records. The team&apos;s managers can still see your work history.</li>
@@ -174,7 +180,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
     title: "What is stored in your browser",
     body: (
       <ul>
-        <li>The website uses cookies to keep you signed in for up to 30 days and to remember a manager&apos;s selected team. It also remembers display settings and which shift notices you have seen.</li>
+        <li>The website uses cookies to keep you signed in, which can last up to 400 days unless you sign out, and to remember a manager&apos;s selected team for up to a year. It also remembers display settings and which shift notices you have seen.</li>
         <li>
           The extension stores its sign-in, your name, email, team and shift status, the last page title, and entries not yet
           sent. Signing out of the extension stops tracking and removes all of this except unsent entries. Those wait for
@@ -205,7 +211,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
         <p>
           To ask for a copy, a correction or deletion of your data, write to {CONTACT} from the email address on your account.
           TrackMe has no button for this yet, so a person handles each request. We may need to confirm who you are. We answer
-          within {RESPONSE_TIME}. You may have further rights under your local law.
+          within 30 days. You may have further rights under your local law.
         </p>
         <p>
           <strong>Deleted with an account:</strong> profile, team memberships, activity, shifts, breaks, hours, extra time,
@@ -222,7 +228,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           <li>Invitations sent to your email address, unless we remove them separately.</li>
           <li>Your account number on schedules, extra time and decisions you made for others as a manager.</li>
           <li>Anything about you inside a daily report that someone else uploaded.</li>
-          <li>Copies in database backups, for {BACKUPS}.</li>
+          <li>Any copy of the database made by hand before a system change, until that copy is deleted.</li>
         </ul>
       </>
     ),

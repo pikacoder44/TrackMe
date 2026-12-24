@@ -1,27 +1,30 @@
 # Production release checklist (extension 1.1.0, migrations 00026 to 00035)
 
-Do the steps in order. Every query is run by you in the Supabase SQL editor; nothing here has been run against the
-hosted project. Queries marked "read only" change nothing. Background for each migration is in
+**State on 2026-12-24:** migrations 00026 to 00035 are applied to the hosted project and verified, 18 of 18 checks
+passed (reported by the owner; `supabase/release/verification-supabase-editor.sql`). **Do not run them again.** Skip
+steps 2 and 4. The new app is not deployed yet: `/privacy` answers 404. Continue at step 0, then 6.
+
+Every query is run by you in the Supabase SQL editor. Queries marked "read only" change nothing. Background for each migration is in
 [DEPLOYMENT.md](DEPLOYMENT.md). Do not run 00020 to 00025 again.
 
 **Read before starting:** if your host builds automatically when `main` is pushed (check the Vercel project settings),
-a push is a deploy. Finish step 4 before you push.
+a push is a deploy. Finish step 0 before you push.
 
 ## 0. Before the release day
 
-- [ ] Fill in [PRIVACY_INFO_NEEDED.md](PRIVACY_INFO_NEEDED.md), edit `src/app/privacy/page.tsx`, have the text checked.
+- [ ] Settle [PRIVACY_INFO_NEEDED.md](PRIVACY_INFO_NEEDED.md): set the effective date on deploy day.
 - [ ] Decide the open points in [CHROME_WEB_STORE.md](CHROME_WEB_STORE.md).
 - [ ] Tell managers: an updated extension that was loaded from a folder can be turned off by Chrome until the new
       notification permission is accepted, and records nothing until then.
 
 ## 1. Backup
 
-- [ ] Supabase > Database > Backups: confirm a backup or point-in-time restore exists from today. Note its time and how
-      long backups are kept (the privacy policy needs that number).
-- [ ] Take your own copy too, from a trusted machine: `pg_dump "<connection string>" -Fc -f trackme-before-00026.dump`.
+The Supabase Free plan has no scheduled backups, so your own copy is the only one.
+
+- [ ] Take a copy, from a trusted machine: `pg_dump "<connection string>" -Fc -f trackme-before-00026.dump`.
       It holds personal data: store it encrypted, not in this repository, and delete it when the release is stable.
 
-## 2. Check the hosted state (read only)
+## 2. Check the hosted state (read only) - done, before the migrations
 
 ```sql
 show server_version;                                          -- tested: 15.8 and 17.4
@@ -50,6 +53,10 @@ If any expected value differs, stop.
 
 ## 3. Old data that needs a look (read only)
 
+Run on 2026-12-24 with read-only API requests (counts only), against the project that shows the 2 open shifts: 0 of 435
+activity rows hold a page address, 0 of 3 reports point outside the row, and the project has no Storage buckets. **Clean.**
+The queries below are the SQL form, for a re-check.
+
 ```sql
 -- Page addresses sent by builds before 833cd19.
 select count(*) from public.activity_events where payload ? 'url';              -- expected 0
@@ -70,7 +77,9 @@ Limits: the hosted storage version may differ (a bare Postgres image has no `pub
 with `column "public" does not exist`; use `select *` then). The queries see only this database: not files downloaded or
 links shared earlier, and not backups.
 
-## 4. Migrations
+## 4. Migrations - APPLIED, do not run again
+
+Kept as the record of what was applied.
 
 One file at a time, in this order, each in its own transaction (`begin;` file contents `commit;`). On an error, nothing
 of that file is applied: stop, do not continue with the next one.
@@ -91,7 +100,7 @@ of that file is applied: stop, do not continue with the next one.
 00027 builds an index on `activity_events`; activity upload waits meanwhile, so use a quiet time.
 If 00029 says `pg_cron is not available`, turn it on under Database > Extensions, then run 00029 and 00031 again.
 
-## 5. Verify the database and the schedule job (read only, except the last line)
+## 5. Verify the database and the schedule job - PASSED 18/18
 
 ```sql
 select public.attendance_ready();                                              -- true
@@ -123,7 +132,8 @@ order by start_time desc limit 5;                                               
 
 - [ ] Environment variables as in [DEPLOYMENT.md](DEPLOYMENT.md#environment-variables). `SUPABASE_SERVICE_ROLE_KEY` is
       server only.
-- [ ] Commit (three commits), push, deploy.
+- [ ] `grep -n '"\[' src/app/privacy/page.tsx` prints nothing. Do not push before this.
+- [ ] Commit the filled-in values, push `main` (the earlier release commits are already made), deploy.
 - [ ] `curl -s https://track-me-wine.vercel.app/api/health` gives `{"status":"ok"}`.
 - [ ] `APP_URL=https://track-me-wine.vercel.app SUPABASE_URL=<url> SUPABASE_ANON_KEY=<anon key> node scripts/smoke-check.mjs`
       shows no `FAIL`, and username lookup `CLOSED`.

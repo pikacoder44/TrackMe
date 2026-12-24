@@ -1,17 +1,32 @@
-# What the privacy policy still needs from you
+# What the privacy policy still needs
 
-Seven values at the top of [src/app/privacy/page.tsx](../src/app/privacy/page.tsx). Nothing in the repository says what
-they are, so none was filled in. Replace the whole bracketed text, brackets included.
+## Pending value
 
-| # | Constant | What to give | Where to find it | Note |
-|---|---|---|---|---|
-| 1 | `OPERATOR` | The legal name of the person or company that runs TrackMe and is responsible for the data | Company registration | If you are not a company, your own legal name. It becomes public |
-| 2 | `ADDRESS` | A postal address for privacy requests | Registration or office | Becomes public. The store may also show it for a trader account |
-| 3 | `CONTACT` | An email address that someone reads | Your mail provider | Use a role address such as a privacy inbox, and test it receives mail |
-| 4 | `REGION` | The country or region where data is stored | Supabase > Project settings > General (region). Vercel > Project > Settings > Functions (region) | Name both if they differ. Backups may be elsewhere: check Supabase's terms |
-| 5 | `RESPONSE_TIME` | How fast you answer copy, correction and deletion requests, for example "30 days" | Your decision; legal advice | A promise you must keep. Some laws set a maximum |
-| 6 | `BACKUPS` | How long database backups are kept | Supabase > Database > Backups (depends on the plan) | Include your own dumps if you keep them |
-| 7 | `EFFECTIVE` | The date the policy starts to apply | The day you deploy it | |
+One value at the top of [src/app/privacy/page.tsx](../src/app/privacy/page.tsx): `EFFECTIVE`, the date the new policy
+first goes live. Replace the whole bracketed text on the day you deploy. Do not change it on later redeploys unless the
+policy changes.
+
+## Server location (in the policy)
+
+The policy says the database is in Singapore (`ap-southeast-1`) and that Vercel application processing may occur in the
+United States (Washington, D.C.). The owner confirmed both regions. On 2026-12-24 the live site's `x-vercel-id` response header showed server functions in region `iad1`
+(Washington, D.C.). Update the policy if either region changes.
+
+## Confirmed by the owner on 2026-12-24
+
+The owner approved publishing the name and this partial contact location. Nothing more is to be added to it.
+
+- Operator: Syed Muhammad Hashir Ali, an individual based in Pakistan.
+- Public contact address: Ward #13, Muzaffargarh, Pakistan.
+- Privacy contact: pikaop125@gmail.com. Check that it receives mail.
+- Requests answered within 30 days.
+- Supabase Free plan: no scheduled backups. No retention period is promised.
+- Database region: Singapore (`ap-southeast-1`).
+
+## Check before publishing (legal, not settled here)
+
+- [ ] **Address.** It is a partial location, with no house or street number and no postal code. Some laws or the store may
+      ask for a full postal address. See [CHROME_WEB_STORE.md](CHROME_WEB_STORE.md#trader-declaration).
 
 Also confirm with whoever checks the text (these are not placeholders):
 

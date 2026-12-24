@@ -133,6 +133,20 @@ and the User Data FAQ do not define it. Read the label in the dashboard before d
 If ticked, say in the description or privacy policy that the address is only used to limit repeated attempts (the policy
 already does).
 
+## Trader declaration
+
+Checked on 2026-12-24 against Google's
+[trader FAQ](https://developer.chrome.com/docs/webstore/program-policies/trader-verification-faq) and
+[trader disclosure](https://developer.chrome.com/docs/webstore/program-policies/trader-disclosure).
+
+- Trader means acting for your trade, business, craft or profession. An individual can be one. Google calls this a legal
+  question for the publisher.
+- A trader gives a legal name, address and phone number, and they are shown publicly on the listing. The phone number
+  must receive SMS. Google may ask for identification documents.
+- Google publishes no address format. So whether `Ward #13, Muzaffargarh, Pakistan` (no house or street number, no
+  postal code) passes is **not known** until it is submitted. Use exactly what your identity or payments documents show,
+  and do not add details that are not on them.
+
 ## Needs your confirmation
 
 - [ ] **Location:** tick it or not (see above).
@@ -141,7 +155,7 @@ already does).
 - [ ] Certification: data is not sold or transferred to third parties outside the approved uses.
 - [ ] Certification: data is not used or transferred for purposes unrelated to the single purpose.
 - [ ] Certification: data is not used or transferred to determine creditworthiness or for lending.
-- [ ] Trader or non-trader declaration for the developer account.
+- [ ] Trader or non-trader declaration for the developer account (see [Trader declaration](#trader-declaration)).
 - [ ] Visibility (public, unlisted or private) and countries.
 
 The three certifications match the code; only you can make them for the business. The privacy policy link gives 404 until

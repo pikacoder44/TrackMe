@@ -18,7 +18,7 @@ PostgreSQL. `/privacy` says the same in plain words; change them together.
 | Extension codes (`extension_pairing_codes`, hash only) | Used ones: no limit. Unused ones: until the person asks for a new code | Also with the account |
 | Unsent activity in the browser | 24 hours, then deleted the next time the extension runs | Removing the extension |
 | Job history (`cron.job_run_details`) | 30 days, no personal data | - |
-| Database backups | Depends on the Supabase plan. Not visible in this repository | - |
+| Database backups | None scheduled (Supabase Free plan). Copies made by hand stay until deleted | Deleting the copy |
 
 Removing someone from a team deletes only the membership. Their account, activity, shifts and hours stay.
 
@@ -34,7 +34,7 @@ What stays:
 - `team_invitations`: the email address, and the ids of who invited and who answered. An operator can delete these rows.
 - The person's id as the one who decided: `shift_schedules`, `shift_schedule_requests`, `shift_extensions`.
 - Text about the person inside a daily report uploaded by someone else.
-- Backups, until they expire.
+- Copies of the database made by hand, until they are deleted.
 
 ## Decisions for the owner
 
@@ -47,5 +47,5 @@ None of these has a value in the code, and none was invented. Until they are dec
    id. The second needs a migration, because the log refuses every change today.
 4. **Daily reports.** A time limit, and whether they should survive the deletion of the manager who uploaded them.
 5. **Invitations.** Whether to delete answered and expired ones, and when.
-6. **Backups.** The period of the Supabase plan in use, for the policy.
-7. **Requests.** How fast deletion and copy requests are answered, for the policy.
+
+Decided: copy and deletion requests are answered within 30 days. There are no scheduled backups (Supabase Free plan).
