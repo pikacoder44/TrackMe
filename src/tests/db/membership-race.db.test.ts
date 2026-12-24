@@ -16,8 +16,11 @@ type Days = { weekday: number; start: string; end: string }[];
 type Command = [uid: string, sql: string, params: unknown[]];
 const HOUR = 3_600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
-const hm = (h: number) => iso(Date.now() + h * HOUR).slice(11, 16);
-const day = (h: number) => new Date(Date.now() + h * HOUR).getUTCDay();
+// Read the clock once: a schedule rebuilt a minute later would be "moved hours",
+// which waits for approval instead of applying.
+const NOW = Date.now();
+const hm = (h: number) => iso(NOW + h * HOUR).slice(11, 16);
+const day = (h: number) => new Date(NOW + h * HOUR).getUTCDay();
 
 const rows = async (sql: string, p: unknown[] = []) => (await pool.query(sql, p)).rows;
 /** An account with no team yet. */
@@ -70,7 +73,7 @@ const openSchedule = async (days: Days, o = org) => {
   await call(...saving(days, true, o));
   await pool.query("UPDATE public.shift_schedules SET updated_at='2020-01-01' WHERE organization_id=$1", [o]);
 };
-const oldEnd = () => Date.parse(`${iso(Date.now() + 2 * HOUR).slice(0, 16)}:00Z`);
+const oldEnd = () => Date.parse(`${iso(NOW + 2 * HOUR).slice(0, 16)}:00Z`);
 const sessions = (u: string) => rows(
   "SELECT schedule_end_cap cap, public.shift_boundary(organization_id,user_id,started_at) ends FROM public.work_sessions WHERE user_id=$1", [u]);
 
