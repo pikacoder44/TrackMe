@@ -12,7 +12,7 @@ export default async function MemberLayout({
   const { supabase, user } = await getRequestSession();
   if (!user) redirect("/login");
 
-  const [roleData, profileResult, membershipsResult, invitations] = await Promise.all([
+  const [roleData, profileResult, membershipsResult] = await Promise.all([
     getRequestRole(),
     supabase
       .from("profiles")
@@ -24,8 +24,6 @@ export default async function MemberLayout({
       .select("organization_id, organization:organizations(id, name)")
       .eq("user_id", user.id)
       .eq("role", "member"),
-    // Called here so it is asked together with the rest, not after it.
-    InvitationsPanel(),
   ]);
   if (!roleData) redirect("/login");
   if (roleData.isPendingSignup) redirect("/pending");
@@ -64,7 +62,8 @@ export default async function MemberLayout({
       roleLabel="Member"
       signOut={<SignOutButton />}
     >
-      {invitations}
+      {/* Not in the Promise.all above: a shell that paints before the page is ready makes React hold the page for 300 ms. */}
+      <InvitationsPanel />
       {children}
     </AppShell>
   );
