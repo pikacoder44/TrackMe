@@ -932,12 +932,62 @@
     approvalStatus: "unknown",
   };
 
+  /** Ends one session on the server; `withdraw` also takes back the agreement. True when it did. */
+  async function revokeSession(fetchFn, serverUrl, token, withdraw) {
+    if (!token) return false;
+    try {
+      const res = await fetchFn(serverUrl.replace(/\/+$/, "") + "/api/v1/extension/revoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ withdraw: Boolean(withdraw) }),
+        keepalive: true, // the popup may close at once
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /*
+   * autoConnectOff: accounts that pressed Disconnect in this browser. Only that person
+   * connecting again removes them: not signing out, and not someone else signing in.
+   * withdrawPending: accounts whose Disconnect the server has not yet heard of.
+   */
+  async function storedList(storage, key) {
+    const stored = await storage.getStorage([key]);
+    return Array.isArray(stored[key]) ? stored[key] : [];
+  }
+  const blockedAccounts = (storage) => storedList(storage, "autoConnectOff");
+
+  async function clearWithdrawal(storage, userId) {
+    const pending = await storedList(storage, "withdrawPending");
+    await storage.setStorage({ withdrawPending: pending.filter((id) => id !== userId) });
+  }
+
+  async function blockAutoConnect(storage, userId) {
+    if (!userId) return;
+    const blocked = await blockedAccounts(storage);
+    await storage.setStorage({
+      autoConnectOff: [...new Set([...blocked, userId])],
+      withdrawPending: [...new Set([...(await storedList(storage, "withdrawPending")), userId])],
+      webLinkedUser: null,
+    });
+  }
+
+  async function allowAutoConnect(storage, userId) {
+    if (!userId) return;
+    const blocked = await blockedAccounts(storage);
+    await storage.setStorage({ autoConnectOff: blocked.filter((id) => id !== userId) });
+    await clearWithdrawal(storage, userId);
+  }
+
   /**
    * deps: getStorage, setStorage, fetch, crypto, defaultServerUrl, verifyAccount(),
    * onConnected() (looks at the open shift), now().
    * handle(message) resolves to { state, challenge? }. States: off, connecting, connected,
    * waiting (connected but not allowed to track), reconnecting, auth_required,
-   * consent_required, disconnected (turned off in the popup), ineligible.
+   * consent_required, disconnected (turned off in the popup; `withdraw` asks the page to
+   * take back the agreement), ineligible.
    */
   function createWebLink(deps) {
     const now = deps.now || Date.now;
@@ -960,30 +1010,39 @@
 
     const reset = { webGrant: null, webRetry: null, webFailures: 0 };
 
+    const serverOf = (s) => (s.serverUrl || deps.defaultServerUrl).replace(/\/+$/, "");
+
+    async function drop(s) {
+      await deps.setStorage({ ...DISCONNECTED, webLinkedUser: null });
+      await revokeSession(deps.fetch, serverOf(s), s.authToken, false);
+    }
+
     async function session(web) {
       const s = await deps.getStorage([
-        "authToken", "webLinkedUser", "autoConnectOff", "webGrant", "webRetry", "webFailures",
+        "authToken", "webLinkedUser", "webGrant", "webRetry", "webFailures", "serverUrl",
       ]);
       const held = tokenUserId(s.authToken);
       if (!web.userId) {
-        await deps.setStorage({ ...reset, autoConnectOff: null });
+        await deps.setStorage(reset);
         if (!held) return { state: "off" };
         // Connected by the website: signing out there ends it. Connected by hand: ask the server.
-        if (s.webLinkedUser === held) await deps.setStorage({ ...DISCONNECTED, webLinkedUser: null });
+        if (s.webLinkedUser === held) await drop(s);
         else await deps.verifyAccount();
         return { state: "off" };
       }
       // Someone else is using TrackMe in this browser: stop recording for the old account at once.
-      if (held && held !== web.userId) await deps.setStorage({ ...DISCONNECTED, webLinkedUser: null });
+      if (held && held !== web.userId) await drop(s);
       if (held === web.userId) {
         const { status } = await deps.verifyAccount();
-        if (status !== "unauthenticated") {
-          await deps.setStorage({ autoConnectOff: null });
-          return confirmed(status);
-        }
+        if (status !== "unauthenticated") return confirmed(status);
+      }
+      if ((await blockedAccounts(deps)).includes(web.userId)) {
+        const unheard = (await storedList(deps, "withdrawPending")).includes(web.userId);
+        // Nothing left to take back: forget it, so a later agreement elsewhere is not removed.
+        if (unheard && !web.consented) await clearWithdrawal(deps, web.userId);
+        return { state: "disconnected", ...(unheard && web.consented ? { withdraw: true } : {}) };
       }
       if (!web.eligible) return { state: "ineligible" };
-      if (s.autoConnectOff === web.userId) return { state: "disconnected" };
 
       let grant = s.webGrant;
       const reusable = grant && grant.userId === web.userId && now() - grant.at < GRANT_VERIFIER_MS;
@@ -1007,7 +1066,7 @@
       const grant = s.webGrant;
       // Another tab got there first.
       if (!grant) return { state: tokenUserId(s.authToken) ? "connected" : "connecting" };
-      const serverUrl = (s.serverUrl || deps.defaultServerUrl).replace(/\/+$/, "");
+      const serverUrl = serverOf(s);
       let res;
       try {
         res = await deps.fetch(serverUrl + "/api/v1/extension/authorize/token", {
@@ -1021,11 +1080,13 @@
       }
       const data = res.ok ? await res.json().catch(() => null) : null;
       // Disconnect was pressed while this was on its way.
-      if ((await deps.getStorage(["autoConnectOff"])).autoConnectOff === grant.userId) {
+      if ((await blockedAccounts(deps)).includes(grant.userId)) {
+        await revokeSession(deps.fetch, serverUrl, data && data.accessToken, false);
         return { state: "disconnected" };
       }
       // Never accept a session for anyone but the account the page announced.
       if (!data || !data.refreshToken || tokenUserId(data.accessToken) !== grant.userId) {
+        await revokeSession(deps.fetch, serverUrl, data && data.accessToken, false);
         await backOff(grant.userId);
         return { state: "auth_required" };
       }
@@ -1044,7 +1105,20 @@
       if (message && message.type === "session" && message.web) return session(message.web);
       if (message && message.type === "grant" && typeof message.code === "string") return exchange(message.code);
       // The person pressed Try again or Reconnect on the website.
-      if (message && message.type === "retry") await deps.setStorage({ ...reset, autoConnectOff: null });
+      if (message && message.type === "retry") {
+        await deps.setStorage(reset);
+        await allowAutoConnect(deps, message.userId);
+      }
+      // The page could not get a code: wait longer each time.
+      if (message && message.type === "grant_failed") {
+        const { webGrant } = await deps.getStorage(["webGrant"]);
+        if (webGrant) await backOff(webGrant.userId);
+        return { state: "auth_required" };
+      }
+      if (message && message.type === "withdrawn") {
+        await clearWithdrawal(deps, message.userId);
+        return { state: "disconnected" };
+      }
       return { state: "connecting" };
     }
 
@@ -1059,6 +1133,7 @@
 
   const api = {
     createWebLink, isServerPage, DISCONNECTED,
+    revokeSession, blockAutoConnect, allowAutoConnect, clearWithdrawal,
     scrubTitle, tokenUserId, ownEvents, NO_SHIFT, MAX_EVENT_AGE_MS,
     isNewerAttendance,
     dueShiftNotice, createShiftNotifier,

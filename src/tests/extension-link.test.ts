@@ -20,6 +20,7 @@ const web = (userId: string | null, extra: object = {}) => ({
 function setup(initial: Record<string, unknown> = {}) {
   const store: Record<string, unknown> = { ...initial };
   const t = { now: 1_000_000, status: "approved" as string | null, user: "a", offline: false, exchanges: 0, looked: 0 };
+  const revoked: string[] = [];
   const link = createWebLink({
     getStorage: async (keys: string[]) => Object.fromEntries(keys.map((k) => [k, store[k]])),
     setStorage: async (items: Record<string, unknown>) => void Object.assign(store, items),
@@ -30,6 +31,10 @@ function setup(initial: Record<string, unknown> = {}) {
     onConnected: async () => void t.looked++,
     fetch: async (url: string, init: { body: string }) => {
       if (t.offline) throw new TypeError("offline");
+      if (url.endsWith("/revoke")) {
+        revoked.push((init as unknown as { headers: { Authorization: string } }).headers.Authorization);
+        return new Response(null, { status: 204 });
+      }
       t.exchanges++;
       expect(url).toBe(`${SERVER}/api/v1/extension/authorize/token`);
       const body = JSON.parse(init.body);
@@ -37,7 +42,7 @@ function setup(initial: Record<string, unknown> = {}) {
       return new Response(JSON.stringify({ accessToken: token(t.user), refreshToken: "r", expiresAt: 9 }), { status: 200 });
     },
   });
-  return { link, store, t };
+  return { link, store, t, revoked };
 }
 
 describe("extension side of the automatic connection", () => {
@@ -79,17 +84,18 @@ describe("extension side of the automatic connection", () => {
   it("a Disconnect pressed during the exchange wins", async () => {
     const { link, store } = setup();
     await link.handle(web("a"));
-    store.autoConnectOff = "a";
+    store.autoConnectOff = ["a"];
     expect(await link.handle({ type: "grant", code: "c" })).toEqual({ state: "disconnected" });
     expect(store.authToken).toBeUndefined();
   });
 
   it("drops the old account at once when someone else is signed in", async () => {
     for (const eligible of [true, false]) {
-      const { link, store } = setup({ authToken: token("a"), refreshToken: "r", sessionId: "s", eventQueue: [1] });
+      const { link, store, revoked } = setup({ authToken: token("a"), refreshToken: "r", sessionId: "s", eventQueue: [1] });
       const reply = await link.handle(web("b", { eligible }));
       expect(reply.state).toBe(eligible ? "connecting" : "ineligible");
       expect(store).toMatchObject({ authToken: "", refreshToken: "", sessionId: null, eventQueue: [1] });
+      expect(revoked).toEqual([`Bearer ${token("a")}`]);
     }
   });
 
@@ -115,11 +121,42 @@ describe("extension side of the automatic connection", () => {
     expect(store.authToken).toBe(token("a"));
   });
 
-  it("respects Disconnect until the person reconnects", async () => {
-    const { link } = setup({ autoConnectOff: "a" });
+  it("keeps Disconnect through sign-out and other accounts, until that person reconnects", async () => {
+    const { link } = setup({ autoConnectOff: ["a"] });
+    await link.handle(web(null));
+    await link.handle(web("b"));
+    await link.handle({ type: "retry", userId: "b" });
     expect(await link.handle(web("a"))).toEqual({ state: "disconnected" });
-    await link.handle({ type: "retry" });
+    await link.handle({ type: "retry", userId: "a" });
     expect((await link.handle(web("a"))).challenge).toBeTruthy();
+  });
+
+  it("asks the page to withdraw the agreement only while the server has not heard", async () => {
+    const { link } = setup({ autoConnectOff: ["a"], withdrawPending: ["a"] });
+    expect(await link.handle(web("a"))).toEqual({ state: "disconnected", withdraw: true });
+    await link.handle({ type: "withdrawn", userId: "a" });
+    expect(await link.handle(web("a"))).toEqual({ state: "disconnected" });
+  });
+
+  it("remembers every offline Disconnect, and drops one the server no longer needs", async () => {
+    const { link, store } = setup({ autoConnectOff: ["a", "b"], withdrawPending: ["a", "b"] });
+    expect(await link.handle(web("b"))).toEqual({ state: "disconnected", withdraw: true });
+    expect(await link.handle(web("a"))).toEqual({ state: "disconnected", withdraw: true });
+    expect(await link.handle(web("a", { consented: false }))).toEqual({ state: "disconnected" });
+    expect(store.withdrawPending).toEqual(["b"]);
+  });
+
+  it("waits longer each time the website cannot get a code", async () => {
+    const { link, t } = setup();
+    await link.handle(web("a"));
+    await link.handle({ type: "grant_failed" });
+    t.now += 29_000;
+    expect(await link.handle(web("a"))).toEqual({ state: "auth_required" });
+    t.now += 2_000;
+    await link.handle(web("a"));
+    await link.handle({ type: "grant_failed" });
+    t.now += 59_000;
+    expect(await link.handle(web("a"))).toEqual({ state: "auth_required" });
   });
 
   it("asks for agreement first and issues nothing for other roles", async () => {
@@ -154,14 +191,21 @@ describe("website side", () => {
   it("fetches a code only when asked and only with agreement", async () => {
     const ask = vi.fn(async () => ({ state: "consent_required", challenge: "x" }) as ExtensionReply);
     fetcher.mockResolvedValue(respond({ userId: "a", eligible: true, consented: false }));
-    expect((await syncExtension(ask, false, fetcher))?.state).toBe("consent_required");
+    expect((await syncExtension(ask, null, fetcher))?.state).toBe("consent_required");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores an agreement clicked for someone no longer signed in", async () => {
+    const ask = vi.fn(async () => ({ state: "consent_required", challenge: "x" }) as ExtensionReply);
+    fetcher.mockResolvedValue(respond({ userId: "b", eligible: true, consented: false }));
+    await syncExtension(ask, "a", fetcher);
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it("changes nothing when the server cannot say who is signed in", async () => {
     const ask = vi.fn();
     fetcher.mockResolvedValue(respond({}, 503));
-    expect(await syncExtension(ask, false, fetcher)).toBeNull();
+    expect(await syncExtension(ask, null, fetcher)).toBeNull();
     expect(ask).not.toHaveBeenCalled();
   });
 });

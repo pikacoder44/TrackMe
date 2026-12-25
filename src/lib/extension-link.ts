@@ -18,6 +18,10 @@ export type ExtensionState =
 export interface ExtensionReply {
   state: ExtensionState;
   challenge?: string;
+  /** The extension was disconnected and the server has not heard: take back the agreement. */
+  withdraw?: boolean;
+  /** Who was signed in for this pass. Set by the website, never by the extension. */
+  userId?: string | null;
 }
 
 /** Sends one message and waits for the answer. Null when no extension answers. */
@@ -42,34 +46,46 @@ export function createAskExtension(timeoutMs = 8000): AskExtension {
     });
 }
 
-async function requestGrant(challenge: string, agreed: boolean, ask: AskExtension, fetcher: typeof fetch) {
+async function requestGrant(
+  challenge: string,
+  agreed: boolean,
+  userId: string,
+  ask: AskExtension,
+  fetcher: typeof fetch,
+) {
   const res = await fetcher("/api/v1/extension/grant", {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ codeChallenge: challenge, agreed }),
-  });
-  if (!res.ok) return null;
-  const { code } = (await res.json()) as { code?: string };
-  return code ? ask({ type: "grant", code }) : null;
+    body: JSON.stringify({ codeChallenge: challenge, agreed, userId }),
+  }).catch(() => null);
+  const code = res?.ok ? ((await res.json()) as { code?: string }).code : undefined;
+  return code ? ask({ type: "grant", code }) : ask({ type: "grant_failed" });
 }
 
 /**
- * One pass: tell the extension who is signed in, and hand it a code if it asks. `agreed` is true
- * only for the click on the disclosure. Null means the server could not be asked: change nothing.
+ * One pass: tell the extension who is signed in, and hand it a code if it asks. `agreedFor` is
+ * the account that just clicked on the disclosure. Null means the server could not be asked:
+ * change nothing.
  */
 export async function syncExtension(
   ask: AskExtension,
-  agreed = false,
+  agreedFor: string | null = null,
   fetcher: typeof fetch = fetch,
 ): Promise<ExtensionReply | null> {
   try {
     const res = await fetcher("/api/v1/extension/grant", { cache: "no-store", credentials: "same-origin" });
     if (!res.ok) return null;
     const web = await res.json();
-    const reply = await ask({ type: "session", web });
-    if (!reply?.challenge || !(web.consented || agreed)) return reply;
-    return (await requestGrant(reply.challenge, agreed, ask, fetcher)) ?? { state: "auth_required" };
+    let reply = await ask({ type: "session", web });
+    const agreed = Boolean(web.userId) && agreedFor === web.userId;
+    if (reply?.withdraw) {
+      const done = await fetcher("/api/v1/extension/grant", { method: "DELETE", credentials: "same-origin" });
+      if (done.ok) await ask({ type: "withdrawn", userId: web.userId });
+    } else if (reply?.challenge && (web.consented || agreed)) {
+      reply = (await requestGrant(reply.challenge, agreed, web.userId, ask, fetcher)) ?? { state: "auth_required" };
+    }
+    return reply && { ...reply, userId: web.userId };
   } catch {
     return null;
   }

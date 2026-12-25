@@ -519,9 +519,6 @@ if (chrome.runtime.onInstalled) {
 if (chrome.storage && chrome.storage.onChanged) {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !changes.authToken) return;
-    if (changes.authToken.oldValue && !changes.authToken.newValue) {
-      revokeSession(changes.authToken.oldValue).catch(() => {});
-    }
     if (changes.authToken.newValue && !changes.authToken.oldValue) {
       recover().catch(() => {});
     }
@@ -579,15 +576,6 @@ async function addBridgeToOpenTabs() {
   }
 }
 
-// A dropped sign-in is also ended on the server, not only forgotten here.
-async function revokeSession(token) {
-  const { serverUrl } = await getStorage(["serverUrl"]);
-  await fetch(`${serverUrl || DEFAULT_SERVER_URL}/api/v1/extension/revoke`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-  });
-}
-
 // Runtime Message Handling from popup and the website bridge
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.type === "WEB_LINK") {
@@ -596,6 +584,9 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       .catch(() => sendResponse(null));
     return true;
   }
+
+  // The website bridge may only do the above. Everything else is for extension pages.
+  if (sender && sender.tab && sender.url && !sender.url.startsWith(chrome.runtime.getURL(""))) return false;
 
   if (request.type === "GET_STATUS") {
     getStorage([
@@ -635,6 +626,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       .connect()
       .then(async (result) => {
         if (result.ok) {
+          const { authToken } = await getStorage(["authToken"]);
+          await self.TrackMeSync.allowAutoConnect({ getStorage, setStorage }, self.TrackMeSync.tokenUserId(authToken));
           await verifyAccount().catch(() => {});
           await reconcileSessionNow().catch(() => {});
         }

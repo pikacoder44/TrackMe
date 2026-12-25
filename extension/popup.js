@@ -296,6 +296,11 @@ async function loadState() {
   );
 }
 
+const popupStorage = {
+  getStorage: (keys) => new Promise((resolve) => chrome.storage.local.get(keys, (v) => resolve(v || {}))),
+  setStorage: (items) => chrome.storage.local.set(items),
+};
+
 // Clear the stored connection (never stores a password).
 async function clearConnection() {
   authToken = "";
@@ -355,6 +360,7 @@ async function handlePair(e) {
       tokenExpiresAt: data.expiresAt || null,
     });
     pairCodeInput.value = "";
+    await self.TrackMeSync.allowAutoConnect(popupStorage, self.TrackMeSync.tokenUserId(authToken));
 
     showAlert("Connected.", "success", 3000);
     loadState();
@@ -391,14 +397,16 @@ function handleBrowserConnect() {
 // Sign Out Handler
 async function handleSignOut() {
   stopTimer();
-  // Disconnect means off: the website must not reconnect this account by itself.
-  await chrome.storage.local.set({
-    autoConnectOff: self.TrackMeSync.tokenUserId(authToken),
-    webLinkedUser: null,
-  });
+  // Disconnect means off: the website must not reconnect this account by itself,
+  // and the agreement is taken back, so a reinstall asks again.
+  const token = authToken;
+  await self.TrackMeSync.blockAutoConnect(popupStorage, self.TrackMeSync.tokenUserId(token));
   await clearConnection();
   showAlert("Disconnected from TrackMe.", "info", 2500);
   renderUI();
+  if (await self.TrackMeSync.revokeSession(fetch, serverUrl, token, true)) {
+    await self.TrackMeSync.clearWithdrawal(popupStorage, self.TrackMeSync.tokenUserId(token));
+  }
 }
 
 // Sync status shown in the footer. Uploads happen automatically in the
@@ -463,7 +471,12 @@ async function handleSaveSettings() {
 
   // A sign-in belongs to the server that issued it. It is never sent to another one.
   const moved = authToken && !sameServer(urlVal);
-  if (moved) await clearConnection();
+  if (moved) {
+    // Ended at the server that issued it, before the address changes.
+    const [token, from] = [authToken, serverUrl];
+    await clearConnection();
+    void self.TrackMeSync.revokeSession(fetch, from, token, false);
+  }
   serverUrl = urlVal;
   inputServerUrl.value = serverUrl;
   await chrome.storage.local.set({ serverUrl });

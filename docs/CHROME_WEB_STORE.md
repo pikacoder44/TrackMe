@@ -1,6 +1,6 @@
 # Chrome Web Store listing
 
-Text for the store dashboard, checked against the code of extension 1.1.1. Do not say it records less than this.
+Text for the store dashboard, checked against the code of extension 1.2.0. Do not say it records less than this.
 
 ## Listing
 
@@ -40,11 +40,12 @@ team's TrackMe workspace.
 | Permission | Reason |
 |---|---|
 | `tabs` | Reads the title and address of the current tab, and notices tab switches, to record activity during a work shift. Only the title, the host name and an app name made from the host name are sent. |
-| Host access `<all_urls>` | Activity is recorded on any site used during a shift, so access is not limited to a list of sites. It also lets the extension reach a TrackMe server at another address set in its settings. No script is added to pages and no page content is read. |
+| Host access `<all_urls>` | Activity is recorded on any site used during a shift, so access is not limited to a list of sites. It also lets the extension reach a TrackMe server at another address set in its settings. One script is added, to TrackMe's own pages only (see `scripting`). No page content is read. |
 | `storage` | Keeps the sign-in, account and shift status, the last activity, and entries waiting to be sent. |
 | `idle` | Tells active from idle (5 minutes without input, or a locked screen). |
 | `alarms` | Wakes the extension every 30 seconds to check the shift, record activity and send waiting entries. |
 | `identity` | Opens the TrackMe sign-in window ("Connect to TrackMe"). It does not use the person's Google account. |
+| `scripting` | Adds the connection script to TrackMe tabs that were already open at install or update. That script, also declared for the TrackMe site in the manifest, only passes messages between the TrackMe page and the extension. |
 | `notifications` | Two messages only: the shift ends in 5 minutes, and the shift has ended. |
 
 Remote code: **No**. All scripts are in the package.
@@ -69,7 +70,7 @@ Fill in and paste into the dashboard's test instructions. Use a test team, never
 
 > 1. Open https://track-me-wine.vercel.app and sign in as: [TEST MEMBER USERNAME] / [PASSWORD]
 > 2. Press Clock In.
-> 3. Open the extension, read the notice, tick the box and press Connect to TrackMe.
+> 3. Reload the TrackMe page, read the notice and press Agree and turn on tracking. The extension connects by itself.
 > 4. Visit any website. After about 30 seconds the popup shows it under Current activity.
 > 5. Press Clock Out on the website. Recording stops within about 30 seconds.
 

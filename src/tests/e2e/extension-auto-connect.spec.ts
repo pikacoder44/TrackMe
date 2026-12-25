@@ -53,6 +53,17 @@ test("sign in on the website: the extension connects, follows clock in and out, 
     await page.getByRole("button", { name: /^clock out$/i }).first().click();
     await page.locator("dialog, [role=dialog], [role=alertdialog]").getByRole("button", { name: "Clock Out" }).click();
     await expect.poll(async () => (await stored()).sessionStatus, { timeout: 15_000 }).toBe("offline");
+    // Clocked out: the extension captures nothing more, and nothing dated after the shift is stored.
+    const captured = () => worker.evaluate(async () => (await chrome.storage.local.get("lastCaptureTime")).lastCaptureTime ?? null);
+    const atClockOut = await captured();
+    await work.reload();
+    await work.waitForTimeout(5_000);
+    expect(await captured()).toBe(atClockOut);
+    const late = await db().query(
+      "SELECT count(*) FROM public.activity_events e JOIN public.work_sessions w ON w.id=e.session_id WHERE e.user_id=$1 AND e.recorded_at > w.ended_at",
+      [first.id],
+    );
+    expect(Number(late.rows[0].count)).toBe(0);
 
     // Sign out ends the extension's session, on the server too.
     const oldToken = (await stored()).authToken as string;
@@ -81,7 +92,40 @@ test("sign in on the website: the extension connects, follows clock in and out, 
     await page.reload();
     await expect(page.getByText("Disconnected in the extension")).toBeVisible({ timeout: 30_000 });
     expect((await stored()).authToken).toBe("");
+    // A reinstall forgets everything in the browser. The agreement was withdrawn, so nothing connects.
+    const consented = async () =>
+      (await db().query("SELECT raw_app_meta_data->>'tracking_consent_at' AS at FROM auth.users WHERE id=$1", [first.id])).rows[0].at;
+    await expect.poll(consented).toBeNull();
+    const kept = await worker.evaluate(() => chrome.storage.local.get(null));
+    await worker.evaluate(async (url) => {
+      await chrome.storage.local.clear();
+      await chrome.storage.local.set({ serverUrl: url });
+    }, E2E.appUrl);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Agree and turn on tracking" })).toBeVisible({ timeout: 30_000 });
+    expect((await stored()).authToken).toBeFalsy();
+
+    // Back as before the reinstall: Disconnect holds through sign out and sign in.
+    await worker.evaluate((items) => chrome.storage.local.set(items), kept);
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await login(page, first);
+    await expect(page.getByText("Disconnected in the extension")).toBeVisible({ timeout: 30_000 });
+    expect((await stored()).authToken).toBeFalsy();
+
+    // Another account on the same browser does not undo it.
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await login(page, second);
+    await connectedAs(second.id);
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect.poll(async () => (await stored()).authToken, { timeout: 30_000 }).toBe("");
+    await login(page, first);
+    await expect(page.getByText("Disconnected in the extension")).toBeVisible({ timeout: 30_000 });
+    expect((await stored()).authToken).toBeFalsy();
+    expect(await consented()).toBeNull();
+
+    // Reconnecting is the person's own act, and asks again.
     await page.getByRole("button", { name: "Reconnect" }).click();
+    await page.getByRole("button", { name: "Agree and turn on tracking" }).click();
     await connectedAs(first.id);
   } finally {
     await context.close();

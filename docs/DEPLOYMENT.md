@@ -424,8 +424,14 @@ script on the TrackMe origin) passes messages between the page and the service w
 - Nothing new in the database or the environment. Codes use `extension_pairing_codes`; the one-time agreement is
   `app_metadata.tracking_consent_at` on the Auth user (deleted with the account).
 - Website sign-out ends every session of the account (Supabase's default), and the extension drops its copy. A
-  different account on the website disconnects the old one at once. "Disconnect" in the popup stays in force until
-  the person reconnects there or on the website. Both revoke the session at `/api/v1/extension/revoke`.
+  different account on the website disconnects the old one at once.
+- "Disconnect" in the popup stays in force, through sign-out and other accounts, until that person presses Reconnect
+  on the website or connects in the popup. It also removes `tracking_consent_at`, so a reinstall or another browser
+  asks again before connecting by itself (connections already open stay). If the server cannot be reached then, the
+  website passes it on at the next visit; a reinstall before that visit is not covered.
+- Sessions are revoked at `/api/v1/extension/revoke`.
+- Only a session that began with a password is connected. A new website sign-in method (magic link, SSO) must be added
+  to the check in `api/v1/extension/grant`, or its users are not connected automatically.
 - Only member accounts are connected automatically. Managers can still connect by hand.
 - The content script matches `https://track-me-wine.vercel.app` and localhost. Another server address set in the
   popup is not covered: connect by hand there. A new production domain needs a new `matches` entry.

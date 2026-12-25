@@ -12,6 +12,7 @@ export const ATTENDANCE_EVENT = "trackme:attendance";
 const RECHECK_MS = 30_000;
 
 let state: ExtensionState | null = null;
+let account: string | null = null; // who `state` is about
 const listeners = new Set<() => void>();
 function setState(next: ExtensionState) {
   state = next;
@@ -24,10 +25,10 @@ const subscribe = (listener: () => void) => {
 
 let running: Promise<void> | null = null;
 let again = false;
-let agreedNext = false;
+let agreedNext: string | null = null;
 /** One pass at a time; a request made meanwhile runs one more. */
-function connect(agreed = false): Promise<void> {
-  agreedNext ||= agreed;
+function connect(agreedFor: string | null = null): Promise<void> {
+  agreedNext ??= agreedFor;
   if (running) {
     again = true;
     return running;
@@ -36,14 +37,17 @@ function connect(agreed = false): Promise<void> {
     do {
       again = false;
       const agree = agreedNext;
-      agreedNext = false;
+      agreedNext = null;
       // A short question first, so a browser without the extension costs no server call.
       if (!(await createAskExtension(1500)({ type: "ping" }))) {
         setState("unavailable");
         continue;
       }
       const reply = await syncExtension(createAskExtension(), agree);
-      if (reply) setState(reply.state);
+      if (reply) {
+        account = reply.userId ?? null;
+        setState(reply.state);
+      }
       else if (state && state !== "unavailable") setState("reconnecting");
     } while (again);
   })().finally(() => {
@@ -74,9 +78,9 @@ export function ExtensionLink() {
     window.addEventListener("focus", check);
     window.addEventListener("online", check);
     window.addEventListener(ATTENDANCE_EVENT, check);
-    // Retries after a drop. Only while an extension has answered and is not yet connected.
+    // Retries after a drop, and notices a connection that ended. Only while an extension has answered.
     const timer = setInterval(() => {
-      if (state && state !== "unavailable" && state !== "connected") check();
+      if (state && state !== "unavailable") check();
     }, RECHECK_MS);
     return () => {
       window.removeEventListener("message", onReady);
@@ -104,7 +108,7 @@ const TEXT: Partial<Record<ExtensionState, string>> = {
 export function ExtensionStatus() {
   const current = useSyncExternalStore(subscribe, () => state, () => null);
   const retry = useCallback(async () => {
-    await createAskExtension()({ type: "retry" });
+    await createAskExtension()({ type: "retry", userId: account });
     await connect();
   }, []);
 
@@ -113,7 +117,7 @@ export function ExtensionStatus() {
       <section aria-label="Activity tracking" className="mb-4 space-y-3 rounded-lg border border-slate-200 bg-card p-5">
         <h2 className="text-lg font-semibold text-slate-900">Turn on activity tracking</h2>
         <ActivityDisclosure />
-        <Button type="button" onClick={() => void connect(true)} className="h-11 rounded-lg">
+        <Button type="button" onClick={() => void connect(account)} className="h-11 rounded-lg">
           Agree and turn on tracking
         </Button>
       </section>
