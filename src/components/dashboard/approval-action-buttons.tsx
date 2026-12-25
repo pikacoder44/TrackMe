@@ -73,7 +73,7 @@ export function ApprovalActionButtons({
         onClick={handleApprove}
         title="Confirm these hours are correct"
       >
-        Approve
+        {approving ? "Approving..." : "Approve"}
       </Button>
     </div>
   );

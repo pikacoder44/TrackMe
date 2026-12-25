@@ -1,32 +1,26 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { resolveUserSystemRole } from "@/lib/auth-rbac";
+import { getRequestRole, getRequestSession } from "@/lib/request-session";
 import {
   buildAdminTeamOverview,
+  listApprovedManagers,
   type AdminManagerProfile,
   type AdminManagerMembership,
   type AdminDailyReport,
   type AdminManagerNotification,
 } from "@/lib/admin-dashboard";
 import { AdminDashboardClient } from "./admin-dashboard-client";
-import { getCandidateManagers } from "./actions";
 import { listScheduleRequests } from "@/lib/schedule-requests";
 import { ScheduleRequests } from "@/components/dashboard/schedule-requests";
 
 export default async function AdminDashboardPage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRequestSession();
 
   if (!user) {
     redirect("/login");
   }
 
-  const { role } = await resolveUserSystemRole(supabase, user);
-  if (role !== "super_admin") {
+  if ((await getRequestRole())?.role !== "super_admin") {
     redirect("/dashboard");
   }
 
@@ -46,6 +40,7 @@ export default async function AdminDashboardPage() {
     noticesResult,
     candidateManagers,
     pendingManagersResult,
+    waitingRequests,
   ] = await Promise.all([
     db
       .from("organizations")
@@ -68,7 +63,7 @@ export default async function AdminDashboardPage() {
       .gte("notified_at", todayStart)
       .lt("notified_at", tomorrowStart)
       .order("notified_at", { ascending: false }),
-    getCandidateManagers(),
+    listApprovedManagers(db),
     // Pending self-registered managers awaiting approval
     db
       .from("profiles")
@@ -76,6 +71,8 @@ export default async function AdminDashboardPage() {
       .eq("role", "manager")
       .or("approval_status.eq.pending,is_pending_signup.eq.true")
       .order("created_at", { ascending: false }),
+    // Read as the signed-in super admin, not with the service role.
+    listScheduleRequests(supabase),
   ]);
 
   const rawOrgs = orgsResult.data || [];
@@ -125,9 +122,8 @@ export default async function AdminDashboardPage() {
     };
   });
 
-  // Read as the signed-in super admin, not with the service role.
   // Names come from the manager list: row security hides profiles from this session.
-  const scheduleRequests = (await listScheduleRequests(supabase)).map((request) => ({
+  const scheduleRequests = waitingRequests.map((request) => ({
     ...request,
     requesterName:
       candidateManagers.find((m) => m.id === request.requestedBy)?.fullName ?? request.requesterName,

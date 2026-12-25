@@ -29,7 +29,6 @@ interface MemberRecordsProps extends Records {
   asOf: string;
   /** The manager is looking at their own records: nothing can be approved here. */
   own: boolean;
-  selfApproval: React.ReactNode;
 }
 
 const labelClass = "block space-y-1.5 text-sm font-medium text-slate-700";
@@ -44,7 +43,7 @@ function TimeField({ label, name, value, max }: { label: string; name: string; v
 }
 
 export function MemberRecords({
-  organizationId, userId, range, timeZone, scheduleOn, asOf, own, selfApproval, records, history, extension, extraShifts, failed,
+  organizationId, userId, range, timeZone, scheduleOn, asOf, own, records, history, extension, extraShifts, failed,
 }: MemberRecordsProps) {
   const feedback = useFeedback();
   const zoneLabel = timeZone.replaceAll("_", " ");
@@ -204,15 +203,9 @@ export function MemberRecords({
           <DateRangeFilter action={`/manager/members/${userId}`} {...range} />
         </div>
         {own && (
-          <div className="space-y-2 border-b border-slate-100 px-4 py-3 sm:px-5">
-            <p className="text-sm text-slate-700">
-              These are your own records. Only another manager of this team can end, correct or stop counting them.{" "}
-              <Link href="/manager#my-shift" className="font-medium text-slate-900 underline">
-                Clock in or out
-              </Link>
-            </p>
-            {scheduleOn && selfApproval}
-          </div>
+          <p className="border-b border-slate-100 px-4 py-3 text-sm text-slate-700 sm:px-5">
+            These are your own records. Only another manager of this team can end, correct or stop counting them.
+          </p>
         )}
         {extension && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-4 py-3 text-sm text-slate-700 sm:px-5">

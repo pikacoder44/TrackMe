@@ -12,6 +12,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { login } from "@/app/auth/actions";
+import { actionFailureMessage } from "@/lib/action-error";
 import { AuthAside } from "@/components/ui/auth-aside";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 
@@ -21,6 +22,7 @@ export default function LoginPage() {
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isPending) return;
     setError(null);
     const formData = new FormData(event.currentTarget);
     // Set when the extension sent the person here to sign in; the server checks it again.
@@ -30,8 +32,8 @@ export default function LoginPage() {
       let res: Awaited<ReturnType<typeof login>> | undefined;
       try {
         res = await login(formData);
-      } catch {
-        setError("Could not reach the server. Check your connection and try again.");
+      } catch (err) {
+        setError(actionFailureMessage(err));
         return;
       }
       if (res?.error)

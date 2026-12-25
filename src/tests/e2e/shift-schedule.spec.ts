@@ -28,6 +28,14 @@ const passTime = async (orgId: string, minutes: number) => {
   await db().query("UPDATE public.shift_schedule_days SET start_time = start_time - $2::int * interval '1 minute', end_time = end_time - $2::int * interval '1 minute' WHERE organization_id=$1", [orgId, minutes]);
 };
 
+/** An attendance command as that person, the way the extension's API is called. */
+const attendance = async (user: TestUser, command: "clock-in" | "clock-out", body: object = {}) =>
+  fetch(`${E2E.appUrl}/api/v1/sessions/${command}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${await tokenFor(user)}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
 async function teamOfTwo() {
   const org = await createOrg({ requireApproval: false });
   const manager = await createUser({ role: "manager", orgId: org.id, name: "Mia Manager" });
@@ -177,100 +185,68 @@ test("a day off needs a manager's approval; the approved shift ends by itself an
   await ctx.close();
 });
 
-test("a manager can't approve their own shift: the Team page says why and who can", async ({ page, browser }) => {
-  test.setTimeout(120_000);
+test("a manager can't approve extra work for themselves; a co-manager can", async ({ page }) => {
   const { org, manager } = await teamOfTwo();
-  await schedule(org.id, -120, 120);
-  await login(page, manager);
-  await expect(page).toHaveURL(/\/manager/);
-  await page.goto("/manager/members");
-  const panel = page.getByRole("region", { name: "Your own shifts" });
-  await expect(panel.getByText(/this team has no other manager who can\. Ask your admin to add a second manager/)).toBeVisible();
-  if (process.env.SHOTS) await panel.screenshot({ path: `${process.env.SHOTS}/self-alone.png` });
-  await page.goto(`/manager/members/${manager.id}`);
-  await expect(page.locator("#records").getByText(/has no other manager/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Approve extra shift" })).toHaveCount(0);
-
   const second = await createUser({ role: "manager", orgId: org.id, name: "Cal Comanager" });
-  await page.goto("/manager/members");
-  await expect(panel.getByText("You can't approve your own extra shift or extra time. Ask Cal Comanager to do it on your page.")).toBeVisible();
-  await expect(panel.getByRole("link", { name: "Approve for Cal Comanager" })).toHaveAttribute("href", `/manager/members/${second.id}`);
-
-  // The co-manager follows the same link the other way round, and can approve.
-  const ctx = await browser.newContext({ baseURL: E2E.appUrl, extraHTTPHeaders: { "x-forwarded-for": "198.51.7.9" } });
-  const other = await ctx.newPage();
-  await login(other, second);
-  await expect(other).toHaveURL(/\/manager/);
-  await other.goto("/manager/members");
-  await other.getByRole("link", { name: "Approve for Mia Manager" }).click();
-  await expect(other.getByRole("button", { name: "Approve extra shift" })).toBeVisible();
-  await expect(other.getByText(/You can't approve your own/)).toHaveCount(0);
-  await ctx.close();
+  await schedule(org.id, -120, 120);
+  await login(page, second);
+  await expect(page).toHaveURL(/\/manager/);
+  await page.goto(`/manager/members/${second.id}`);
+  await expect(page.getByText(/These are your own records/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve extra shift" })).toHaveCount(0);
+  await page.goto(`/manager/members/${manager.id}`);
+  await expect(page.getByRole("button", { name: "Approve extra shift" })).toBeVisible();
 });
 
-test("a manager clocks in, takes a break and clocks out on the overview, and it counts in reports", async ({ page }) => {
+/** Managers have no attendance controls, on any of their pages. */
+async function expectNoOwnAttendance(page: import("@playwright/test").Page) {
+  await expect(page.getByRole("button", { name: /^(Clock In|Clock Out|Take a Break|Resume work)$/ })).toHaveCount(0);
+  await expect(page.getByText(/^(Your shift|Go to your shift|Your own shifts|Add project or note|Clock in or out)$/)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Your attendance" })).toHaveCount(0);
+}
+
+test("a manager has no attendance controls of their own, and still sees and manages the team's", async ({ page }) => {
   test.setTimeout(120_000);
-  const { org, manager } = await teamOfTwo();
-  // A second team, chosen in the top bar: the shift must be recorded there, not in the first one.
-  const second = await createOrg({ requireApproval: false });
-  await db().query("INSERT INTO public.organization_members (organization_id,user_id,role,approval_status) VALUES ($1,$2,'manager','approved')", [second.id, manager.id]);
+  const { org, manager, member } = await teamOfTwo();
+  await openShift(org.id, member.id, 30);
+  // Recorded before managers stopped clocking in: kept, counted and read only.
+  await openShift(org.id, manager.id, 40);
+  const [own] = (await db().query("SELECT id FROM public.work_sessions WHERE user_id=$1", [manager.id])).rows;
+  expect((await attendance(manager, "clock-out", { session_id: own.id })).status).toBe(200);
+
   await login(page, manager);
-  await expect(page).toHaveURL(/\/manager/);
-  await page.context().addCookies([{ name: "trackme_team", value: second.id, url: E2E.appUrl }]);
-  await page.goto("/manager");
-  const mine = page.getByRole("region", { name: "Your attendance" });
-  await expect(mine.getByText("Off Shift")).toBeVisible();
-  await mine.getByRole("button", { name: "Clock In" }).click();
-  await expect(mine.getByText("Working", { exact: true })).toBeVisible();
-  await mine.getByRole("button", { name: "Take a Break" }).click();
-  await expect(mine.getByText("On break", { exact: true }).first()).toBeVisible();
-  await mine.getByRole("button", { name: "Resume work" }).click();
-  await expect(mine.getByText("Working", { exact: true })).toBeVisible();
-  const open = await db().query("SELECT organization_id FROM public.work_sessions WHERE user_id=$1", [manager.id]);
-  expect(open.rows).toEqual([{ organization_id: second.id }]);
-  await db().query("UPDATE public.work_sessions SET started_at = started_at - interval '40 minutes' WHERE user_id=$1", [manager.id]);
+  await expect(page).toHaveURL(/\/manager$/);
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(page.locator(`#employee-card-${member.id}`)).toBeVisible();
+  await expectNoOwnAttendance(page);
+  for (const path of ["/manager/members", "/manager/analytics", "/manager/settings"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expectNoOwnAttendance(page);
+  }
 
-  // Switching teams while clocked in: the shift is still shown, and ends in its own team.
-  await page.context().addCookies([{ name: "trackme_team", value: org.id, url: E2E.appUrl }]);
-  await page.goto("/manager");
-  await expect(mine.getByText(/Your open shift is in /)).toBeVisible();
-  await mine.getByRole("button", { name: "Take a Break" }).click();
-  await mine.getByRole("button", { name: "Resume work" }).click();
-  await mine.getByRole("button", { name: "Clock Out" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Clock Out" }).click();
-  await expect(mine.getByText("Off Shift")).toBeVisible();
-
-  await page.context().addCookies([{ name: "trackme_team", value: second.id, url: E2E.appUrl }]);
-  await page.goto("/manager");
-  await expect(mine.getByText(/^(39|40)m today, 1 shift$/)).toBeVisible();
-  if (process.env.SHOTS) await mine.screenshot({ path: `${process.env.SHOTS}/my-shift.png` });
   await page.goto("/manager/analytics");
-  await expect(page.getByRole("link", { name: "Mia Manager" }).first()).toBeVisible();
   await expect(page.getByRole("combobox", { name: /Member/ }).getByRole("option", { name: "Mia Manager" })).toHaveCount(1);
-
-  // Their own records: read only, and no way to remove themselves.
   await page.goto(`/manager/members/${manager.id}`);
   await expect(page.locator("#records").getByText("Recorded", { exact: true })).toBeVisible();
   await expect(page.getByText(/These are your own records/)).toBeVisible();
+  await expectNoOwnAttendance(page);
   await expect(page.getByRole("button", { name: /^(Correct|Don't count|End shift|Remove)/ })).toHaveCount(0);
+
+  await page.goto(`/manager/members/${member.id}`);
+  await expect(page.getByRole("button", { name: "End shift" })).toBeVisible();
 });
 
-test("a manager's day off: refused until a co-manager approves a shift", async ({ page }) => {
-  test.setTimeout(120_000);
+test("the server still refuses a manager's day off until a co-manager approves a shift", async () => {
   const { org, manager } = await teamOfTwo();
   const second = await createUser({ role: "manager", orgId: org.id, name: "Cal Comanager" });
   await schedule(org.id, -120, 120);
   await db().query("DELETE FROM public.shift_schedule_days WHERE organization_id=$1 AND weekday <> (extract(dow FROM now() AT TIME ZONE 'UTC')::int + 3) % 7", [org.id]);
-  await login(page, manager);
-  await expect(page).toHaveURL(/\/manager/);
-  const mine = page.getByRole("region", { name: "Your attendance" });
-  await mine.getByRole("button", { name: "Clock In" }).click();
-  await expect(mine.getByText("You have no shift planned today. Another manager has to approve one.")).toBeVisible();
-  await expect(mine.getByText(/Ask Cal Comanager to do it/)).toBeVisible();
+  const refused = await attendance(manager, "clock-in");
+  expect(refused.ok).toBe(false);
+  expect(JSON.stringify(await refused.json())).toContain("day_off");
   await db().query("INSERT INTO public.shift_extensions (organization_id,user_id,starts_at,ends_at,reason,created_by,created_at) VALUES ($1,$2,now() - interval '1 hour',now() + interval '1 hour','Stock count',$3,now() - interval '2 hours')", [org.id, manager.id, second.id]);
-  await mine.getByRole("button", { name: "Clock In" }).click();
-  await expect(mine.getByRole("button", { name: "Clock Out" })).toBeVisible();
-  await expect(mine.getByText(/Shift ends /)).toBeVisible();
+  expect((await attendance(manager, "clock-in")).ok).toBe(true);
 });
 
 const EXT_ID = "okgjcdhmldmbigdggphijoagcbmkdifb";
@@ -335,11 +311,7 @@ test("the real extension records a manager's activity in the team of their shift
   await db().query("INSERT INTO public.organization_members (organization_id,user_id,role,approval_status) VALUES ($1,$2,'manager','approved')", [second.id, manager.id]);
   await login(page, manager);
   await expect(page).toHaveURL(/\/manager/);
-  await page.context().addCookies([{ name: "trackme_team", value: second.id, url: E2E.appUrl }]);
-  await page.goto("/manager");
-  const mine = page.getByRole("region", { name: "Your attendance" });
-  await mine.getByRole("button", { name: "Clock In" }).click();
-  await expect(mine.getByText("Working", { exact: true })).toBeVisible();
+  await openShift(second.id, manager.id, 1);
   const [shift] = (await db().query("SELECT id, organization_id, status FROM public.work_sessions WHERE user_id=$1", [manager.id])).rows;
   expect(shift.organization_id).toBe(second.id);
 

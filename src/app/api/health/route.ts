@@ -51,14 +51,15 @@ export async function GET() {
   }
 
   try {
-    const response = await fetch(
-      `${supabaseUrl.replace(/\/$/, "")}/auth/v1/health`,
-      {
+    // The new app needs migration 00020. Say only yes or no: no database detail.
+    const [response, ready] = await Promise.all([
+      fetch(`${supabaseUrl.replace(/\/$/, "")}/auth/v1/health`, {
         headers: { apikey: anonKey },
         cache: "no-store",
         signal: AbortSignal.timeout(3000),
-      },
-    );
+      }),
+      attendanceReady(supabaseUrl, anonKey),
+    ]);
 
     if (!response.ok) {
       const responseText = await response.text();
@@ -81,8 +82,6 @@ export async function GET() {
       return healthResponse({ status: "down", reason }, 503);
     }
 
-    // The new app needs migration 00020. Say only yes or no: no database detail.
-    const ready = await attendanceReady(supabaseUrl, anonKey);
     if (!ready) {
       return healthResponse(
         { status: "down", reason: "Attendance service is not ready." },

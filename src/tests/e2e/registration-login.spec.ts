@@ -66,6 +66,45 @@ test.describe("registration and login", () => {
     }
   });
 
+  test("a good sign-in or registration never flashes an error, and signing out returns to sign in", async ({ page }) => {
+    // Records every alert and button state the person could have seen, however briefly.
+    await page.addInitScript(() => {
+      const seen: string[] = [];
+      Object.assign(window, { __seen: seen });
+      new MutationObserver(() => {
+        for (const el of document.querySelectorAll('[role="alert"]')) if (el.textContent) seen.push(`alert: ${el.textContent}`);
+        const button = document.querySelector<HTMLButtonElement>('form button[type="submit"]');
+        if (button) seen.push(`${button.textContent} ${button.disabled ? "off" : "on"}`);
+      }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+    });
+    const seen = () => page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
+
+    const tag = uid();
+    const email = `flash.${tag}@e2e.test`;
+    await register(page, { role: "Manager", email, username: `flash${tag}` });
+    await expect(page).toHaveURL(/\/pending/);
+    expect(await seen()).toContain("Creating account... off");
+    expect((await seen()).filter((s) => s.startsWith("alert"))).toEqual([]);
+
+    await page.getByRole("button", { name: /sign out/i }).click();
+    await expect(page).toHaveURL(/\/login/);
+    await login(page, { email, password: PASSWORD });
+    await expect(page).toHaveURL(/\/pending/);
+    expect(await seen()).toContain("Signing in... off");
+    expect((await seen()).filter((s) => s.startsWith("alert"))).toEqual([]);
+  });
+
+  test("a real connection failure is reported, and the form works again", async ({ page }) => {
+    const org = await createOrg();
+    const user = await createUser({ role: "member", approved: true, orgId: org.id });
+    await page.route("**/login", (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
+    await login(page, user);
+    await expect(page.getByText(/could not reach the server/i)).toBeVisible();
+    await page.unroute("**/login");
+    await page.getByRole("button", { name: /^sign in$/i }).click();
+    await expect(page).toHaveURL(/\/member/);
+  });
+
   test("a duplicate username is refused before any account is made", async ({ page }) => {
     const org = await createOrg();
     const existing = await createUser({ role: "member", approved: true, orgId: org.id });

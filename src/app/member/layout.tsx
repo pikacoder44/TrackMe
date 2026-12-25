@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { resolveUserSystemRole } from "@/lib/auth-rbac";
+import { getRequestRole, getRequestSession } from "@/lib/request-session";
 import { InvitationsPanel } from "@/components/dashboard/invitations-panel";
 import { AppShell } from "@/components/dashboard/app-shell";
 import { SignOutButton } from "@/components/dashboard/sign-out-button";
@@ -10,13 +9,23 @@ export default async function MemberLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRequestSession();
   if (!user) redirect("/login");
 
-  const roleData = await resolveUserSystemRole(supabase, user);
+  const [roleData, profileResult, membershipsResult] = await Promise.all([
+    getRequestRole(),
+    supabase
+      .from("profiles")
+      .select("full_name, email")
+      .eq("id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("organization_members")
+      .select("organization_id, organization:organizations(id, name)")
+      .eq("user_id", user.id)
+      .eq("role", "member"),
+  ]);
+  if (!roleData) redirect("/login");
   if (roleData.isPendingSignup) redirect("/pending");
   if (roleData.role !== "member")
     redirect(
@@ -27,24 +36,9 @@ export default async function MemberLayout({
           : "/pending",
     );
 
-  const [profileResult, membershipResult] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("full_name, email")
-      .eq("id", user.id)
-      .maybeSingle(),
-    supabase
-      .from("organization_members")
-      .select("organization:organizations(id, name)")
-      .eq("user_id", user.id)
-      .eq("role", "member")
-      .eq("organization_id", roleData.organizationId ?? "00000000-0000-0000-0000-000000000000")
-      .maybeSingle(),
-  ]);
-
-  const organization = membershipResult.data?.organization as {
-    name?: string;
-  } | null;
+  const organization = membershipsResult.data?.find(
+    (membership) => membership.organization_id === roleData.organizationId,
+  )?.organization as { name?: string } | null | undefined;
 
   return (
     <AppShell
@@ -68,6 +62,7 @@ export default async function MemberLayout({
       roleLabel="Member"
       signOut={<SignOutButton />}
     >
+      {/* Not in the Promise.all above: a shell that paints before the page is ready makes React hold the page for 300 ms. */}
       <InvitationsPanel />
       {children}
     </AppShell>

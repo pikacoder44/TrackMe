@@ -101,6 +101,7 @@ vi.mock("@/lib/supabase/client", () => ({
 
 import ManagerDashboardPage from "@/app/manager/page";
 import {
+  LIVE_ACTIVITY_GAP_MS,
   LIVE_REFRESH_DEBOUNCE_MS,
   LIVE_REFRESH_FALLBACK_MS,
   useLiveRefresh,
@@ -275,6 +276,37 @@ describe("manager live refresh without manual reload", () => {
     expect(h.refresh).not.toHaveBeenCalled();
     vi.advanceTimersByTime(LIVE_REFRESH_DEBOUNCE_MS);
     expect(h.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("steady activity refreshes at most once per gap, but a shift change does not wait for it", () => {
+    render(<Probe />);
+    const [activity, shifts] = h.channels.map((c) => c.cb);
+    activity();
+    vi.advanceTimersByTime(LIVE_REFRESH_DEBOUNCE_MS);
+    expect(h.refresh).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 8; i++) { activity(); vi.advanceTimersByTime(1000); }
+    expect(h.refresh).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(LIVE_ACTIVITY_GAP_MS - 8000);
+    expect(h.refresh).toHaveBeenCalledTimes(2);
+
+    activity(); // waits for the gap
+    shifts(); // brings it forward
+    vi.advanceTimersByTime(LIVE_REFRESH_DEBOUNCE_MS);
+    expect(h.refresh).toHaveBeenCalledTimes(3);
+  });
+
+  it("a hidden tab does not refresh, and catches up when it is shown again", () => {
+    const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    render(<Probe />);
+    h.channels[1].cb();
+    vi.advanceTimersByTime(LIVE_REFRESH_FALLBACK_MS * 2);
+    expect(h.refresh).not.toHaveBeenCalled();
+    state.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(h.refresh).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(LIVE_REFRESH_FALLBACK_MS);
+    expect(h.refresh).toHaveBeenCalledTimes(2); // polling goes on
+    state.mockRestore();
   });
 
   it("falls back to polling when Realtime is silent, and cleans up on unmount", () => {

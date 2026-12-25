@@ -1,4 +1,9 @@
-import { createClient } from "@/lib/supabase/server";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { buttonVariants } from "@/components/ui/button";
+import { LinkLabel } from "@/components/ui/pending";
+import { HISTORY_PAGE_ROWS, historyPage, ownEntries } from "@/lib/history";
+import { getRequestSession } from "@/lib/request-session";
 import { allRows } from "@/lib/supabase/all-rows";
 import { History } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -6,10 +11,8 @@ import { countsTowardHours, describeEntry, formatHoursMinutes } from "@/lib/work
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ManualTimeDialog } from "@/components/dashboard/manual-time-dialog";
-import {
-  ExportCsvButton,
-  CSVEntry,
-} from "@/components/dashboard/export-csv-button";
+import { ExportCsvButton } from "@/components/dashboard/export-csv-button";
+import { exportMyHistoryAction } from "./actions";
 
 function formatClockTime(value: string | null) {
   if (!value) return "In progress";
@@ -19,64 +22,65 @@ function formatClockTime(value: string | null) {
   });
 }
 
-export default async function TimesheetsPage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+export default async function TimesheetsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const { supabase, user } = await getRequestSession();
   if (!user) return null;
 
-  const [membershipsResult, timeEntriesResult] = await Promise.all([
-    supabase
-      .from("organization_members")
-      .select("organization_id")
-      .eq("user_id", user.id),
-    allRows((from, to) =>
-      supabase
-        .from("time_entries")
-        .select(
-          "id, started_at, ended_at, duration_seconds, entry_type, approval_status, flag_reason, description, project:projects(name)",
-        )
-        .eq("user_id", user.id)
-        .order("started_at", { ascending: false })
-        .order("id")
-        .range(from, to),
-    ),
-  ]);
-
-  const currentOrg = membershipsResult.data?.[0]?.organization_id;
-  const timeEntries = timeEntriesResult.data;
-
-  const { data: projects } = currentOrg
-    ? await supabase
-        .from("projects")
-        .select("id, name")
-        .eq("organization_id", currentOrg)
-        .eq("is_active", true)
-    : { data: [] };
-
-  const csvExportEntries: CSVEntry[] = (timeEntries || []).map((e) => {
-    const proj = Array.isArray(e.project) ? e.project[0] : e.project;
-    return {
-      id: e.id,
-      description: e.description,
-      project_name: proj?.name || "General",
-      duration_seconds: e.duration_seconds,
-      started_at: e.started_at,
-      ended_at: e.ended_at,
-      approval_status: describeEntry(e).label,
-    };
-  });
-
-  const allEntries = timeEntries || [];
+  const page = historyPage((await searchParams).page);
+  const from = (page - 1) * HISTORY_PAGE_ROWS;
   const weekStart = new Date();
   weekStart.setDate(weekStart.getDate() - 6);
   weekStart.setHours(0, 0, 0, 0);
-  const weekEntries = allEntries.filter(
-    (entry) => countsTowardHours(entry) && new Date(entry.started_at) >= weekStart,
-  );
+
+  const loadProjects = async () => {
+    const { data } = await supabase
+      .from("organization_members")
+      .select("organization_id")
+      .eq("user_id", user.id);
+    const currentOrg = data?.[0]?.organization_id;
+    if (!currentOrg) return { currentOrg, projects: [] };
+    const { data: projects } = await supabase
+      .from("projects")
+      .select("id, name")
+      .eq("organization_id", currentOrg)
+      .eq("is_active", true);
+    return { currentOrg, projects: projects || [] };
+  };
+
+  const [{ currentOrg, projects }, entriesResult, weekResult, waitingResult] = await Promise.all([
+    loadProjects(),
+    // One row more than is shown says whether there is an older page.
+    ownEntries(supabase, user.id, from, from + HISTORY_PAGE_ROWS),
+    // The week is its own question, so it is the same on every page.
+    allRows((first, last) =>
+      supabase
+        .from("time_entries")
+        .select("id, started_at, duration_seconds, entry_type, approval_status")
+        .eq("user_id", user.id)
+        .gte("started_at", weekStart.toISOString())
+        .order("started_at", { ascending: false })
+        .order("id")
+        .range(first, last),
+    ),
+    supabase
+      .from("time_entries")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .eq("entry_type", "manual")
+      .eq("approval_status", "pending"),
+  ]);
+
+  const timeEntries = (entriesResult.data ?? []).slice(0, HISTORY_PAGE_ROWS);
+  const hasOlder = (entriesResult.data?.length ?? 0) > HISTORY_PAGE_ROWS;
+  // An old link past the last page.
+  if (page > 1 && timeEntries.length === 0) redirect("/member/history");
+
+  const waiting = waitingResult.count ?? 0;
+  const weekEntries = weekResult.data.filter((entry) => countsTowardHours(entry));
   const weekSeconds = weekEntries.reduce(
     (total, entry) => total + (entry.duration_seconds || 0),
     0,
@@ -84,9 +88,6 @@ export default async function TimesheetsPage() {
   const workedDays = new Set(
     weekEntries.map((entry) => new Date(entry.started_at).toDateString()),
   ).size;
-  const waiting = allEntries.filter(
-    (entry) => entry.entry_type === "manual" && entry.approval_status === "pending",
-  ).length;
 
   const dayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const week = Array.from({ length: 7 }, (_, i) => {
@@ -108,8 +109,11 @@ export default async function TimesheetsPage() {
           <p className="mt-1 text-sm text-slate-500">Your past shifts and hours</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <ExportCsvButton entries={csvExportEntries} filename="my-timesheets.csv" />
-          {currentOrg && <ManualTimeDialog organizationId={currentOrg} projects={projects || []} />}
+          <ExportCsvButton
+            load={timeEntries.length > 0 ? exportMyHistoryAction : undefined}
+            filename="my-timesheets.csv"
+          />
+          {currentOrg && <ManualTimeDialog organizationId={currentOrg} projects={projects} />}
         </div>
       </div>
 
@@ -159,7 +163,7 @@ export default async function TimesheetsPage() {
         className="animate-rise gap-0 overflow-hidden rounded-lg border-slate-200 bg-card py-0"
       >
         <CardContent className="p-0">
-          {!timeEntries || timeEntries.length === 0 ? (
+          {timeEntries.length === 0 ? (
             <EmptyState
               icon={History}
               title="No work history yet"
@@ -226,6 +230,36 @@ export default async function TimesheetsPage() {
                 </tbody>
               </table>
             </div>
+          )}
+          {(page > 1 || hasOlder) && (
+            <nav
+              aria-label="Work history pages"
+              className="flex items-center justify-between gap-3 border-t border-slate-200 px-6 py-3"
+            >
+              {page > 1 ? (
+                <Link
+                  href={page === 2 ? "/member/history" : `/member/history?page=${page - 1}`}
+                  prefetch={false}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <LinkLabel>Newer</LinkLabel>
+                </Link>
+              ) : (
+                <span />
+              )}
+              <span className="text-sm text-slate-500">Page {page}</span>
+              {hasOlder ? (
+                <Link
+                  href={`/member/history?page=${page + 1}`}
+                  prefetch={false}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <LinkLabel>Older</LinkLabel>
+                </Link>
+              ) : (
+                <span />
+              )}
+            </nav>
           )}
         </CardContent>
       </Card>

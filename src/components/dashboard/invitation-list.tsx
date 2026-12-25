@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { respondToInvitation } from "@/app/pending/actions";
+import { actionFailureMessage } from "@/lib/action-error";
 
 export function InvitationList({
   invitations,
@@ -13,15 +14,30 @@ export function InvitationList({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  /** The invitation and answer being sent, for the spinner on that button. */
+  const [sending, setSending] = useState<string | null>(null);
 
   const answer = (id: string, accept: boolean) => {
+    if (pending) return;
     setError(null);
+    setSending(id + accept);
     startTransition(async () => {
-      const res = await respondToInvitation(id, accept);
-      if (!res.ok) setError(res.error);
-      router.refresh();
+      try {
+        const res = await respondToInvitation(id, accept);
+        if (!res.ok) setError(res.error);
+      } catch (err) {
+        setError(actionFailureMessage(err));
+        return;
+      }
+      // Still pending until the list is up to date, so nobody answers twice.
+      startTransition(() => router.refresh());
     });
   };
+  const button = (id: string, accept: boolean) => ({
+    disabled: pending,
+    loading: pending && sending === id + accept,
+    onClick: () => answer(id, accept),
+  });
 
   return (
     <section
@@ -44,14 +60,13 @@ export function InvitationList({
           >
             <span className="text-sm text-slate-700">{invite.teamName}</span>
             <span className="flex gap-2">
-              <Button size="sm" disabled={pending} onClick={() => answer(invite.id, true)}>
+              <Button size="sm" {...button(invite.id, true)}>
                 Accept
               </Button>
               <Button
                 size="sm"
                 variant="outline"
-                disabled={pending}
-                onClick={() => answer(invite.id, false)}
+                {...button(invite.id, false)}
               >
                 Decline
               </Button>

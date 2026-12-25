@@ -53,6 +53,18 @@ describe("withinRateLimits failure strategy", () => {
     vi.useRealTimers();
   });
 
+  it("counts every key at the same time", async () => {
+    let waiting = 0;
+    let release!: () => void;
+    const all = new Promise<void>((r) => { release = r; });
+    const r = await withinRateLimits(client(async () => {
+      if (++waiting === 3) release();
+      await all; // never answers unless all three were asked
+      return { data: { allowed: true }, error: null };
+    }), [...checks, ...checks, ...checks]);
+    expect(r).toMatchObject({ allowed: true, status: "ok" });
+  });
+
   it("denies when any one of several keys errors", async () => {
     let n = 0;
     const r = await withinRateLimits(client(async () => (++n === 1 ? { data: { allowed: true }, error: null } : { data: null, error: { code: "XX000" } })), [...checks, ...checks]);

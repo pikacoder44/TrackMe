@@ -1,3 +1,5 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+
 export interface AdminOrganization {
   id: string
   name: string
@@ -147,4 +149,28 @@ export function buildAdminTeamOverview(
       managerName: managersById.get(report.manager_id)?.fullName ?? 'Manager',
     })),
   }
+}
+
+/** Registered, approved managers. The caller has already confirmed a super admin. */
+export async function listApprovedManagers(db: SupabaseClient) {
+  const { data, error } = await db
+    .from("profiles")
+    .select("id, full_name, username, email, role, approval_status")
+    .eq("role", "manager")
+    .eq("approval_status", "approved")
+    .order("username");
+
+  if (error || !data) {
+    return [];
+  }
+
+  return data.map((p) => ({
+    id: p.id,
+    username: p.username || (p.email ? p.email.split("@")[0] : "manager"),
+    fullName:
+      p.full_name ||
+      p.username ||
+      (p.email ? p.email.split("@")[0] : "Manager"),
+    email: p.email || "",
+  }));
 }

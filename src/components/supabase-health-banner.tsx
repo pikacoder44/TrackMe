@@ -1,45 +1,47 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatSupabaseError } from "@/lib/supabase/error-utils";
 
-interface HealthResponse {
-  status?: string;
-  reason?: string;
-}
+const CHECK_MS = 30_000;
+const RECHECK_MS = 5_000;
+/** One slow or dropped check is routine. Two in a row is worth telling people about. */
+const FAILURES_TO_SHOW = 2;
 
 export function SupabaseHealthBanner() {
-  const [reason, setReason] = useState<string | null>(null);
+  const [down, setDown] = useState(false);
 
   useEffect(() => {
     let disposed = false;
+    let failures = 0;
+    let timer: ReturnType<typeof setTimeout>;
 
     async function checkHealth() {
-      try {
-        const response = await fetch("/api/health", { cache: "no-store" });
-        const result = (await response.json()) as HealthResponse;
-        if (!disposed) {
-          setReason(
-            response.ok
-              ? null
-              : result.reason || "Supabase health check failed.",
-          );
+      // A hidden tab has nobody to tell; it looks again when its next turn comes.
+      if (document.visibilityState === "visible") {
+        let ok = false;
+        try {
+          const response = await fetch("/api/health", { cache: "no-store" });
+          // An unread answer keeps its connection open.
+          await response.text();
+          ok = response.ok;
+        } catch {
+          // Counted as a failure below.
         }
-      } catch (error: unknown) {
-        if (!disposed) setReason(formatSupabaseError(error));
+        if (disposed) return;
+        failures = ok ? 0 : failures + 1;
+        setDown(failures >= FAILURES_TO_SHOW);
       }
+      timer = setTimeout(() => void checkHealth(), failures ? RECHECK_MS : CHECK_MS);
     }
 
     void checkHealth();
-    const intervalId = window.setInterval(() => void checkHealth(), 30_000);
-
     return () => {
       disposed = true;
-      window.clearInterval(intervalId);
+      clearTimeout(timer);
     };
   }, []);
 
-  if (!reason) return null;
+  if (!down) return null;
 
   return (
     <div

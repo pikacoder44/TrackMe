@@ -1,5 +1,5 @@
-import { TablePageSkeleton } from "@/components/dashboard/page-skeletons";
+import { HistoryPageSkeleton } from "@/components/dashboard/page-skeletons";
 
 export default function Loading() {
-  return <TablePageSkeleton />;
+  return <HistoryPageSkeleton />;
 }

@@ -48,3 +48,13 @@ next-env.d.ts
 /.next-e2e/
 /test-results/
 /playwright-report/
+
+
+# Local Claude Code skills
+.claude/
+
+# Local skill installation lockfile
+skills-lock.json
+
+# Completed historical Supabase release package (local archive)
+supabase/release/

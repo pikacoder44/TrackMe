@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { IntentLink } from "@/components/ui/intent-link";
+import { getRequestSession, getRequestWorkspace } from "@/lib/request-session";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CheckCircle2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
@@ -7,15 +7,13 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { getSelectedWorkspace, isJoinRequest, listOtherManagers, listPendingWorkApprovals } from "@/lib/manager-work";
+import { isJoinRequest, listPendingWorkApprovals } from "@/lib/manager-work";
 import { formatHoursMinutes } from "@/lib/work-hours";
 import { ApprovalActionButtons } from "@/components/dashboard/approval-action-buttons";
 import { PendingApprovals, type PendingMember } from "@/components/dashboard/pending-approvals";
 import { ExtensionUpdateNotice } from "./extension-update-notice";
-import { getShiftSchedule } from "@/lib/shift-schedule";
 import { InvitePanel } from "./invite-panel";
 import { SentInvitations, type SentInvitation } from "./sent-invitations";
-import { SelfApprovalNote } from "./self-approval-note";
 import { TeamRoster } from "./team-roster";
 
 interface MemberProfile {
@@ -28,16 +26,12 @@ interface MemberProfile {
 }
 
 export default async function TeamPage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRequestSession();
 
   if (!user) return null;
 
   // A manager can lead several teams, and may also be a member of one.
-  const { selected } = await getSelectedWorkspace(supabase, user.id);
+  const { selected } = await getRequestWorkspace();
 
   if (!selected) {
     return (
@@ -53,7 +47,7 @@ export default async function TeamPage() {
     );
   }
 
-  const [membersResult, manual, orgResult, invitationsResult, schedule, otherManagers] = await Promise.all([
+  const [membersResult, manual, orgResult, invitationsResult] = await Promise.all([
     supabase
       .from("organization_members")
       .select("id, user_id, approval_status, created_at")
@@ -62,8 +56,6 @@ export default async function TeamPage() {
     listPendingWorkApprovals(supabase, [selected.id]),
     supabase.from("organizations").select("team_code").eq("id", selected.id).maybeSingle(),
     supabase.rpc("list_org_invitations", { p_org: selected.id }),
-    getShiftSchedule(supabase, selected.id),
-    listOtherManagers(supabase, selected.id, user.id),
   ]);
   const memberships = membersResult.data ?? [];
   const profilesResult = memberships.length
@@ -143,12 +135,12 @@ export default async function TeamPage() {
                   <Avatar name={entry.memberName} size="sm" />
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link
+                      <IntentLink
                         href={`/manager/members/${entry.userId}`}
                         className="text-sm font-medium text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {entry.memberName}
-                      </Link>
+                      </IntentLink>
                       <StatusBadge tone="brand">{entry.projectName}</StatusBadge>
                     </div>
                     <p className="text-sm text-slate-600">{entry.description || "No note added"}</p>
@@ -166,11 +158,6 @@ export default async function TeamPage() {
       </Panel>
 
       <TeamRoster organizationId={selected.id} members={roster} failed={failed} />
-      {schedule?.enabled && otherManagers && (
-        <Panel id="your-shifts" title="Your own shifts">
-          <SelfApprovalNote otherManagers={otherManagers} linkToPage />
-        </Panel>
-      )}
       <ExtensionUpdateNotice />
       <InvitePanel organizationId={selected.id} teamCode={(orgResult.data?.team_code as string) ?? null} />
       <SentInvitations

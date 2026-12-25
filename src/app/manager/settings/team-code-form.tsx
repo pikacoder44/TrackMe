@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { SettingRow } from "@/components/dashboard/setting-row";
 import { useFeedback } from "@/components/ui/feedback";
+import { Spinner } from "@/components/ui/spinner";
+import { actionFailureMessage } from "@/lib/action-error";
 import { RefreshCw, Copy, Check } from "lucide-react";
 import {
   updateTeamCode,
@@ -42,6 +44,7 @@ export function TeamCodeForm({
     else feedback.error({ message: next.text });
   };
   const [isPending, startTransition] = useTransition();
+  const [isToggling, startToggle] = useTransition();
 
   const handleCopyCode = async () => {
     try {
@@ -55,13 +58,20 @@ export function TeamCodeForm({
 
   const handleUpdateCode = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isPending) return;
     setMessage(null);
     const formData = new FormData();
     formData.append("organizationId", organizationId);
     formData.append("teamCode", inputCode);
 
     startTransition(async () => {
-      const res = await updateTeamCode(formData);
+      let res: Awaited<ReturnType<typeof updateTeamCode>>;
+      try {
+        res = await updateTeamCode(formData);
+      } catch (err) {
+        setMessage({ text: actionFailureMessage(err), type: "error" });
+        return;
+      }
       if (res?.error) {
         setMessage({
           text: "Could not save the team code. Please try again.",
@@ -93,8 +103,15 @@ export function TeamCodeForm({
 
   const handleToggleApproval = (newVal: boolean) => {
     setRequireApproval(newVal);
-    startTransition(async () => {
-      const res = await toggleManagerApprovalAction(organizationId, newVal);
+    startToggle(async () => {
+      let res: Awaited<ReturnType<typeof toggleManagerApprovalAction>>;
+      try {
+        res = await toggleManagerApprovalAction(organizationId, newVal);
+      } catch (err) {
+        setRequireApproval(!newVal);
+        setMessage({ text: actionFailureMessage(err), type: "error" });
+        return;
+      }
       if (res?.error) {
         setRequireApproval(!newVal);
         setMessage({
@@ -124,7 +141,7 @@ export function TeamCodeForm({
               type="checkbox"
               checked={requireApproval}
               onChange={(e) => handleToggleApproval(e.target.checked)}
-              disabled={isPending}
+              disabled={isToggling}
               className="peer sr-only"
             />
             <span
@@ -134,6 +151,12 @@ export function TeamCodeForm({
             <span className="text-sm text-slate-700">
               {requireApproval ? "On" : "Off"}
             </span>
+            {isToggling && (
+              <span role="status" className="text-slate-500">
+                <Spinner />
+                <span className="sr-only">Saving</span>
+              </span>
+            )}
           </label>
         </SettingRow>
       </Panel>

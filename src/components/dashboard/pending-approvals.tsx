@@ -124,7 +124,7 @@ export function PendingApprovals({
                   disabled={approvingId !== null}
                   onClick={() => void handleApprove(m)}
                 >
-                  Approve
+                  {approvingId === m.id ? "Approving..." : "Approve"}
                 </Button>
                 <Button
                   size="sm"

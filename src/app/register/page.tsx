@@ -16,6 +16,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { register } from "@/app/auth/actions";
+import { actionFailureMessage } from "@/lib/action-error";
+import { BrandLoader } from "@/components/ui/brand-loader";
 import { ArrowRight, KeyRound, Mail, User } from "lucide-react";
 
 function RegisterContent() {
@@ -31,14 +33,15 @@ function RegisterContent() {
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isPending) return;
     setError(null);
     const formData = new FormData(event.currentTarget);
     startTransition(async () => {
       try {
         const res = await register(formData);
         if (res?.error) setError(res.error);
-      } catch {
-        setError("Could not reach the server. Check your connection and try again.");
+      } catch (err) {
+        setError(actionFailureMessage(err));
       }
     });
   }
@@ -302,11 +305,7 @@ export default function RegisterPage() {
       <AuthAside title="Set up your team in a minute" />
       <div className="flex items-start justify-center bg-slate-50 p-4 py-8 sm:items-center sm:py-4">
       <Suspense
-        fallback={
-          <div className="text-sm text-muted-foreground">
-            Loading registration form...
-          </div>
-        }
+        fallback={<BrandLoader label="Loading registration form..." />}
       >
         <RegisterContent />
       </Suspense>

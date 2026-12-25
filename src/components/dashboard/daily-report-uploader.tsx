@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useFeedback } from "@/components/ui/feedback";
 import { FileCheck, Download } from "lucide-react";
 import { uploadDailyReportAction } from "@/app/dashboard/actions";
+import { actionFailureMessage } from "@/lib/action-error";
 
 interface DailyReportUploaderProps {
   organizationId: string;
@@ -27,6 +28,8 @@ export function DailyReportUploader({
   const feedback = useFeedback();
   const [isPending, startTransition] = useTransition();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Kept until the server confirms what it stored, so trying again can't add the report twice.
+  const submissionId = useRef<string | null>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -36,19 +39,37 @@ export function DailyReportUploader({
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!selectedFile) return;
+    if (!selectedFile || isPending) return;
     const formData = new FormData();
+    const id = (submissionId.current ??= crypto.randomUUID());
     formData.append("organizationId", organizationId);
+    formData.append("submissionId", id);
     formData.append("reportFile", selectedFile);
 
     startTransition(async () => {
-      const res = await uploadDailyReportAction(formData);
-      if (res.error) {
+      let res: Awaited<ReturnType<typeof uploadDailyReportAction>>;
+      try {
+        res = await uploadDailyReportAction(formData);
+      } catch (err) {
+        feedback.error({ title: "Report not uploaded", message: actionFailureMessage(err) });
+        return;
+      }
+      if (res.code === "already_saved") {
+        submissionId.current = null;
+        setUploadedReport({
+          id,
+          fileName: res.fileName,
+          fileUrl: `/api/v1/manager/reports/${id}`,
+          createdAt: new Date().toISOString(),
+        });
+        feedback.error({ title: "Report not replaced", message: res.error });
+      } else if (res.error) {
         feedback.error({
           title: "Report not uploaded",
           message: "We could not upload the report. Check the file and try again.",
         });
       } else {
+        submissionId.current = null;
         feedback.success("Daily report uploaded.");
         setUploadedReport({
           id: "temp-" + Date.now(),
@@ -127,7 +148,8 @@ export function DailyReportUploader({
             type="submit"
             size="sm"
             className="h-9 w-full rounded-lg px-4 text-sm font-semibold"
-            disabled={isPending || !selectedFile}
+            loading={isPending}
+            disabled={!selectedFile}
           >
             {isPending
               ? "Uploading..."

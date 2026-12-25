@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useFeedback } from "@/components/ui/feedback";
 import { SettingRow } from "@/components/dashboard/setting-row";
 import { sendEmployeeInviteAction } from "@/app/manager/settings/actions";
+import { actionFailureMessage } from "@/lib/action-error";
 
 export function InvitePanel({
   organizationId,
@@ -35,11 +36,17 @@ export function InvitePanel({
 
   const handleSendInvite = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!inviteEmail) return;
+    if (!inviteEmail || isPending) return;
     setInviteError(null);
 
     startTransition(async () => {
-      const res = await sendEmployeeInviteAction(organizationId, inviteEmail);
+      let res: Awaited<ReturnType<typeof sendEmployeeInviteAction>>;
+      try {
+        res = await sendEmployeeInviteAction(organizationId, inviteEmail);
+      } catch (err) {
+        setInviteError(actionFailureMessage(err));
+        return;
+      }
       if (res?.error) {
         setInviteError(res.error.length < 90 ? res.error : "Could not send the invite. Please try again.");
       } else {

@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getRequestSession, getRequestWorkspace } from "@/lib/request-session";
 import {
   Card,
   CardHeader,
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
-import { getSelectedWorkspace } from "@/lib/manager-work";
 import { PageHeader } from "@/components/ui/page-header";
 import { TeamCodeForm } from "./team-code-form";
 import { ShiftScheduleForm } from "./shift-schedule-form";
@@ -23,27 +22,30 @@ interface OrgWithDetails {
 }
 
 export default async function SettingsPage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRequestSession();
 
   if (!user) redirect("/login");
 
-  const { selected } = await getSelectedWorkspace(supabase, user.id);
-  const { data: membership } = selected
-    ? await supabase
-        .from("organization_members")
-        .select(
-          "role, approval_status, organization:organizations(id, name, team_code, require_approval)",
-        )
-        .eq("user_id", user.id)
-        .eq("organization_id", selected.id)
-        .eq("role", "manager")
-        .eq("approval_status", "approved")
-        .maybeSingle()
-    : { data: null };
+  const { selected } = await getRequestWorkspace();
+  // Row security limits each of these to teams this person manages; nothing is
+  // shown before the membership below is confirmed.
+  const [{ data: membership }, schedule, schedulerRunning, requests] = selected
+    ? await Promise.all([
+        supabase
+          .from("organization_members")
+          .select(
+            "role, approval_status, organization:organizations(id, name, team_code, require_approval)",
+          )
+          .eq("user_id", user.id)
+          .eq("organization_id", selected.id)
+          .eq("role", "manager")
+          .eq("approval_status", "approved")
+          .maybeSingle(),
+        getShiftSchedule(supabase, selected.id),
+        isSchedulerRunning(supabase),
+        listScheduleRequests(supabase, selected.id),
+      ])
+    : [{ data: null }, null, false, []];
 
   const role = membership?.role;
   const isManager =
@@ -70,12 +72,6 @@ export default async function SettingsPage() {
       </div>
     );
   }
-
-  const [schedule, schedulerRunning, requests] = await Promise.all([
-    getShiftSchedule(supabase, org.id),
-    isSchedulerRunning(supabase),
-    listScheduleRequests(supabase, org.id),
-  ]);
 
   const sections = [
     { href: "#joining", label: "Joining" },

@@ -1,7 +1,7 @@
 import { deriveLiveStatus, freshnessMs, pickLatestTicks } from "@/lib/live-status";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { getRequestRole, getRequestSession, getRequestWorkspace } from "@/lib/request-session";
 import { allRows } from "@/lib/supabase/all-rows";
 import { EmployeeDetailClient } from "./employee-detail-client";
 import {
@@ -17,15 +17,12 @@ import type {
   EmployeeStatus,
   ManagerActivityEvent,
 } from "@/app/manager/dashboard-client";
-import { resolveUserSystemRole } from "@/lib/auth-rbac";
-import { getSelectedWorkspace, listOtherManagers } from "@/lib/manager-work";
 import { getShiftSchedule } from "@/lib/shift-schedule";
 import { getMemberRecords } from "@/lib/work-records";
 import { parseRange, todayIn } from "@/lib/work-hours";
 import { UUID } from "@/lib/attendance";
 import { PageHeader } from "@/components/ui/page-header";
 import { MemberRecords } from "./member-records";
-import { SelfApprovalNote } from "../self-approval-note";
 
 interface MemberWithProfile {
   user_id: string;
@@ -48,33 +45,21 @@ export default async function EmployeeDetailPage({
   searchParams?: Promise<{ from?: string; to?: string; range?: string }>;
 }) {
   const { id: employeeId } = await params;
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRequestSession();
 
   if (!user) redirect("/login");
 
-  const roleData = await resolveUserSystemRole(supabase, user);
+  const [roleData, { selected }] = await Promise.all([
+    getRequestRole(),
+    getRequestWorkspace(),
+  ]);
+  if (!roleData) redirect("/login");
   if (roleData.role !== "manager" || roleData.approvalStatus !== "approved") {
     redirect(roleData.role === "super_admin" ? "/admin" : "/member");
   }
 
   // Same team as every other manager page: the one chosen in the top bar.
-  const { selected } = await getSelectedWorkspace(supabase, user.id);
   if (!selected) redirect("/pending");
-
-  const { data: targetMemberData } = await supabase
-    .from("organization_members")
-    .select("organization_id, user_id, role, profile:profiles(full_name, email)")
-    .eq("organization_id", selected.id)
-    .eq("user_id", employeeId)
-    .maybeSingle();
-
-  const targetMember = targetMemberData as unknown as
-    | (MemberWithProfile & { organization_id: string })
-    | null;
 
   const orgId = selected.id;
   const orgName = selected.name;
@@ -84,29 +69,62 @@ export default async function EmployeeDetailPage({
   const nowMs = Date.now();
   const asOf = new Date(nowMs).toISOString();
   const query = await searchParams;
+  const own = employeeId === user.id;
   const loadRecords = async () => {
     const schedule = await getShiftSchedule(supabase, orgId);
     const timeZone = schedule?.timezone ?? "UTC";
     const range = parseRange(query, todayIn(timeZone, new Date(nowMs)));
-    const own = employeeId === user.id;
-    const [records, otherManagers] = await Promise.all([
-      getMemberRecords(supabase, orgId, employeeId, range, timeZone),
-      own ? listOtherManagers(supabase, orgId, user.id) : null,
-    ]);
-    return (
-      <MemberRecords
-        {...records}
-        organizationId={orgId}
-        userId={employeeId}
-        range={range}
-        timeZone={timeZone}
-        scheduleOn={schedule?.enabled === true && Boolean(targetMember)}
-        asOf={asOf}
-        own={own}
-        selfApproval={otherManagers && <SelfApprovalNote otherManagers={otherManagers} />}
-      />
-    );
+    const records = await getMemberRecords(supabase, orgId, employeeId, range, timeZone);
+    return { schedule, timeZone, range, records };
   };
+
+  const twelveHoursAgo = new Date(nowMs - 12 * 60 * 60 * 1000).toISOString();
+  // Asked together; row security answers each one only for this manager's team.
+  const [{ data: targetMemberData }, loaded, sessionResult, eventsResult] = await Promise.all([
+    supabase
+      .from("organization_members")
+      .select("organization_id, user_id, role, profile:profiles(full_name, email)")
+      .eq("organization_id", orgId)
+      .eq("user_id", employeeId)
+      .maybeSingle(),
+    loadRecords(),
+    supabase
+      .from("work_sessions")
+      .select("id, user_id, status, started_at")
+      .eq("organization_id", orgId)
+      .eq("user_id", employeeId)
+      .in("status", ["active", "paused"])
+      .maybeSingle(),
+    // Ticks every 30 s plus tab changes pass 1000 rows within one long shift.
+    allRows((from, to) =>
+      supabase
+        .from("activity_events")
+        .select(
+          "id, user_id, session_id, event_type, window_title, app_name, recorded_at, payload",
+        )
+        .eq("organization_id", orgId)
+        .eq("user_id", employeeId)
+        .gte("recorded_at", twelveHoursAgo)
+        .order("recorded_at", { ascending: false })
+        .order("id")
+        .range(from, to),
+    ),
+  ]);
+  const targetMember = targetMemberData as unknown as
+    | (MemberWithProfile & { organization_id: string })
+    | null;
+  const records = (
+    <MemberRecords
+      {...loaded.records}
+      organizationId={orgId}
+      userId={employeeId}
+      range={loaded.range}
+      timeZone={loaded.timeZone}
+      scheduleOn={loaded.schedule?.enabled === true && Boolean(targetMember)}
+      asOf={asOf}
+      own={own}
+    />
+  );
 
   // Someone removed from this team: their records stay readable here.
   if (!targetMember && UUID.test(employeeId)) {
@@ -128,7 +146,7 @@ export default async function EmployeeDetailPage({
             description={`No longer in ${orgName}. Their work history is kept.`}
             breadcrumbs={[{ label: "Team", href: "/manager/members" }, { label: name }]}
           />
-          {await loadRecords()}
+          {records}
         </div>
       );
     }
@@ -156,34 +174,6 @@ export default async function EmployeeDetailPage({
       </div>
     );
   }
-
-  const twelveHoursAgo = new Date(
-    nowMs - 12 * 60 * 60 * 1000,
-  ).toISOString();
-
-  const [sessionResult, eventsResult] = await Promise.all([
-    supabase
-      .from("work_sessions")
-      .select("id, user_id, status, started_at")
-      .eq("organization_id", orgId)
-      .eq("user_id", employeeId)
-      .in("status", ["active", "paused"])
-      .maybeSingle(),
-    // Ticks every 30 s plus tab changes pass 1000 rows within one long shift.
-    allRows((from, to) =>
-      supabase
-        .from("activity_events")
-        .select(
-          "id, user_id, session_id, event_type, window_title, app_name, recorded_at, payload",
-        )
-        .eq("organization_id", orgId)
-        .eq("user_id", employeeId)
-        .gte("recorded_at", twelveHoursAgo)
-        .order("recorded_at", { ascending: false })
-        .order("id")
-        .range(from, to),
-    ),
-  ]);
 
   const activeSession = sessionResult.data as WorkSession | null;
 
@@ -268,7 +258,7 @@ export default async function EmployeeDetailPage({
       organizationId={orgId}
       organizationName={orgName}
     >
-      {await loadRecords()}
+      {records}
     </EmployeeDetailClient>
   );
 }

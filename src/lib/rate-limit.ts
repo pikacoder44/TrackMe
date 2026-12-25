@@ -126,18 +126,23 @@ export async function withinRateLimits(
   let limited = false;
   let retry = 0;
   let status: RateLimitStatus = "ok";
-  for (const c of checks) {
+  // Every key is counted at the same time; the answers are read in order below.
+  const hits = checks.map((c) =>
+    Promise.race([
+      admin.rpc("rate_limit_hit", {
+        p_key: c.key,
+        p_limit: c.limit,
+        p_window_seconds: c.windowSeconds,
+      }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("rate limit timeout")), 3000),
+      ),
+    ]),
+  );
+  for (const hit of await Promise.allSettled(hits)) {
     try {
-      const { data, error } = await Promise.race([
-        admin.rpc("rate_limit_hit", {
-          p_key: c.key,
-          p_limit: c.limit,
-          p_window_seconds: c.windowSeconds,
-        }),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("rate limit timeout")), 3000),
-        ),
-      ]);
+      if (hit.status === "rejected") throw hit.reason;
+      const { data, error } = hit.value;
       if (error || !data) {
         if (error?.code && MISSING.has(error.code)) {
           console.error("RATE LIMIT NOT ACTIVE: apply migration 00024");

@@ -58,6 +58,7 @@ import { proxy } from "@/proxy";
 
 const form = (v: Record<string, string | File>) => { const f = new FormData(); Object.entries(v).forEach(([k, x]) => f.set(k, x)); return f; };
 const ORG = "22222222-2222-4222-8222-222222222222";
+const submissionId = "33333333-3333-4333-8333-333333333333";
 
 beforeEach(() => {
   h.user = { id: "u1", email: "admin@x.io" };
@@ -91,7 +92,7 @@ describe("Team Codes are not guessable", () => {
 });
 
 describe("manual time entries", () => {
-  const entry = (hours: string) => form({ organizationId: ORG, durationHours: hours });
+  const entry = (hours: string) => form({ organizationId: ORG, submissionId, durationHours: hours });
   it.each(["Infinity", "1e9", "25", "0", "-2", "abc"])("rejects %s hours without writing", async (hours) => {
     const res = await logManualTimeEntry(entry(hours));
     expect(res).toHaveProperty("error");
@@ -113,14 +114,14 @@ describe("manual time entries", () => {
 describe("daily report upload limits", () => {
   const file = (name: string, size: number) => new File([new Uint8Array(size)], name);
   it("rejects oversized and unexpected files before uploading", async () => {
-    expect(await uploadDailyReportAction(form({ organizationId: ORG, reportFile: file("r.docx", 6 * 1024 * 1024) }))).toMatchObject({ error: expect.stringContaining("too large") });
-    expect(await uploadDailyReportAction(form({ organizationId: ORG, reportFile: file("run.exe", 10) }))).toMatchObject({ error: expect.stringContaining("Word, PDF") });
-    expect(await uploadDailyReportAction(form({ organizationId: ORG, reportFile: file("page.html", 10) }))).toHaveProperty("error");
+    expect(await uploadDailyReportAction(form({ organizationId: ORG, submissionId, reportFile: file("r.docx", 6 * 1024 * 1024) }))).toMatchObject({ error: expect.stringContaining("too large") });
+    expect(await uploadDailyReportAction(form({ organizationId: ORG, submissionId, reportFile: file("run.exe", 10) }))).toMatchObject({ error: expect.stringContaining("Word, PDF") });
+    expect(await uploadDailyReportAction(form({ organizationId: ORG, submissionId, reportFile: file("page.html", 10) }))).toHaveProperty("error");
     expect(h.uploads).toBe(0);
     expect(h.inserts).toEqual([]);
   });
   it("accepts a normal report", async () => {
-    expect(await uploadDailyReportAction(form({ organizationId: ORG, reportFile: file("r.docx", 10) }))).toMatchObject({ success: true });
+    expect(await uploadDailyReportAction(form({ organizationId: ORG, submissionId, reportFile: file("r.docx", 10) }))).toMatchObject({ success: true });
   });
 });
 

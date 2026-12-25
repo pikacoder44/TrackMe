@@ -14,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useFeedback } from "@/components/ui/feedback";
+import { actionFailureMessage } from "@/lib/action-error";
 import {
   Check,
   ChevronDown,
@@ -103,10 +104,13 @@ const PRESET_COLORS = [
   { label: "Orange", value: "#EA580C" },
 ];
 
+const remindKey = (teamId: string, managerId: string) => `remind:${teamId}:${managerId}`;
+
 interface TeamRowProps {
   team: TeamItem;
   reminderCounts: Record<string, number>;
-  isPending: boolean;
+  /** The action that is running, if any. */
+  pendingKey: string | null;
   onAssign: (team: TeamItem) => void;
   onRemind: (manager: TeamManagerInfo, team: TeamItem) => void;
   onUnassign: (team: TeamItem, manager: TeamManagerInfo) => void;
@@ -115,12 +119,13 @@ interface TeamRowProps {
 function TeamRow({
   team,
   reminderCounts,
-  isPending,
+  pendingKey,
   onAssign,
   onRemind,
   onUnassign,
 }: TeamRowProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const isPending = pendingKey !== null;
 
   return (
     <>
@@ -261,6 +266,7 @@ function TeamRow({
                                   type="button"
                                   size="sm"
                                   className="h-9 rounded-lg px-3"
+                                  loading={pendingKey === remindKey(team.id, manager.userId)}
                                   disabled={isPending || reminderLimitReached}
                                   onClick={() => onRemind(manager, team)}
                                 >
@@ -317,14 +323,35 @@ export function AdminDashboardClient({
     PRESET_COLORS[0].value,
   );
   const feedback = useFeedback();
-  const setMessage = (
-    next: { type: "success" | "error"; text: string } | null,
-  ) => {
-    if (!next) return;
-    if (next.type === "success") feedback.success(next.text);
-    else feedback.error({ message: next.text });
-  };
   const [isPending, startTransition] = useTransition();
+  /** Which action is running, for the spinner on its own button. */
+  const [running, setRunning] = useState<string | null>(null);
+  const pendingKey = isPending ? running : null;
+
+  /** One action at a time: success is told in a toast, every failure in the error dialog. */
+  function run<T extends { error?: string }>(
+    key: string,
+    action: () => Promise<T>,
+    failed: string,
+    succeeded: string,
+    onSuccess?: (result: T) => void,
+  ) {
+    if (isPending) return;
+    setRunning(key);
+    startTransition(async () => {
+      try {
+        const res = await action();
+        if (res.error) {
+          feedback.error({ message: failed });
+          return;
+        }
+        onSuccess?.(res);
+        feedback.success(succeeded);
+      } catch (err) {
+        feedback.error({ message: actionFailureMessage(err) });
+      }
+    });
+  }
 
   useScrollLock(showNewTeamModal || assigningTeam !== null);
 
@@ -360,26 +387,12 @@ export function AdminDashboardClient({
 
   const handleCreateTeamSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setMessage(null);
     const form = e.currentTarget;
     const formData = new FormData(form);
     formData.set("teamColor", selectedColor);
-
-    startTransition(async () => {
-      const res = await createTeamAction(formData);
-      if (res.error) {
-        setMessage({
-          type: "error",
-          text: "Could not create the team. Please try again.",
-        });
-      } else {
-        setMessage({
-          type: "success",
-          text: "Team created.",
-        });
-        setShowNewTeamModal(false);
-        form.reset();
-      }
+    run("create-team", () => createTeamAction(formData), "Could not create the team. Please try again.", "Team created.", () => {
+      setShowNewTeamModal(false);
+      form.reset();
     });
   };
 
@@ -388,52 +401,32 @@ export function AdminDashboardClient({
     orgId: string,
     managerName: string,
     currentReminderCount: number,
-  ) => {
-    setMessage(null);
-    startTransition(async () => {
-      const res = await notifyManagerAction(managerId, orgId);
-      if (res.error) {
-        setMessage({
-          type: "error",
-          text: "Could not send the reminder. Please try again.",
-        });
-      } else {
+  ) =>
+    run(
+      remindKey(orgId, managerId),
+      () => notifyManagerAction(managerId, orgId),
+      "Could not send the reminder. Please try again.",
+      `Reminder sent to ${managerName}.`,
+      (res) =>
         setLocalReminderCounts((prev) => ({
           ...prev,
           [managerId]: res.reminderLevel ?? currentReminderCount + 1,
-        }));
-        setMessage({
-          type: "success",
-          text: `Reminder sent to ${managerName}.`,
-        });
-      }
-    });
-  };
+        })),
+    );
 
   const handleAssignManagerSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!assigningTeam) return;
-    setMessage(null);
-
-    startTransition(async () => {
-      const res = await assignManagerToTeamAction(
-        assigningTeam.id,
-        assignManagerInput,
-      );
-      if (res.error) {
-        setMessage({
-          type: "error",
-          text: "Could not assign the manager. Please try again.",
-        });
-      } else {
-        setMessage({
-          type: "success",
-          text: `Manager added to ${assigningTeam.name}.`,
-        });
+    run(
+      "assign-manager",
+      () => assignManagerToTeamAction(assigningTeam.id, assignManagerInput),
+      "Could not assign the manager. Please try again.",
+      `Manager added to ${assigningTeam.name}.`,
+      () => {
         setAssigningTeam(null);
         setAssignManagerInput("");
-      }
-    });
+      },
+    );
   };
 
   const handleUnassignManager = (team: TeamItem, manager: TeamManagerInfo) => {
@@ -451,20 +444,13 @@ export function AdminDashboardClient({
     });
   };
 
-  const handleApproveManager = (managerId: string, managerName: string) => {
-    setMessage(null);
-    startTransition(async () => {
-      const res = await approveManagerAction(managerId);
-      if (res.error) {
-        setMessage({
-          type: "error",
-          text: "Could not approve this request. Please try again.",
-        });
-      } else {
-        setMessage({ type: "success", text: `${managerName} approved.` });
-      }
-    });
-  };
+  const handleApproveManager = (managerId: string, managerName: string) =>
+    run(
+      `approve:${managerId}`,
+      () => approveManagerAction(managerId),
+      "Could not approve this request. Please try again.",
+      `${managerName} approved.`,
+    );
 
   const handleRejectManager = (managerId: string, managerName: string) => {
     feedback.confirm({
@@ -630,7 +616,7 @@ export function AdminDashboardClient({
                       key={team.id}
                       team={team}
                       reminderCounts={localReminderCounts}
-                      isPending={isPending}
+                      pendingKey={pendingKey}
                       onAssign={(selectedTeam) => {
                         setAssigningTeam(selectedTeam);
                         setAssignManagerInput("");
@@ -691,10 +677,11 @@ export function AdminDashboardClient({
                       <Button
                         size="sm"
                         className="h-8 flex-1 rounded-lg px-4 text-sm"
+                        loading={pendingKey === `approve:${mgr.id}`}
                         disabled={isPending}
                         onClick={() => handleApproveManager(mgr.id, mgr.fullName)}
                       >
-                        Approve
+                        {pendingKey === `approve:${mgr.id}` ? "Approving..." : "Approve"}
                       </Button>
                       <Button
                         size="sm"
@@ -885,9 +872,10 @@ export function AdminDashboardClient({
                   type="submit"
                   size="sm"
                   className="h-10 rounded-lg px-4"
-                  loading={isPending}
+                  loading={pendingKey === "create-team"}
+                  disabled={isPending}
                 >
-                  {isPending ? "Creating team..." : "Create team"}
+                  {pendingKey === "create-team" ? "Creating team..." : "Create team"}
                 </Button>
               </div>
             </form>
@@ -977,10 +965,10 @@ export function AdminDashboardClient({
                   type="submit"
                   size="sm"
                   className="h-10 rounded-lg px-4"
-                  loading={isPending}
-                  disabled={!assignManagerInput.trim()}
+                  loading={pendingKey === "assign-manager"}
+                  disabled={isPending || !assignManagerInput.trim()}
                 >
-                  {isPending ? "Assigning..." : "Assign manager"}
+                  {pendingKey === "assign-manager" ? "Assigning..." : "Assign manager"}
                 </Button>
               </div>
             </form>

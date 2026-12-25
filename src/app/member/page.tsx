@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { resolveUserSystemRole } from "@/lib/auth-rbac";
+import { getRequestRole, getRequestSession } from "@/lib/request-session";
 import {
   EmployeeDashboardClient,
   type ActivityEventItem,
@@ -12,14 +11,12 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 
 export default async function MemberDashboardPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRequestSession();
 
   if (!user) redirect("/login");
 
-  const roleData = await resolveUserSystemRole(supabase, user);
+  const roleData = await getRequestRole();
+  if (!roleData) redirect("/login");
   if (roleData.isPendingSignup) redirect("/pending");
   if (roleData.role === "super_admin") redirect("/admin");
   if (roleData.role === "manager") {

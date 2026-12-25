@@ -56,7 +56,7 @@ TrackMe is a multi-team work tracking platform. It has three roles:
 | Time-audit decisions                    | None                                            | Assigned teams only                | Own requests          |
 | Schedule changes that add working time  | Approve or reject                               | Request; approve a co-manager's    | None                  |
 | Daily team reports                      | Review                                          | Upload for assigned teams          | None                  |
-| Personal work and break sessions        | None                                            | Optional personal use              | Own sessions          |
+| Personal work and break sessions        | None                                            | None in the app                    | Own sessions          |
 
 ## Non-Negotiable Guardrails
 
@@ -125,8 +125,8 @@ Database-authoritative, API-command, event-driven. The dashboard and the browser
 - Rollbacks run newest first and refuse the wrong order. 00027 and 00030 refuse to run again while 00032 is applied. 00033 replaces `shift_occurrences` (00027).
 - 00032 replaces `shift_boundary` (00030) and `shift_schedule_save` (00027): run it again after either of those.
 - 00030 replaces functions of 00027 and 00028: change them in a new migration, and never re-run those two without 00030. 00031 deletes only the `cron.job_run_details` rows of the two `trackme-*` jobs that are older than 30 days.
-- Managers track their own time in the "Your attendance" section of Overview (`src/app/manager/my-shift.tsx`), with the same tracker, actions and database rules as members. For a manager the dashboard actions use the open shift's team, else the team selected in the top bar. Their own member page is read only.
-- A manager never approves their own extra shift or extra time. Screens say so (`self-approval-note.tsx`) and link co-managers to each other's page.
+- Managers are not people whose shifts TrackMe monitors: no manager page offers clock in/out, breaks or shift notes. `TimeTracker` is for member pages only. Managers see and manage their team's attendance, and older records of their own stay readable (read only) on their member page.
+- The server rules for a manager's own shift are unchanged (team of the open shift, nobody approves their own extra shift or extra time), because such shifts exist in older data.
 - `manager_remove_member` deletes only the membership row. Accounts, shifts, entries and audit rows stay.
 - Shift notices come from `endsAt` and `autoClosed` in the server's answer, once per shift. The rule exists twice (`shift-notices.ts`, `dueShiftNotice` in `sync-engine.js`) and is tested against the same cases. The extension needs `notifications` only for these two messages. A browser can turn an updated extension off until that permission is accepted: never tell people that declining it has no effect on tracking.
 - Only approved managers of the team and super admins read or add `daily_reports` (restrictive policies, 00035). The file stays in the row; never move it to a public bucket.
@@ -157,6 +157,16 @@ Database-authoritative, API-command, event-driven. The dashboard and the browser
 - 00036 replaces `get_user_role` (00001), `manager_set_member_approval` (00016), `profiles_protect` (00023) and `organizations_protect` (00024): change them in a new migration. Its rollback runs before any older one.
 - `scripts/test-release-00036.sh` runs the rollout SQL of `docs/DEPLOYMENT.md` in a container. Change that SQL only together with a run of it.
 - Registration and login helpers (`join_org_by_team_code`, `verify_team_code`, `get_email_by_username`) are service-role only (migration 00024); the server passes the user id from its own sign-up result, never a client value, and never returns the resolved email. Only a super admin creates organizations. Managers invite by email (`invite_member_by_email`); the invitee accepts, so nobody is enrolled silently. Failed or repeated attempts (login, Team Code checks, registration, code changes, invites, extension pairing) are counted by `rate_limit_hit` through `src/lib/rate-limit.ts`.
+
+## Loading and failures
+- A Server Action that rejects without a catch replaces the whole page with the error screen. Catch it and show `actionFailureMessage(err)` (`src/lib/action-error.ts`) first thing: it hands redirects back to the router, so a success never looks like an error.
+- Pages: `loading.tsx` with a skeleton from `page-skeletons.tsx`. Buttons: `Button loading`, on the pressed button only. Links and forms that stay on the same page: `LinkLabel` and `SubmitButton` (`src/components/ui/pending.tsx`). No timers and no full-screen overlays.
+
+## Speed rules
+- Pages and layouts take the user, role and team from `src/lib/request-session.ts` (React `cache()`, one request only). Server Actions and routes check for themselves. Never cache user data across requests, and keep `getUser()`.
+- Links in live lists and the sidebar use `IntentLink`: every prefetch runs the sign-in and role checks.
+- Read rules of `time_entries`, `work_sessions` and `activity_events` look up teams once per query (00038, replaces those policies of 00001). Change them in a new migration, and keep `src/tests/db/rls-once-per-query.db.test.ts` passing.
+- `vercel.json` (`sin1`) and the location text on `/privacy` change together, in one deployment.
 
 ## Local Setup and Verification
 

@@ -137,7 +137,8 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
         </ul>
         <p>
           TrackMe uses hosting infrastructure in Singapore: the database is in the Supabase region ap-southeast-1.
-          The website and server application run on Vercel, and application processing may occur in the United States (Washington, D.C.).
+          The website and server application run on Vercel, and the server application is set to run in Singapore too (Vercel region sin1).
+          Vercel&apos;s network receives requests and delivers pages from locations in other countries, usually the one closest to you.
           This means your data may be handled outside the country you are in.
         </p>
         <p>

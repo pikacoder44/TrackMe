@@ -4,9 +4,14 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getRoleHome, resolveUserSystemRole } from "@/lib/auth-rbac";
-import { formatSupabaseError } from "@/lib/supabase/error-utils";
+import {
+  formatSupabaseError,
+  isServiceFailure,
+  SERVICE_UNAVAILABLE_MESSAGE,
+} from "@/lib/supabase/error-utils";
 import {
   RATE_LIMITS,
+  RATE_LIMIT_MESSAGE,
   rateLimitMessage,
   ipCheck,
   rateKey,
@@ -27,6 +32,13 @@ function logSupabaseError(context: string, error: unknown) {
       : undefined;
   console.error(context, error);
   if (cause !== undefined) console.error(`${context} cause:`, cause);
+}
+
+const SERVICE_DOWN = { error: SERVICE_UNAVAILABLE_MESSAGE, safe: true };
+
+/** What the registration form shows: never "wrong details" or a technical text for an outage. */
+function registrationError(error: unknown) {
+  return { error: isServiceFailure(error) ? SERVICE_UNAVAILABLE_MESSAGE : formatSupabaseError(error) };
 }
 
 export async function login(formData: FormData) {
@@ -60,9 +72,14 @@ export async function login(formData: FormData) {
         console.error("LOGIN: username sign-in needs SUPABASE_SERVICE_ROLE_KEY");
         return { error: "Sign in with your email address instead.", safe: true };
       }
-      const { data: resolvedEmail } = await admin.rpc("get_email_by_username", {
-        p_username: usernameOrEmail,
-      });
+      const { data: resolvedEmail, error: lookupError } = await admin.rpc(
+        "get_email_by_username",
+        { p_username: usernameOrEmail },
+      );
+      if (lookupError) {
+        logSupabaseError("LOGIN: username lookup failed:", lookupError);
+        return SERVICE_DOWN;
+      }
       if (typeof resolvedEmail !== "string" || !resolvedEmail) return INVALID;
       targetEmail = resolvedEmail;
     }
@@ -76,14 +93,15 @@ export async function login(formData: FormData) {
     if (authError || !authData.user) {
       if (authError) {
         // Wrong credentials are routine and not logged; service problems are.
-        if ((authError.status ?? 0) >= 429) {
+        if (isServiceFailure(authError)) {
           logSupabaseError("SUPABASE AUTH ERROR:", authError);
+          return SERVICE_DOWN;
         }
-        // Only an unconfirmed email or a service problem is worth saying more about.
-        if (
-          authError.code === "email_not_confirmed" ||
-          (authError.status ?? 0) >= 429
-        ) {
+        if (authError.status === 429) {
+          logSupabaseError("SUPABASE AUTH ERROR:", authError);
+          return { error: RATE_LIMIT_MESSAGE, safe: true };
+        }
+        if (authError.code === "email_not_confirmed") {
           return { error: formatSupabaseError(authError) };
         }
       }
@@ -106,7 +124,7 @@ export async function login(formData: FormData) {
       throw err;
     }
     logSupabaseError("SUPABASE AUTH ERROR:", err);
-    return { error: formatSupabaseError(err) };
+    return SERVICE_DOWN;
   }
 }
 
@@ -194,7 +212,7 @@ export async function register(formData: FormData) {
               "SUPABASE MANAGER REGISTRATION ERROR:",
               adminUserError,
             );
-            return { error: formatSupabaseError(adminUserError) };
+            return registrationError(adminUserError);
           }
           return { error: "Failed to create manager account." };
         }
@@ -221,7 +239,7 @@ export async function register(formData: FormData) {
               "SUPABASE MANAGER REGISTRATION ERROR:",
               signUpError,
             );
-            return { error: formatSupabaseError(signUpError) };
+            return registrationError(signUpError);
           }
           return { error: "Failed to create manager account." };
         }
@@ -245,7 +263,7 @@ export async function register(formData: FormData) {
       );
       if (profileError) {
         logSupabaseError("SUPABASE MANAGER PROFILE ERROR:", profileError);
-        return { error: formatSupabaseError(profileError) };
+        return registrationError(profileError);
       }
 
       // Sign in so the session is established, then redirect to the pending gate
@@ -255,7 +273,7 @@ export async function register(formData: FormData) {
       });
       if (signInError) {
         logSupabaseError("SUPABASE MANAGER SIGN-IN ERROR:", signInError);
-        return { error: formatSupabaseError(signInError) };
+        return registrationError(signInError);
       }
       redirect("/pending");
     }
@@ -299,7 +317,7 @@ export async function register(formData: FormData) {
     if (signUpError || !signUpData.user) {
       if (signUpError) {
         logSupabaseError("SUPABASE EMPLOYEE REGISTRATION ERROR:", signUpError);
-        return { error: formatSupabaseError(signUpError) };
+        return registrationError(signUpError);
       }
       return { error: "Failed to register account" };
     }
@@ -341,7 +359,7 @@ export async function register(formData: FormData) {
       throw err;
     }
     logSupabaseError("REGISTRATION ERROR:", err);
-    return { error: formatSupabaseError(err) };
+    return registrationError(err);
   }
 }
 

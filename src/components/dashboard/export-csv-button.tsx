@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { csvText } from '@/lib/csv'
 import { useFeedback } from '@/components/ui/feedback'
@@ -16,34 +17,43 @@ export interface CSVEntry {
 }
 
 interface ExportCsvButtonProps {
-  entries: CSVEntry[]
+  entries?: CSVEntry[]
+  /** Fetches the entries on click, for lists that show only one page. */
+  load?: () => Promise<CSVEntry[]>
   filename?: string
   label?: string
 }
 
 export function ExportCsvButton({
-  entries,
+  entries = [],
+  load,
   filename = 'trackme-timesheets.csv',
   label = 'Export CSV',
 }: ExportCsvButtonProps) {
   const feedback = useFeedback()
 
-  function handleExport() {
-    if (!entries || entries.length === 0) return
+  const [busy, setBusy] = useState(false)
+
+  async function handleExport() {
+    if (busy) return
+    setBusy(true)
     try {
-      download()
-      feedback.success(`Exported ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} to CSV.`)
+      const rows = load ? await load() : entries
+      if (rows.length === 0) return
+      download(rows)
+      feedback.success(`Exported ${rows.length} ${rows.length === 1 ? 'entry' : 'entries'} to CSV.`)
     } catch {
       feedback.error({
         title: 'Export failed',
         message: 'The file could not be created. Please try again.',
-        retry: handleExport,
+        retry: () => void handleExport(),
       })
+    } finally {
+      setBusy(false)
     }
   }
 
-  function download() {
-
+  function download(entries: CSVEntry[]) {
     const headers = [
       'ID',
       'Description',
@@ -91,9 +101,10 @@ export function ExportCsvButton({
       variant="outline"
       size="sm"
       onClick={handleExport}
-      disabled={!entries || entries.length === 0}
+      loading={busy}
+      disabled={!load && entries.length === 0}
     >
-      {label}
+      {busy ? 'Exporting...' : label}
     </Button>
   )
 }

@@ -1,34 +1,35 @@
-# Production release checklist (migrations 00026 to 00035: done)
+# Production database record (migrations 00026 to 00038: in production)
 
-> **00036 is applied too (December 24, 2026): do not run it again. 00037 is not applied and optional. For the next deploy
-> follow [DEPLOYMENT.md, "Access hardening"](DEPLOYMENT.md#access-hardening-migrations-00036-and-00037), from step 5,
-> instead of steps 6 and 7 here.** Steps 0 and 8, and "If something fails" for the older migrations, still apply.
+**Do not run any migration again. There is none left to run.** The next release is the app only: follow
+[DEPLOYMENT.md, step 6](DEPLOYMENT.md#step-6-deploy-the-app-terminal-vercel), then steps 7 and 8 there.
 
-**State on 2026-12-24:** migrations 00026 to 00035 are applied to the hosted project and verified, 18 of 18 checks
-passed (reported by the owner; `supabase/release/verification-supabase-editor.sql`). **Do not run them again.** Skip
-steps 2 and 4.
+| Part | State on December 24, 2026 | How it is known |
+|---|---|---|
+| 00026 to 00035 | In production | Reported by the owner: 18 of 18 checks passed, from a private script that is not in this repository |
+| 00036 | In production | All 8 checks passed ([step 4](DEPLOYMENT.md#step-4-verify-00036-passed-8-of-8-supabase)) |
+| 00037 | In production | The six indexes exist, are valid and match the file |
+| 00038 | In production | The three read rules and `get_user_org_ids()` were checked |
+| Migration history | **Not verified** | The checks looked at structures only. When and how 00037 and 00038 were applied is not recorded. Never use `supabase db push` on production |
 
-Every query is run by you in the Supabase SQL editor. Queries marked "read only" change nothing. Background for each migration is in
-[DEPLOYMENT.md](DEPLOYMENT.md). Do not run 00020 to 00025 again.
+Section 5 checks 00026 to 00035 again at any time. Sections 2 to 4 are the record of that rollout. Every query is run by you
+in the Supabase SQL editor; "read only" means it changes nothing.
 
-**Read before starting:** if your host builds automatically when `main` is pushed (check the Vercel project settings),
-a push is a deploy. Finish step 0 before you push.
+## 1. Open before the next app release
 
-## 0. Before the release day
+- [ ] The new `/privacy` text names Singapore (`sin1`) and goes live with that release: set `EFFECTIVE` in
+      `src/app/privacy/page.tsx` to the deploy day ([PRIVACY_INFO_NEEDED.md](PRIVACY_INFO_NEEDED.md)).
+- [ ] A manager's own shift that is still open has no Clock Out button any more. Look for one (read only). A co-manager ends
+      it on that person's page; with no co-manager, only the team's schedule does, so have it clocked out before the deploy:
 
-- [ ] Settle [PRIVACY_INFO_NEEDED.md](PRIVACY_INFO_NEEDED.md): set the effective date on deploy day.
-- [ ] Decide the open points in [CHROME_WEB_STORE.md](CHROME_WEB_STORE.md).
-- [ ] Tell managers: an updated extension that was loaded from a folder can be turned off by Chrome until the new
-      notification permission is accepted, and records nothing until then.
+```sql
+select s.organization_id, s.user_id, s.started_at from public.work_sessions s
+join public.organization_members m on m.user_id = s.user_id and m.organization_id = s.organization_id
+where s.status in ('active', 'paused') and m.role::text = 'manager';   -- expected 0 rows
+```
 
-## 1. Backup
+## 2. Hosted state before 00026 (record)
 
-The Supabase Free plan has no scheduled backups, so your own copy is the only one.
-
-- [ ] Take a copy, from a trusted machine: `pg_dump "<connection string>" -Fc -f trackme-before-00026.dump`.
-      It holds personal data: store it encrypted, not in this repository, and delete it when the release is stable.
-
-## 2. Check the hosted state (read only) - done, before the migrations
+The values belong to the state before the migrations; `not_yet_00027` is `false` now.
 
 ```sql
 show server_version;                                          -- tested: 15.8 and 17.4
@@ -41,7 +42,7 @@ select to_regclass('public.shift_schedules') is null as not_yet_00027;     -- tr
 select count(*) from pg_available_extensions where name = 'pg_cron';       -- 1
 ```
 
-Save these counts; step 4 must not change them:
+These counts were to be saved, because the migrations must not change them:
 
 ```sql
 select 'profiles' t, count(*) from public.profiles union all
@@ -52,8 +53,6 @@ select 'events', count(*) from public.activity_events union all
 select 'reports', count(*) from public.daily_reports union all
 select 'audit', count(*) from public.attendance_audit order by 1;
 ```
-
-If any expected value differs, stop.
 
 ## 3. Old data that needs a look (read only)
 
@@ -70,10 +69,10 @@ select count(*) from public.daily_reports where file_url not like 'data:%';     
 select id, public from storage.buckets where id = 'daily-reports';              -- expected 0 rows
 ```
 
-- [ ] Page addresses found: decide before changing anything. This removes only the address and keeps the row. It cannot
-      be undone except from the backup: `update public.activity_events set payload = payload - 'url' where payload ? 'url';`
-- [ ] A `daily-reports` bucket or non-`data:` rows found: stop. Those files stay reachable by their link. Make the
-      bucket private and decide what to do with the files first.
+- Page addresses found: decide before changing anything. This removes only the address and keeps the row. It cannot
+  be undone except from the backup: `update public.activity_events set payload = payload - 'url' where payload ? 'url';`
+- A `daily-reports` bucket or non-`data:` rows found: stop. Those files stay reachable by their link. Make the
+  bucket private and decide what to do with the files first.
 
 How this was checked: the three queries ran on `supabase/postgres:17.4.1.054` with the `storage` schema built by
 `supabase/storage-api:v1.11.13`. Clean data gave 0, 0 and no rows; an added public bucket showed as `daily-reports | t`.
@@ -81,12 +80,9 @@ Limits: the hosted storage version may differ (a bare Postgres image has no `pub
 with `column "public" does not exist`; use `select *` then). The queries see only this database: not files downloaded or
 links shared earlier, and not backups.
 
-## 4. Migrations - APPLIED, do not run again
+## 4. Migrations 00026 to 00035 (record: applied, do not run again)
 
-Kept as the record of what was applied.
-
-One file at a time, in this order, each in its own transaction (`begin;` file contents `commit;`). On an error, nothing
-of that file is applied: stop, do not continue with the next one.
+The planned order, one file at a time, each in its own transaction:
 
 | # | File |
 |---|---|
@@ -101,10 +97,12 @@ of that file is applied: stop, do not continue with the next one.
 | 9 | `00034_schedule_join_race.sql` |
 | 10 | `00035_daily_report_access.sql` |
 
-00027 builds an index on `activity_events`; activity upload waits meanwhile, so use a quiet time.
-If 00029 says `pg_cron is not available`, turn it on under Database > Extensions, then run 00029 and 00031 again.
+## 5. Verify the database and the schedule job
 
-## 5. Verify the database and the schedule job - PASSED 18/18
+Can be repeated at any time. These are not the 18 private checks named at the top, so that result does not cover them:
+compare each answer with the comment next to it. If one differs, stop, keep the output and find out what changed. Do not
+run a migration again to repair it. All queries only read, except `notify`, which asks the API to reload its schema and
+changes no data.
 
 ```sql
 select public.attendance_ready();                                              -- true
@@ -130,35 +128,19 @@ where jobid = (select jobid from cron.job where jobname = 'trackme-close-due-shi
 order by start_time desc limit 5;                                                        -- succeeded, one a minute
 ```
 
-- [ ] Run the counts of step 2 again. They may only be higher (people keep working), never lower.
+If the counts of section 2 were saved, a new count may be higher (people keep working). A lower one needs an explanation.
 
-## 6. Deploy
+## 6. Extension checks after the next release
 
-- [ ] Environment variables as in [DEPLOYMENT.md](DEPLOYMENT.md#environment-variables). `SUPABASE_SERVICE_ROLE_KEY` is
-      server only.
-- [ ] `grep -n '"\[' src/app/privacy/page.tsx` prints nothing. Do not push before this.
-- [ ] Commit the filled-in values, push `main` (the earlier release commits are already made), deploy.
-- [ ] `curl -s https://track-me-wine.vercel.app/api/health` gives `{"status":"ok"}`.
-- [ ] `APP_URL=https://track-me-wine.vercel.app SUPABASE_URL=<url> SUPABASE_ANON_KEY=<anon key> node scripts/smoke-check.mjs`
-      shows no `FAIL`, and username lookup `CLOSED`.
-- [ ] `https://track-me-wine.vercel.app/privacy` opens signed out and shows no `[` placeholders.
+In addition to the smoke test in [DEPLOYMENT.md, step 8](DEPLOYMENT.md#step-8-smoke-test-in-production-browser), with test
+accounts on a test team:
 
-## 7. Smoke test with test accounts
-
-Use a test team, not real staff.
-
-- [ ] Member: Clock In, break, resume, Clock Out. The entry shows in Work history.
-- [ ] Extension connected: visit two sites while clocked in. The manager's Overview shows the app and title. No page
-      address: `select count(*) from public.activity_events where payload ? 'url' and recorded_at > now() - interval '1 hour';` gives 0.
-- [ ] Start a break: after about 30 seconds nothing new is recorded.
 - [ ] Turn the network off, browse, turn it on: the entries arrive once.
 - [ ] Sign out in the extension, connect a second test member: nothing of the first appears under the second.
-- [ ] A member cannot open Reports; a manager can upload and open a daily report.
-- [ ] Turn on a schedule for the test team, let one shift pass its end with the browser closed: one finished shift, one
-      time entry, one notice.
 
-## 8. Chrome Web Store (only after 6 and 7)
+## 7. Chrome Web Store (only after the release and its smoke test)
 
+- [ ] Decide the open points in [CHROME_WEB_STORE.md](CHROME_WEB_STORE.md).
 - [ ] `npm run extension:store`; upload `release/trackme-chrome-web-store-1.1.1.zip` as a **draft**.
 - [ ] Copy the item id, set `EXTENSION_REDIRECT_ORIGINS=https://<item id>.chromiumapp.org`, redeploy.
 - [ ] Enter the text and declarations from [CHROME_WEB_STORE.md](CHROME_WEB_STORE.md), upload the images.
@@ -167,8 +149,7 @@ Use a test team, not real staff.
 
 ## If something fails
 
-- Migration error: nothing of that file is applied. Fix before going on.
-- App problem after step 6: redeploy the previous app. The migrations are additive and the old app keeps working.
-- Undo migrations only if you must, newest first, each in one transaction: `supabase/rollbacks/00037`, `00036` (if
-  applied), then `00035` down to `00026`.
-  Rolling back 00035 lets every team member read daily reports again. Schedules and hours stay stored.
+- **App problem:** promote the previous Vercel deployment. Leave the database as it is.
+- **Database:** a rollback is exceptional, separate from an app rollback, and needs an impact assessment and the owner's
+  approval first: [DEPLOYMENT.md, Undo](DEPLOYMENT.md#undo). Rolling back 00036 opens security gaps again; rolling back
+  00035 lets every team member read daily reports again.

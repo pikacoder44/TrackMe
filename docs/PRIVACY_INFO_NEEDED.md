@@ -8,9 +8,13 @@ policy changes.
 
 ## Server location (in the policy)
 
-The policy says the database is in Singapore (`ap-southeast-1`) and that Vercel application processing may occur in the
-United States (Washington, D.C.). The owner confirmed both regions. On 2026-12-24 the live site's `x-vercel-id` response header showed server functions in region `iad1`
-(Washington, D.C.). Update the policy if either region changes.
+The policy says the database is in Singapore (`ap-southeast-1`), that the server application is set to run in Singapore
+(Vercel `sin1`, from `vercel.json`), and that Vercel's network handles requests in other countries.
+
+**`vercel.json` and this policy text must go live in the same deployment.** On 2026-12-24 the live site still ran its
+functions in `iad1` (Washington, D.C.), which the policy published until then says. After the deployment, check the region
+([DEPLOYMENT.md, step 6](DEPLOYMENT.md#step-6-deploy-the-app-terminal-vercel)), and set `EFFECTIVE` to that day. If the app is rolled back to a
+deployment before this one, the old text comes back with it. Update the policy if either region changes.
 
 ## Confirmed by the owner on 2026-12-24
 
