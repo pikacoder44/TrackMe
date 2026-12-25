@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ATTENDANCE_EVENT } from "@/components/extension-link";
 import { createClient } from "@/lib/supabase/client";
 import { isNewerAttendance } from "@/lib/attendance/freshness";
 import type { AttendanceState } from "@/lib/attendance/types";
@@ -26,6 +27,8 @@ export function useAttendance(organizationId: string, initial: AttendanceState) 
 
   const apply = useCallback((next: AttendanceState | null | undefined) => {
     if (!next || !isNewerAttendance(held.current, next)) return false;
+    // The extension looks at the shift again at once.
+    if (next.revision !== held.current.revision) window.dispatchEvent(new Event(ATTENDANCE_EVENT));
     held.current = next;
     if (alive.current) setAttendance(next);
     return true;

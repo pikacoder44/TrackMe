@@ -38,6 +38,9 @@ function setStorage(items) {
 // a one-time code. It stores only session tokens, never a password.
 const STATUS_CHECK_INTERVAL_MS = 60 * 1000;
 
+// The sign-in is for the worker and popup only, never for the website bridge. Firefox has no switch.
+chrome.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" })?.catch(() => {});
+
 // Token refresh, expiry handling and account verification live in
 // sync-engine.js (createAuthManager) so they run once, in this worker, and are
 // unit tested. The popup asks this worker instead of refreshing itself.
@@ -510,11 +513,15 @@ if (chrome.runtime.onStartup) {
 }
 if (chrome.runtime.onInstalled) {
   chrome.runtime.onInstalled.addListener(() => recover().catch(() => {}));
+  chrome.runtime.onInstalled.addListener(() => addBridgeToOpenTabs().catch(() => {}));
 }
 // The popup saves a new token when the account is connected.
 if (chrome.storage && chrome.storage.onChanged) {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !changes.authToken) return;
+    if (changes.authToken.oldValue && !changes.authToken.newValue) {
+      revokeSession(changes.authToken.oldValue).catch(() => {});
+    }
     if (changes.authToken.newValue && !changes.authToken.oldValue) {
       recover().catch(() => {});
     }
@@ -546,8 +553,50 @@ if (chrome.idle) {
   });
 }
 
-// Runtime Message Handling from popup
+// ---- Automatic connection from the signed-in website ----------------------
+const webLink = self.TrackMeSync.createWebLink({
+  getStorage,
+  setStorage,
+  fetch: (url, init) => fetch(url, init),
+  crypto: self.crypto,
+  defaultServerUrl: DEFAULT_SERVER_URL,
+  verifyAccount,
+  onConnected: () => reconcileSessionNow().catch(() => {}),
+});
+
+async function handleWebMessage(message, sender) {
+  const { serverUrl } = await getStorage(["serverUrl"]);
+  if (!self.TrackMeSync.isServerPage(sender, chrome.runtime.id, serverUrl || DEFAULT_SERVER_URL)) return null;
+  return webLink.handle(message);
+}
+
+// Tabs that were open before the extension was installed or updated have no bridge yet.
+async function addBridgeToOpenTabs() {
+  if (!chrome.scripting) return;
+  const [bridge] = chrome.runtime.getManifest().content_scripts;
+  for (const tab of await chrome.tabs.query({ url: bridge.matches })) {
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: bridge.js }).catch(() => {});
+  }
+}
+
+// A dropped sign-in is also ended on the server, not only forgotten here.
+async function revokeSession(token) {
+  const { serverUrl } = await getStorage(["serverUrl"]);
+  await fetch(`${serverUrl || DEFAULT_SERVER_URL}/api/v1/extension/revoke`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// Runtime Message Handling from popup and the website bridge
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.type === "WEB_LINK") {
+    handleWebMessage(request.message, sender)
+      .then(sendResponse)
+      .catch(() => sendResponse(null));
+    return true;
+  }
+
   if (request.type === "GET_STATUS") {
     getStorage([
       "sessionStatus",

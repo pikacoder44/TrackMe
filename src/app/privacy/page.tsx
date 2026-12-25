@@ -29,8 +29,8 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
     body: (
       <>
         <p>
-          The extension records activity only after you connect it, your account is approved, and you are clocked in and not
-          on a break. It records an entry about every 30 seconds, and also when you switch tabs, when a page loads or
+          The extension records activity only after you agree and it is connected, your account is approved, and you are
+          clocked in and not on a break. It records an entry about every 30 seconds, and also when you switch tabs, when a page loads or
           changes its title, and when you become active or idle. Each entry holds:
         </p>
         <ul>
@@ -40,6 +40,11 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           <li>Whether you were active or idle. The browser reports idle after 5 minutes without input, and some browsers also when the screen is locked.</li>
           <li>The time, what caused the entry (such as a tab switch), and the shift it belongs to.</li>
         </ul>
+        <p>
+          You agree once, on the website or in the extension. When you agree on the website, we keep the time you agreed
+          with your account. After that the extension connects by itself when you sign in to TrackMe in a browser that has
+          it, and disconnects when you sign out. Disconnect in the extension to stop this in that browser.
+        </p>
         <p>
           This covers every site in the browser you connected, including personal sites you open during a shift. Entries are
           also recorded while you are idle.

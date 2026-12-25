@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getRequestRole, getRequestSession } from "@/lib/request-session";
+import { ExtensionStatus } from "@/components/extension-link";
 import { InvitationsPanel } from "@/components/dashboard/invitations-panel";
 import { AppShell } from "@/components/dashboard/app-shell";
 import { SignOutButton } from "@/components/dashboard/sign-out-button";
@@ -64,6 +65,7 @@ export default async function MemberLayout({
     >
       {/* Not in the Promise.all above: a shell that paints before the page is ready makes React hold the page for 300 ms. */}
       <InvitationsPanel />
+      <ExtensionStatus />
       {children}
     </AppShell>
   );

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { ExtensionLink } from "@/components/extension-link";
 import { SupabaseHealthBanner } from "@/components/supabase-health-banner";
 import { FeedbackProvider } from "@/components/ui/feedback";
 import "./globals.css";
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <FeedbackProvider>
           <SupabaseHealthBanner />
+          <ExtensionLink />
           {children}
         </FeedbackProvider>
       </body>

@@ -902,7 +902,163 @@
     return { connect };
   }
 
+  // ---- Automatic connection from the signed-in website ----------------------
+  // The TrackMe page says who is signed in (bridge.js forwards it). The extension answers with
+  // its state and, when it needs a session, a PKCE challenge. The page fetches a one-time code
+  // for that challenge; only this worker holds the verifier that can trade it in.
+  const GRANT_RETRY_MS = 30 * 1000;
+  const GRANT_RETRY_MAX_MS = 10 * 60 * 1000;
+  const GRANT_VERIFIER_MS = 4 * 60 * 1000;
+
+  /** Is this message from the top frame of a page of the configured server? */
+  function isServerPage(sender, runtimeId, serverUrl) {
+    if (!sender || sender.id !== runtimeId || !sender.tab || sender.frameId) return false;
+    try {
+      return new URL(sender.url).origin === new URL(serverUrl).origin;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Everything forgotten when a connection ends. Unsent events keep their owner and stay. */
+  const DISCONNECTED = {
+    ...NO_SHIFT,
+    authToken: "",
+    refreshToken: "",
+    tokenExpiresAt: null,
+    userProfile: null,
+    organizationId: null,
+    organizationName: null,
+    approvalStatus: "unknown",
+  };
+
+  /**
+   * deps: getStorage, setStorage, fetch, crypto, defaultServerUrl, verifyAccount(),
+   * onConnected() (looks at the open shift), now().
+   * handle(message) resolves to { state, challenge? }. States: off, connecting, connected,
+   * waiting (connected but not allowed to track), reconnecting, auth_required,
+   * consent_required, disconnected (turned off in the popup), ineligible.
+   */
+  function createWebLink(deps) {
+    const now = deps.now || Date.now;
+    let chain = Promise.resolve();
+
+    async function confirmed(status) {
+      if (status === null) return { state: "reconnecting" };
+      await deps.onConnected();
+      return { state: status === "approved" ? "connected" : "waiting" };
+    }
+
+    async function backOff(userId) {
+      const { webFailures } = await deps.getStorage(["webFailures"]);
+      const failures = (webFailures || 0) + 1;
+      await deps.setStorage({
+        webFailures: failures,
+        webRetry: { userId, at: now() + Math.min(GRANT_RETRY_MAX_MS, GRANT_RETRY_MS * 2 ** (failures - 1)) },
+      });
+    }
+
+    const reset = { webGrant: null, webRetry: null, webFailures: 0 };
+
+    async function session(web) {
+      const s = await deps.getStorage([
+        "authToken", "webLinkedUser", "autoConnectOff", "webGrant", "webRetry", "webFailures",
+      ]);
+      const held = tokenUserId(s.authToken);
+      if (!web.userId) {
+        await deps.setStorage({ ...reset, autoConnectOff: null });
+        if (!held) return { state: "off" };
+        // Connected by the website: signing out there ends it. Connected by hand: ask the server.
+        if (s.webLinkedUser === held) await deps.setStorage({ ...DISCONNECTED, webLinkedUser: null });
+        else await deps.verifyAccount();
+        return { state: "off" };
+      }
+      // Someone else is using TrackMe in this browser: stop recording for the old account at once.
+      if (held && held !== web.userId) await deps.setStorage({ ...DISCONNECTED, webLinkedUser: null });
+      if (held === web.userId) {
+        const { status } = await deps.verifyAccount();
+        if (status !== "unauthenticated") {
+          await deps.setStorage({ autoConnectOff: null });
+          return confirmed(status);
+        }
+      }
+      if (!web.eligible) return { state: "ineligible" };
+      if (s.autoConnectOff === web.userId) return { state: "disconnected" };
+
+      let grant = s.webGrant;
+      const reusable = grant && grant.userId === web.userId && now() - grant.at < GRANT_VERIFIER_MS;
+      // Waiting for the person to agree: nothing is issued until they click, so no pause.
+      if (web.consented && s.webRetry && s.webRetry.userId === web.userId && now() < s.webRetry.at) {
+        return { state: s.webFailures ? "auth_required" : "connecting" };
+      }
+      if (!reusable) {
+        const { verifier, challenge } = await newPkcePair(deps.crypto);
+        grant = { verifier, challenge, userId: web.userId, at: now() };
+      }
+      await deps.setStorage({
+        webGrant: grant,
+        ...(web.consented ? { webRetry: { userId: web.userId, at: now() + GRANT_RETRY_MS } } : {}),
+      });
+      return { state: web.consented ? "connecting" : "consent_required", challenge: grant.challenge };
+    }
+
+    async function exchange(code) {
+      const s = await deps.getStorage(["webGrant", "serverUrl", "authToken"]);
+      const grant = s.webGrant;
+      // Another tab got there first.
+      if (!grant) return { state: tokenUserId(s.authToken) ? "connected" : "connecting" };
+      const serverUrl = (s.serverUrl || deps.defaultServerUrl).replace(/\/+$/, "");
+      let res;
+      try {
+        res = await deps.fetch(serverUrl + "/api/v1/extension/authorize/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ grant: "web", code, codeVerifier: grant.verifier }),
+        });
+      } catch {
+        await backOff(grant.userId);
+        return { state: "reconnecting" };
+      }
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      // Disconnect was pressed while this was on its way.
+      if ((await deps.getStorage(["autoConnectOff"])).autoConnectOff === grant.userId) {
+        return { state: "disconnected" };
+      }
+      // Never accept a session for anyone but the account the page announced.
+      if (!data || !data.refreshToken || tokenUserId(data.accessToken) !== grant.userId) {
+        await backOff(grant.userId);
+        return { state: "auth_required" };
+      }
+      await deps.setStorage({
+        authToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        tokenExpiresAt: data.expiresAt || null,
+        webLinkedUser: grant.userId,
+        webGrant: null,
+        webFailures: 0,
+      });
+      return confirmed((await deps.verifyAccount()).status);
+    }
+
+    async function run(message) {
+      if (message && message.type === "session" && message.web) return session(message.web);
+      if (message && message.type === "grant" && typeof message.code === "string") return exchange(message.code);
+      // The person pressed Try again or Reconnect on the website.
+      if (message && message.type === "retry") await deps.setStorage({ ...reset, autoConnectOff: null });
+      return { state: "connecting" };
+    }
+
+    // One at a time: several tabs may speak at once.
+    function handle(message) {
+      const result = chain.then(() => run(message));
+      chain = result.catch(() => {});
+      return result;
+    }
+    return { handle };
+  }
+
   const api = {
+    createWebLink, isServerPage, DISCONNECTED,
     scrubTitle, tokenUserId, ownEvents, NO_SHIFT, MAX_EVENT_AGE_MS,
     isNewerAttendance,
     dueShiftNotice, createShiftNotifier,

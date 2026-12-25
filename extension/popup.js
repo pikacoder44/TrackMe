@@ -391,6 +391,11 @@ function handleBrowserConnect() {
 // Sign Out Handler
 async function handleSignOut() {
   stopTimer();
+  // Disconnect means off: the website must not reconnect this account by itself.
+  await chrome.storage.local.set({
+    autoConnectOff: self.TrackMeSync.tokenUserId(authToken),
+    webLinkedUser: null,
+  });
   await clearConnection();
   showAlert("Disconnected from TrackMe.", "info", 2500);
   renderUI();

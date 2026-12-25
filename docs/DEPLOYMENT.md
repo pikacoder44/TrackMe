@@ -410,6 +410,30 @@ redirect address is stored (in the existing `extension_pairing_codes` table). En
   if the browser stops the worker mid-sign-in, select Connect again.
 - A wrong verifier does not use up a code (it simply finds nothing); the 60 second life and the per-address limit bound guessing.
 
+## Automatic extension connection (no migration, extension 1.2.0)
+
+An employee signed in on the website no longer presses anything in the extension. `extension/bridge.js` (a content
+script on the TrackMe origin) passes messages between the page and the service worker:
+
+1. The page reads `GET /api/v1/extension/grant` (cookie only): who is signed in, and whether they agreed.
+2. The worker answers with its state and, if it needs a session, a PKCE challenge.
+3. The page posts the challenge to `POST /api/v1/extension/grant` (same origin only) and gets a 60 second, single use code.
+4. The worker trades code and verifier at `/api/v1/extension/authorize/token` with `grant: "web"`; only an extension
+   origin is accepted. The verifier never leaves the worker, so the code is useless to anything else.
+
+- Nothing new in the database or the environment. Codes use `extension_pairing_codes`; the one-time agreement is
+  `app_metadata.tracking_consent_at` on the Auth user (deleted with the account).
+- Website sign-out ends every session of the account (Supabase's default), and the extension drops its copy. A
+  different account on the website disconnects the old one at once. "Disconnect" in the popup stays in force until
+  the person reconnects there or on the website. Both revoke the session at `/api/v1/extension/revoke`.
+- Only member accounts are connected automatically. Managers can still connect by hand.
+- The content script matches `https://track-me-wine.vercel.app` and localhost. Another server address set in the
+  popup is not covered: connect by hand there. A new production domain needs a new `matches` entry.
+- Chrome Web Store: the item id must be in `EXTENSION_REDIRECT_ORIGINS`, as for browser sign-in, or the automatic
+  connection is refused.
+- Order: deploy the app first, then publish extension 1.2.0. Each works with the older version of the other; the
+  automatic connection needs both. New permission `scripting` adds no browser warning.
+
 ## Shift schedules and manager tools (migrations 00027 to 00034)
 
 **Applied on hosted (recorded on 2026-12-24). Kept as the record; do not run again.** The order was, each file as one transaction (`begin;` ... `commit;`), then deploy the app:

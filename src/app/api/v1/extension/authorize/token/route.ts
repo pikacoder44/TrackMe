@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RATE_LIMITS, ipCheck, rateLimitMessage, withinRateLimits } from "@/lib/rate-limit";
 import {
+  WEB_GRANT,
   challengeFromVerifier,
   hashAuthCode,
+  trustedExtensionOrigin,
   validateRedirectUri,
   validateVerifier,
 } from "@/lib/extension-oauth";
@@ -21,12 +23,18 @@ const NO_STORE = { "Cache-Control": "no-store" };
  * address it used and its PKCE verifier. The code is looked up by
  * hash(code, S256(verifier), redirect), so a wrong verifier or redirect finds nothing.
  * A found code is consumed in one atomic statement, so it works once.
+ *
+ * `grant: "web"` is the automatic connection: the code came from /api/v1/extension/grant
+ * instead of a redirect, and only an extension may trade it.
  */
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const code = typeof body.code === "string" && body.code.length >= 20 && body.code.length <= 128 ? body.code : null;
   const verifier = validateVerifier(body.codeVerifier);
-  const redirectUri = validateRedirectUri(body.redirectUri);
+  const redirectUri =
+    body.grant === "web"
+      ? trustedExtensionOrigin(request.headers.get("origin")) ? WEB_GRANT : null
+      : validateRedirectUri(body.redirectUri);
   if (!code || !verifier || !redirectUri) {
     return NextResponse.json({ error: INVALID }, { status: 400, headers: NO_STORE });
   }

@@ -42,7 +42,7 @@ describe("extension manifest", () => {
       expect(manifest.manifest_version).toBe(3);
       if (target === "chrome") expect(Object.keys(manifest.background)).toEqual(["service_worker"]);
       else expect(Object.keys(manifest.background)).toEqual(["scripts"]);
-      for (const f of ["background.js", "sync-engine.js", "popup.html", "popup.js"]) {
+      for (const f of ["background.js", "bridge.js", "sync-engine.js", "popup.html", "popup.js"]) {
         expect(zip.file(`extension/${f}`), f).not.toBeNull();
       }
     }
@@ -53,12 +53,13 @@ describe("extension manifest", () => {
     expect(path.basename(file)).toBe(`trackme-chrome-web-store-${source.version}.zip`);
     const zip = await JSZip.loadAsync(fs.readFileSync(file));
     expect(Object.keys(zip.files).sort()).toEqual([
-      "background.js", "icons/icon128.png", "icons/icon16.png", "icons/icon48.png",
+      "background.js", "bridge.js", "icons/icon128.png", "icons/icon16.png", "icons/icon48.png",
       "manifest.json", "popup.css", "popup.html", "popup.js", "sync-engine.js",
     ]);
     const manifest = JSON.parse(await zip.file("manifest.json")!.async("string"));
     expect(manifest).toMatchObject({ version: source.version, permissions: source.permissions, minimum_chrome_version: "120" });
     expect(manifest.host_permissions).toEqual(["<all_urls>"]);
+    expect(manifest.content_scripts[0].matches).toEqual(["https://track-me-wine.vercel.app/*"]);
     expect(manifest.key).toBeUndefined();
     expect(manifest.browser_specific_settings).toBeUndefined();
   });

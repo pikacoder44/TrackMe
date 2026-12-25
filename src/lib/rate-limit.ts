@@ -12,6 +12,8 @@ export const RATE_LIMITS = {
   // Browser sign-in for the extension: approvals per person, code exchanges per address.
   extensionAuthorizePerUser: { limit: 10, windowSeconds: 900 },
   extensionTokenPerIp: { limit: 30, windowSeconds: 900 },
+  // Automatic connection: one per sign-in on a browser with the extension.
+  extensionGrantPerUser: { limit: 20, windowSeconds: 900 },
   inviteAnswerPerUser: { limit: 30, windowSeconds: 3600 },
   invitePerManager: { limit: 30, windowSeconds: 3600 },
   // The extension sends 50 events per request; 120 a minute covers a long offline backlog.

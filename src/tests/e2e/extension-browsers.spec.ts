@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import JSZip from "jszip";
-import { createOrg, createUser, db, expect, PASSWORD, test, tokenFor, type TestUser } from "./helpers";
+import { createOrg, createUser, db, expect, login, PASSWORD, test, tokenFor, type TestUser } from "./helpers";
 import { E2E } from "./keys";
 
 /**
@@ -92,6 +92,42 @@ for (const { name, bin } of CHROMIUM_BROWSERS) {
       await expect.poll(() => worker.evaluate(async () => (await chrome.storage.local.get("approvalStatus")).approvalStatus), { timeout: 30_000 }).toBe("approved");
       const page = await context.newPage();
       await page.goto(site.url);
+      await recorded(member);
+    } finally {
+      await context.close();
+      site.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const { name, bin } of CHROMIUM_BROWSERS) {
+  test(`${name}: signing in on the website connects the extension`, async () => {
+    test.skip(!fs.existsSync(bin), `${name} is not installed here`);
+    test.setTimeout(120_000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trackme-br-"));
+    const site = await startSite();
+    const member = await clockedInMember();
+    const folder = await extract("trackme-extension.zip", path.join(dir, "zip"));
+    const context = await chromium.launchPersistentContext(path.join(dir, "profile"), {
+      executablePath: bin,
+      headless: true,
+      baseURL: E2E.appUrl,
+      ignoreDefaultArgs: ["--disable-extensions"],
+      args: ["--enable-unsafe-extension-debugging"],
+    });
+    try {
+      const started = context.waitForEvent("serviceworker", { timeout: 20_000 });
+      const devtools = await context.browser()!.newBrowserCDPSession();
+      await devtools.send("Extensions.loadUnpacked" as never, { path: folder } as never);
+      const worker = await started;
+      await worker.evaluate((url) => chrome.storage.local.set({ serverUrl: url }), E2E.appUrl);
+      const page = await context.newPage();
+      await login(page, member);
+      await page.getByRole("button", { name: "Agree and turn on tracking" }).click({ timeout: 30_000 });
+      await expect(page.getByText("Browser extension: Connected")).toBeVisible({ timeout: 30_000 });
+      const work = await context.newPage();
+      await work.goto(site.url);
       await recorded(member);
     } finally {
       await context.close();
@@ -242,6 +278,49 @@ test("Firefox: the Firefox download loads, connects and records, and is gone aft
     expect(await installed()).toBe(true);
     await firefox.openExtensionPage(popup);
     expect(await status()).toBe("approved"); // still connected, as the page says
+  } finally {
+    await firefox.quit();
+    site.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Firefox: signing in on the website connects the extension", async () => {
+  test.skip(!fs.existsSync(FIREFOX), "Firefox is not installed here");
+  test.setTimeout(180_000);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trackme-ff-"));
+  const profile = path.join(dir, "profile");
+  const uuid = crypto.randomUUID();
+  const probe = net.createServer().listen(0, "127.0.0.1");
+  await new Promise((r) => probe.once("listening", r));
+  const port = (probe.address() as net.AddressInfo).port;
+  await new Promise((r) => probe.close(r));
+  fs.mkdirSync(profile);
+  fs.writeFileSync(path.join(profile, "user.js"), [
+    ["marionette.port", port],
+    ["extensions.webextensions.uuids", JSON.stringify({ "trackme-extension@trackme.local": uuid })],
+    ["browser.shell.checkDefaultBrowser", false],
+    ["datareporting.policy.dataSubmissionEnabled", false],
+  ].map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n"));
+  const site = await startSite();
+  const member = await clockedInMember();
+  const folder = await extract("trackme-extension-firefox.zip", path.join(dir, "zip"));
+  const firefox = await Firefox.start(profile, port);
+  try {
+    await firefox.send("Addon:Install", { path: folder, temporary: true });
+    await firefox.openExtensionPage(`moz-extension://${uuid}/popup.html`);
+    await firefox.run("await browser.storage.local.set({ serverUrl: args[0] })", E2E.appUrl);
+    const [web] = await firefox.windows();
+    await firefox.focus(web);
+    await firefox.send("WebDriver:SetTimeouts", { implicit: 30_000 });
+    await firefox.go(`${E2E.appUrl}/login`);
+    await firefox.type('input[name="username"]', member.username);
+    await firefox.type('input[name="password"]', PASSWORD);
+    await firefox.click("//button[normalize-space()='Sign in']");
+    await firefox.click("//button[normalize-space()='Agree and turn on tracking']");
+    await firefox.click("//strong[normalize-space()='Connected']");
+    await firefox.go(site.url);
+    await recorded(member);
   } finally {
     await firefox.quit();
     site.close();
