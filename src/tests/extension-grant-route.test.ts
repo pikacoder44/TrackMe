@@ -3,15 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const s = vi.hoisted(() => ({
   user: null as null | { id: string; app_metadata: Record<string, unknown> },
   authError: null as null | { name: string; status?: number; message: string },
+  amr: "password",
   role: "member",
   approval: "approved",
   team: "o1" as string | null,
   inserted: [] as Record<string, unknown>[],
   updated: [] as unknown[],
   revoked: [] as unknown[],
-  amr: "password",
+  deleted: [] as unknown[][],
 }));
-const tokenUser = vi.hoisted(() => async () => ({ data: { user: { id: "u1" } } }));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -33,114 +33,100 @@ vi.mock("@/lib/rate-limit", () => ({
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     auth: {
-      getUser: tokenUser,
+      getUser: async () => ({ data: { user: { id: "u1" } } }),
       admin: {
         updateUserById: async (...args: unknown[]) => (s.updated.push(args), { error: null }),
         signOut: async (...args: unknown[]) => (s.revoked.push(args), { error: null }),
       },
     },
-    from: () => ({ insert: async (row: Record<string, unknown>) => (s.inserted.push(row), { error: null }) }),
+    from: () => ({
+      insert: async (row: Record<string, unknown>) => (s.inserted.push(row), { error: null }),
+      delete: () => {
+        const filters: unknown[] = [];
+        const q = {
+          eq: (...f: unknown[]) => (filters.push(f), q),
+          is: () => q,
+          then: (resolve: (v: unknown) => void) => (s.deleted.push(filters), resolve({ error: null })),
+        };
+        return q;
+      },
+    }),
   }),
 }));
 
-import { DELETE, GET, POST } from "@/app/api/v1/extension/grant/route";
+import { GET, POST } from "@/app/api/v1/extension/grant/route";
+import { POST as PAIR } from "@/app/api/v1/extension/pair/route";
 import { POST as REVOKE } from "@/app/api/v1/extension/revoke/route";
+import { WEB_GRANT, WEB_GRANT_APPROVED, hashAuthCode } from "@/lib/extension-oauth";
 
 const challenge = "c".repeat(43);
+const own = { origin: "https://trackme.test", host: "trackme.test" };
 const get = (headers: Record<string, string> = {}) =>
   GET(new Request("https://trackme.test/api/v1/extension/grant", { headers }));
-const post = (body: object, headers: Record<string, string> = {}) =>
-  POST(
-    new Request("https://trackme.test/api/v1/extension/grant", {
-      method: "POST",
-      headers: { origin: "https://trackme.test", host: "trackme.test", ...headers },
-      body: JSON.stringify(body),
-    }),
-  );
+const post = (body: object, headers: Record<string, string> = {}, route: (r: Request) => Promise<Response> = POST) =>
+  route(new Request("https://trackme.test", { method: "POST", headers: { ...own, ...headers }, body: JSON.stringify(body) }));
+/** Both ways the website hands out a code. */
+const issuers = {
+  grant: (headers?: Record<string, string>) => post({ codeChallenge: challenge }, headers),
+  pair: (headers?: Record<string, string>) => post({ agreed: true }, headers, PAIR),
+};
 
 beforeEach(() => {
   Object.assign(s, {
-    user: { id: "u1", app_metadata: { tracking_consent_at: "2026-01-01" } },
+    user: { id: "u1", app_metadata: {} },
     authError: null,
     amr: "password",
     role: "member",
     approval: "approved",
     team: "o1",
   });
-  s.inserted.length = s.updated.length = s.revoked.length = 0;
+  s.inserted.length = s.updated.length = s.revoked.length = s.deleted.length = 0;
+});
+
+describe.each(Object.entries(issuers))("%s route: who may get a code", (_name, issue) => {
+  it("a website sign-in", async () => {
+    expect((await issue()).status).toBe(200);
+    expect(s.inserted[0].user_id).toBe("u1");
+  });
+
+  it("never a bearer token, an extension session, another site or a stranger", async () => {
+    expect((await issue({ authorization: "Bearer stolen" })).status).toBeGreaterThanOrEqual(401);
+    expect((await issue({ origin: "https://evil.test" })).status).toBe(403);
+    expect((await issue({ "sec-fetch-site": "cross-site" })).status).toBe(403);
+    s.amr = "otp"; // an extension token sent as the cookie
+    expect((await issue()).status).toBeGreaterThanOrEqual(401);
+    s.user = null;
+    expect((await issue()).status).toBe(401);
+    expect(s.inserted).toHaveLength(0);
+    expect(s.updated).toHaveLength(0);
+  });
 });
 
 describe("grant route", () => {
-  it("issues a short lived code and stores only its hash, for the signed-in person", async () => {
-    const res = await post({ codeChallenge: challenge });
-    const { code } = await res.json();
-    expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(s.inserted[0].user_id).toBe("u1");
-    expect(JSON.stringify(s.inserted[0])).not.toContain(code);
-    expect(Date.parse(s.inserted[0].expires_at as string) - Date.now()).toBeLessThanOrEqual(60_000);
-  });
-
-  it("refuses other sites, signed-out people, other roles, unapproved and removed members", async () => {
-    expect((await post({ codeChallenge: challenge }, { origin: "https://evil.test" })).status).toBe(403);
-    expect((await post({ codeChallenge: challenge }, { "sec-fetch-site": "cross-site" })).status).toBe(403);
-    for (const role of ["manager", "super_admin"]) {
-      s.role = role;
+  it("refuses other roles, unapproved and removed members", async () => {
+    for (const change of [{ role: "manager" }, { role: "super_admin" }, { approval: "pending" }, { approval: "rejected" }, { team: null }]) {
+      Object.assign(s, { role: "member", approval: "approved", team: "o1" }, change);
       expect((await post({ codeChallenge: challenge })).status).toBe(403);
     }
-    s.role = "member";
-    for (const approval of ["pending", "rejected"]) {
-      s.approval = approval;
-      expect((await post({ codeChallenge: challenge })).status).toBe(403);
-    }
-    s.approval = "approved";
-    s.team = null;
-    expect((await post({ codeChallenge: challenge })).status).toBe(403);
-    s.user = null;
-    expect((await post({ codeChallenge: challenge })).status).toBe(401);
     expect(s.inserted).toHaveLength(0);
   });
 
-  it("never accepts a bearer token in place of the cookie", async () => {
-    const authorization = { authorization: "Bearer stolen" };
-    expect((await get(authorization)).status).toBe(401);
-    expect((await post({ codeChallenge: challenge }, authorization)).status).toBe(403);
-    const del = await DELETE(
-      new Request("https://trackme.test", {
-        method: "DELETE",
-        headers: { origin: "https://trackme.test", host: "trackme.test", ...authorization },
-      }),
-    );
-    expect(del.status).toBe(403);
-    expect(s.inserted).toHaveLength(0);
-    expect(s.updated).toHaveLength(0);
-  });
-
-  it("refuses a session that did not begin with a password, such as the extension's own", async () => {
-    s.amr = "otp";
-    expect(await (await get()).json()).toMatchObject({ eligible: false });
-    expect((await post({ codeChallenge: challenge })).status).toBe(403);
-    const del = await DELETE(
-      new Request("https://trackme.test", { method: "DELETE", headers: { origin: "https://trackme.test", host: "trackme.test" } }),
-    );
-    expect(del.status).toBe(401);
-    expect(s.inserted).toHaveLength(0);
-    expect(s.updated).toHaveLength(0);
-  });
-
-  it("needs agreement once, and records it where only the server can write", async () => {
-    s.user = { id: "u1", app_metadata: {} };
-    expect((await post({ codeChallenge: challenge })).status).toBe(400);
-    // An agreement given for another account is not this one's.
+  it("marks a code as approved only for the account that read the text and clicked", async () => {
     expect((await post({ codeChallenge: challenge, agreed: true, userId: "u2" })).status).toBe(400);
     expect(s.updated).toHaveLength(0);
-    expect((await post({ codeChallenge: challenge, agreed: true, userId: "u1" })).status).toBe(200);
-    expect(s.updated[0]).toEqual(["u1", { app_metadata: { tracking_consent_at: expect.any(String) } }]);
+    const plain = await (await post({ codeChallenge: challenge })).json();
+    const approved = await (await post({ codeChallenge: challenge, agreed: true, userId: "u1" })).json();
+    expect(s.inserted.map((r) => r.code_hash)).toEqual([
+      hashAuthCode(plain.code, challenge, WEB_GRANT),
+      hashAuthCode(approved.code, challenge, WEB_GRANT_APPROVED),
+    ]);
+    expect(s.updated).toEqual([["u1", { app_metadata: { tracking_consent_at: expect.any(String) } }]]);
+    expect(JSON.stringify(s.inserted)).not.toContain(approved.code);
   });
 
   it("tells signed out apart from an outage", async () => {
     s.user = null;
-    expect(await (await get()).json()).toEqual({ userId: null, eligible: false, consented: false });
+    expect(await (await get()).json()).toEqual({ userId: null, eligible: false });
     for (const error of [
       { name: "AuthRetryableFetchError", message: "fetch failed" },
       { name: "AuthApiError", status: 429, message: "rate limited" },
@@ -149,27 +135,22 @@ describe("grant route", () => {
       expect((await get()).status).toBe(503);
     }
   });
+});
 
-  it("revokes only the session of the token sent", async () => {
-    await REVOKE(new Request("https://trackme.test", { method: "POST", headers: { authorization: "Bearer t1" } }));
-    await REVOKE(new Request("https://trackme.test", { method: "POST" }));
+describe("revoke route", () => {
+  const revoke = (body: object, token?: string) =>
+    post(body, token ? { authorization: `Bearer ${token}` } : {}, REVOKE);
+
+  it("ends only the session of the token sent", async () => {
+    await revoke({}, "t1");
+    await revoke({});
     expect(s.revoked).toEqual([["t1", "local"]]);
+    expect(s.deleted).toHaveLength(0);
   });
 
-  it("takes back the agreement on Disconnect, from the extension or the page", async () => {
-    const withdrawn = ["u1", { app_metadata: { tracking_consent_at: null } }];
-    await REVOKE(
-      new Request("https://trackme.test", {
-        method: "POST",
-        headers: { authorization: "Bearer t1" },
-        body: JSON.stringify({ withdraw: true }),
-      }),
-    );
-    expect(s.updated).toEqual([withdrawn]);
-    const del = (origin: string) =>
-      DELETE(new Request("https://trackme.test", { method: "DELETE", headers: { origin, host: "trackme.test" } }));
-    expect((await del("https://evil.test")).status).toBe(403);
-    expect((await del("https://trackme.test")).status).toBe(204);
-    expect(s.updated).toEqual([withdrawn, withdrawn]);
+  it("removes the browser on Disconnect, for the token's own account", async () => {
+    expect((await revoke({ deviceKey: "k".repeat(43) }, "t1")).status).toBe(204);
+    expect(s.deleted[0][0]).toEqual(["user_id", "u1"]);
+    expect(s.revoked).toHaveLength(1);
   });
 });

@@ -8,6 +8,7 @@ import { chromium } from "@playwright/test";
 import JSZip from "jszip";
 import { createOrg, createUser, db, expect, login, PASSWORD, test, tokenFor, type TestUser } from "./helpers";
 import { E2E } from "./keys";
+import { vaultSet } from "./vault";
 
 /**
  * The zip files offered on /extension, in the real browsers, the way the page says to
@@ -77,7 +78,7 @@ for (const { name, bin } of CHROMIUM_BROWSERS) {
       const devtools = await context.browser()!.newBrowserCDPSession();
       await devtools.send("Extensions.loadUnpacked" as never, { path: folder } as never);
       const worker = await started;
-      await worker.evaluate((url) => chrome.storage.local.set({ serverUrl: url }), E2E.appUrl);
+      await worker.evaluate(vaultSet, { serverUrl: E2E.appUrl });
       const popup = await context.newPage();
       await popup.goto(new URL("/popup.html", worker.url()).href);
       const opened = context.waitForEvent("page", { predicate: (p) => p.url().includes("/extension/authorize"), timeout: 30_000 });
@@ -121,7 +122,7 @@ for (const { name, bin } of CHROMIUM_BROWSERS) {
       const devtools = await context.browser()!.newBrowserCDPSession();
       await devtools.send("Extensions.loadUnpacked" as never, { path: folder } as never);
       const worker = await started;
-      await worker.evaluate((url) => chrome.storage.local.set({ serverUrl: url }), E2E.appUrl);
+      await worker.evaluate(vaultSet, { serverUrl: E2E.appUrl });
       const page = await context.newPage();
       await login(page, member);
       await page.getByRole("button", { name: "Agree and turn on tracking" }).click({ timeout: 30_000 });
@@ -186,6 +187,9 @@ class Firefox {
     if (error) throw new Error(`${command}: ${error.message}`);
     return result as T;
   }
+  /** On an extension page: the server address lives in the extension's vault, not storage.local. */
+  useServer = async (url: string) =>
+    expect(await this.run("const page = window.wrappedJSObject || window; await page.TrackMeSync.createVault().set(page.JSON.parse(args[0])); return 'ok'", JSON.stringify({ serverUrl: url }))).toBe("ok");
   go = (url: string) => this.send("WebDriver:Navigate", { url });
   run = async <T>(script: string, ...args: unknown[]) =>
     (await this.send<{ value: T }>("WebDriver:ExecuteAsyncScript", {
@@ -242,7 +246,7 @@ test("Firefox: the Firefox download loads, connects and records, and is gone aft
     await firefox.openExtensionPage(popup);
     // Firefox may leave out what a manifest asks for; tracking needs these.
     expect((await firefox.run<{ permissions: string[] }>("return browser.permissions.getAll()")).permissions).toEqual(expect.arrayContaining(["tabs", "idle", "alarms", "identity"]));
-    await firefox.run("await browser.storage.local.set({ serverUrl: args[0] })", E2E.appUrl);
+    await firefox.useServer(E2E.appUrl);
     await firefox.openExtensionPage(popup);
     const before = await firefox.windows();
     await firefox.click("//*[@id='chk-agree']");
@@ -309,7 +313,7 @@ test("Firefox: signing in on the website connects the extension", async () => {
   try {
     await firefox.send("Addon:Install", { path: folder, temporary: true });
     await firefox.openExtensionPage(`moz-extension://${uuid}/popup.html`);
-    await firefox.run("await browser.storage.local.set({ serverUrl: args[0] })", E2E.appUrl);
+    await firefox.useServer(E2E.appUrl);
     const [web] = await firefox.windows();
     await firefox.focus(web);
     await firefox.send("WebDriver:SetTimeouts", { implicit: 30_000 });
@@ -319,6 +323,32 @@ test("Firefox: signing in on the website connects the extension", async () => {
     await firefox.click("//button[normalize-space()='Sign in']");
     await firefox.click("//button[normalize-space()='Agree and turn on tracking']");
     await firefox.click("//strong[normalize-space()='Connected']");
+
+    // What a content script on this very tab can read. Firefox lets it open storage.local.
+    await firefox.openExtensionPage(`moz-extension://${uuid}/popup.html`);
+    const seen = await firefox.run<{ local: Record<string, unknown>; databases: string[]; secrets: Record<string, unknown> }>(
+      `const page = window.wrappedJSObject || window;
+       const secrets = await page.TrackMeSync.createVault().get(page.JSON.parse('["authToken","refreshToken","deviceKeys"]'));
+       const [tab] = await browser.tabs.query({ url: args[0] + "/*" });
+       const [{ result }] = await browser.scripting.executeScript({
+         target: { tabId: tab.id },
+         func: async () => ({
+           local: await browser.storage.local.get(null),
+           databases: (await indexedDB.databases()).map((d) => d.name),
+         }),
+       });
+       return { ...result, secrets: JSON.parse(page.JSON.stringify(secrets)) };`,
+      E2E.appUrl.replace(/:\d+$/, ""),
+    );
+    const readable = JSON.stringify(seen.local);
+    for (const token of [seen.secrets.authToken, seen.secrets.refreshToken]) expect(token).toMatch(/^tmx1\./);
+    const { authToken, refreshToken, deviceKeys } = seen.secrets as { authToken: string; refreshToken: string; deviceKeys: Record<string, string> };
+    for (const secret of [authToken.split(".")[2], refreshToken, ...Object.values(deviceKeys)]) {
+      expect(secret.length).toBeGreaterThan(8);
+      expect(readable).not.toContain(secret);
+    }
+    expect(seen.databases).not.toContain("trackme-vault");
+    await firefox.focus(web);
     await firefox.go(site.url);
     await recorded(member);
   } finally {

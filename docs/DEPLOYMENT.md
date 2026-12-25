@@ -412,33 +412,50 @@ redirect address is stored (in the existing `extension_pairing_codes` table). En
 
 ## Automatic extension connection (no migration, extension 1.2.0)
 
-An employee signed in on the website no longer presses anything in the extension. `extension/bridge.js` (a content
-script on the TrackMe origin) passes messages between the page and the service worker:
+`extension/bridge.js` (a content script on the TrackMe origin) passes messages between the page and the service worker:
 
-1. The page reads `GET /api/v1/extension/grant` (cookie only): who is signed in, and whether they agreed.
-2. The worker answers with its state and, if it needs a session, a PKCE challenge.
-3. The page posts the challenge to `POST /api/v1/extension/grant` (same origin only) and gets a 60 second, single use code.
-4. The worker trades code and verifier at `/api/v1/extension/authorize/token` with `grant: "web"`; only an extension
-   origin is accepted. The verifier never leaves the worker, so the code is useless to anything else.
+1. The page reads `GET /api/v1/extension/grant`: who is signed in.
+2. The worker answers with its state and a PKCE challenge when it needs a session.
+3. The page posts the challenge to `POST /api/v1/extension/grant` and gets a 60 second, single use code.
+4. The worker trades code, verifier and its device key at `/api/v1/extension/authorize/token` with `grant: "web"`.
 
-- Nothing new in the database or the environment. Codes use `extension_pairing_codes`; the one-time agreement is
-  `app_metadata.tracking_consent_at` on the Auth user (deleted with the account).
-- Website sign-out ends every session of the account (Supabase's default), and the extension drops its copy. A
-  different account on the website disconnects the old one at once.
-- "Disconnect" in the popup stays in force, through sign-out and other accounts, until that person presses Reconnect
-  on the website or connects in the popup. It also removes `tracking_consent_at`, so a reinstall or another browser
-  asks again before connecting by itself (connections already open stay). If the server cannot be reached then, the
-  website passes it on at the next visit; a reinstall before that visit is not covered.
-- Sessions are revoked at `/api/v1/extension/revoke`.
-- Only a session that began with a password is connected. A new website sign-in method (magic link, SSO) must be added
-  to the check in `api/v1/extension/grant`, or its users are not connected automatically.
-- Only member accounts are connected automatically. Managers can still connect by hand.
-- The content script matches `https://track-me-wine.vercel.app` and localhost. Another server address set in the
-  popup is not covered: connect by hand there. A new production domain needs a new `matches` entry.
-- Chrome Web Store: the item id must be in `EXTENSION_REDIRECT_ORIGINS`, as for browser sign-in, or the automatic
-  connection is refused.
-- Order: deploy the app first, then publish extension 1.2.0. Each works with the older version of the other; the
-  automatic connection needs both. New permission `scripting` adds no browser warning.
+Three separate things:
+
+| | What it is | Where | Ends when |
+|---|---|---|---|
+| Account consent | The record that the person agreed on the website | `app_metadata.tracking_consent_at` | Account deleted. It connects nothing by itself |
+| Device authorization | This browser may connect by itself | Random key in the extension; its hash in `extension_pairing_codes` | Disconnect, extension removed |
+| Device disconnect | The person turned one browser off | Key destroyed in the browser, row deleted on the server | Only a new click on the website |
+
+- A browser with no registered key never connects by itself. So a new browser, a reinstall or a cleared profile asks
+  for the click again, whether or not the server ever heard of the Disconnect.
+- What cannot be done: with its storage gone, a reinstalled extension cannot be told from a new one. Both get the same
+  question. A Disconnect made offline leaves an unused row on the server; a copy of the browser profile taken before it
+  would still hold the key and could connect after a website sign-in.
+- Routes that start an extension session (`grant`, `pair`, `/extension/authorize`) take the sign-in cookie of a session
+  that began with a password (`lib/website-session.ts`). A new website sign-in method must be added there.
+- The extension keeps tokens, device keys, the verifier and the server address in its own IndexedDB. `storage.local`,
+  which Firefox lets content scripts read, holds stand-ins only. It still holds name, email, team and queued titles.
+- **What the extension holds** (`lib/extension-token.ts`): the Supabase access and refresh tokens encrypted by the
+  server (`tmx1.`…). Supabase Auth, the database API and every other TrackMe route refuse them. Only
+  `auth/status`, `sessions/current`, `events/sync`, `extension/refresh` and `extension/revoke` can use them. A new
+  route the extension needs must call `extensionCaller`, and widens what a stolen token can do.
+- A thief of the stored tokens can still, until revoked: read that person's name, email, team and open shift, record
+  false activity under them, and end that session. Revoked by website sign-out, a password change or Disconnect.
+- The key is derived from `SUPABASE_SERVICE_ROLE_KEY`; no new variable. Rotating that key disconnects every
+  extension until it connects again.
+- Extensions connected before this release hold plain Supabase tokens. They are replaced at their next renewal
+  (within an hour of the extension running). One that is not running keeps them, and its refresh token stays valid
+  until the session ends. The replaced access token works until it expires; signing out ends it sooner.
+  Supabase Auth still answers the refresh token just replaced, so a copy taken before the upgrade can get plain
+  tokens until the next renewal. If a copy may exist, sign that person out on the website, which ends the session.
+- Rolling back the app leaves sealed tokens unusable: those extensions ask to connect again.
+- Website sign-out ends every session of the account (Supabase's default). Another account on the website disconnects
+  the old one at once. Sessions are revoked at `/api/v1/extension/revoke`.
+- Only member accounts connect by themselves. The content script matches `https://track-me-wine.vercel.app` and
+  localhost; another server address needs connecting by hand, a new production domain a new `matches` entry.
+- Chrome Web Store: the item id must be in `EXTENSION_REDIRECT_ORIGINS`, as for browser sign-in.
+- Order: deploy the app first, then publish extension 1.2.0. New permission `scripting` adds no browser warning.
 
 ## Shift schedules and manager tools (migrations 00027 to 00034)
 

@@ -41,11 +41,12 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           <li>The time, what caused the entry (such as a tab switch), and the shift it belongs to.</li>
         </ul>
         <p>
-          You agree once, on the website or in the extension. When you agree on the website, we keep the time you agreed
-          with your account. After that the extension connects by itself when you sign in to TrackMe in a browser that has
-          it, and disconnects when you sign out. Pressing Disconnect in the extension stops this in that browser and takes
-          back your agreement, so connecting by itself asks you again. If TrackMe cannot be reached at that moment, the
-          agreement is taken back the next time you open TrackMe in that browser.
+          Connecting a browser needs your agreement in that browser, on the website or in the extension. We keep the time
+          you first agreed on the website, and a scrambled (hashed) key for each browser you connected there. A connected
+          browser connects by itself when you sign in to TrackMe in it, and disconnects when you sign out. Pressing
+          Disconnect in the extension, or removing the extension, destroys its key, so connecting again needs your click.
+          If TrackMe cannot be reached when you disconnect, the key is still destroyed in your browser, but the server
+          keeps its unused record.
         </p>
         <p>
           This covers every site in the browser you connected, including personal sites you open during a shift. Entries are
@@ -192,8 +193,8 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
         <li>The website uses cookies to keep you signed in, which can last up to 400 days unless you sign out, and to remember a manager&apos;s selected team for up to a year. It also remembers display settings and which shift notices you have seen.</li>
         <li>
           The extension stores its sign-in, your name, email, team and shift status, the last page title, and entries not yet
-          sent. Disconnecting the extension stops tracking and removes all of this except unsent entries and a note of which
-          account disconnected, so that it is not connected again by itself. Unsent entries wait for
+          sent. Disconnecting the extension stops tracking and removes all of this except unsent entries, and keys for other
+          accounts that connected in the same browser. Unsent entries wait for
           the same account to connect again and are never sent under another account. They are deleted after a day, the next
           time the extension runs, or when you remove the extension. Firefox turns the extension off when it restarts and
           keeps this data until you add the extension again.

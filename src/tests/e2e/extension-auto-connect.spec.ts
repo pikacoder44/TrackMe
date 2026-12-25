@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { chromium } from "@playwright/test";
 import { createOrg, createUser, db, expect, login, test, tokenFor } from "./helpers";
 import { E2E } from "./keys";
+import { vaultGet, vaultSet, type Vaulted } from "./vault";
 
 /** The extension connects itself from the signed-in website. Real extension, real local Auth. */
 test("sign in on the website: the extension connects, follows clock in and out, and leaves on sign out", async () => {
@@ -26,7 +27,7 @@ test("sign in on the website: the extension connects, follows clock in and out, 
   try {
     let [worker] = context.serviceWorkers();
     worker ??= await context.waitForEvent("serviceworker", { timeout: 20_000 });
-    await worker.evaluate((url) => chrome.storage.local.set({ serverUrl: url }), E2E.appUrl);
+    await worker.evaluate(vaultSet, { serverUrl: E2E.appUrl });
     const stored = () => worker.evaluate(() => chrome.storage.local.get(["authToken", "approvalStatus", "sessionStatus", "userProfile"]));
     const connectedAs = (id: string) =>
       expect.poll(async () => (await stored()).userProfile, { timeout: 30_000 }).toMatchObject({ id });
@@ -39,6 +40,8 @@ test("sign in on the website: the extension connects, follows clock in and out, 
     await page.getByRole("button", { name: "Agree and turn on tracking" }).click();
     await expect(page.getByText("Browser extension: Connected")).toBeVisible({ timeout: 30_000 });
     await connectedAs(first.id);
+    const held = await worker.evaluate(vaultGet, ["authToken", "refreshToken"]);
+    for (const token of Object.values(held)) expect(token).toMatch(/^tmx1\./);
     expect(await ticks(first.id)).toBe(0); // signed in is not clocked in
 
     await page.getByRole("button", { name: /^clock in$/i }).first().click();
@@ -66,7 +69,7 @@ test("sign in on the website: the extension connects, follows clock in and out, 
     expect(Number(late.rows[0].count)).toBe(0);
 
     // Sign out ends the extension's session, on the server too.
-    const oldToken = (await stored()).authToken as string;
+    const oldToken = (await worker.evaluate(vaultGet, ["authToken"])).authToken as string;
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect.poll(async () => (await stored()).authToken, { timeout: 30_000 }).toBe("");
     const status = await fetch(`${E2E.appUrl}/api/v1/auth/status`, { headers: { Authorization: `Bearer ${oldToken}` } });
@@ -83,49 +86,51 @@ test("sign in on the website: the extension connects, follows clock in and out, 
     await login(page, first);
     await connectedAs(first.id);
 
-    // Disconnect in the popup stays off until the person reconnects.
+    // Disconnect while TrackMe cannot be reached: the popup says so, and the server keeps its record.
+    const devices = async () =>
+      Number((await db().query("SELECT count(*) FROM public.extension_pairing_codes WHERE user_id=$1 AND used_at = expires_at", [first.id])).rows[0].count);
+    expect(await devices()).toBe(1);
+    await worker.evaluate(vaultSet, { serverUrl: "http://127.0.0.1:9" });
     const popup = await context.newPage();
     await popup.goto(new URL("/popup.html", worker.url()).href);
     await popup.locator("#btn-sign-out").click();
+    await expect(popup.getByText("it was not told")).toBeVisible({ timeout: 15_000 });
     await popup.close();
+    await worker.evaluate(vaultSet, { serverUrl: E2E.appUrl });
+    expect(await devices()).toBe(1);
+
+    // Still no reconnecting by itself, through sign-out and sign-in: the browser destroyed its key.
+    const agree = page.getByRole("button", { name: "Agree and turn on tracking" });
     await page.bringToFront();
     await page.reload();
-    await expect(page.getByText("Disconnected in the extension")).toBeVisible({ timeout: 30_000 });
-    expect((await stored()).authToken).toBe("");
-    // A reinstall forgets everything in the browser. The agreement was withdrawn, so nothing connects.
-    const consented = async () =>
-      (await db().query("SELECT raw_app_meta_data->>'tracking_consent_at' AS at FROM auth.users WHERE id=$1", [first.id])).rows[0].at;
-    await expect.poll(consented).toBeNull();
-    const kept = await worker.evaluate(() => chrome.storage.local.get(null));
+    await expect(agree).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await login(page, first);
+    await expect(agree).toBeVisible({ timeout: 30_000 });
+    expect((await stored()).authToken).toBeFalsy();
+
+    // Reconnecting is the person's own click.
+    await agree.click();
+    await connectedAs(first.id);
+    await expect.poll(devices).toBe(2);
+
+    // Reinstall: everything in the browser is gone, the account agreed long ago. Still a click.
     await worker.evaluate(async (url) => {
       await chrome.storage.local.clear();
-      await chrome.storage.local.set({ serverUrl: url });
+      await new Promise<void>((resolve) => {
+        const open = indexedDB.open("trackme-vault");
+        open.onsuccess = () => {
+          const tx = open.result.transaction("kv", "readwrite");
+          tx.objectStore("kv").clear();
+          tx.oncomplete = () => resolve();
+        };
+      });
+      await (self as unknown as Vaulted).TrackMeSync.createVault().set({ serverUrl: url });
     }, E2E.appUrl);
     await page.reload();
-    await expect(page.getByRole("button", { name: "Agree and turn on tracking" })).toBeVisible({ timeout: 30_000 });
+    await expect(agree).toBeVisible({ timeout: 30_000 });
     expect((await stored()).authToken).toBeFalsy();
-
-    // Back as before the reinstall: Disconnect holds through sign out and sign in.
-    await worker.evaluate((items) => chrome.storage.local.set(items), kept);
-    await page.getByRole("button", { name: "Sign out" }).click();
-    await login(page, first);
-    await expect(page.getByText("Disconnected in the extension")).toBeVisible({ timeout: 30_000 });
-    expect((await stored()).authToken).toBeFalsy();
-
-    // Another account on the same browser does not undo it.
-    await page.getByRole("button", { name: "Sign out" }).click();
-    await login(page, second);
-    await connectedAs(second.id);
-    await page.getByRole("button", { name: "Sign out" }).click();
-    await expect.poll(async () => (await stored()).authToken, { timeout: 30_000 }).toBe("");
-    await login(page, first);
-    await expect(page.getByText("Disconnected in the extension")).toBeVisible({ timeout: 30_000 });
-    expect((await stored()).authToken).toBeFalsy();
-    expect(await consented()).toBeNull();
-
-    // Reconnecting is the person's own act, and asks again.
-    await page.getByRole("button", { name: "Reconnect" }).click();
-    await page.getByRole("button", { name: "Agree and turn on tracking" }).click();
+    await agree.click();
     await connectedAs(first.id);
   } finally {
     await context.close();
@@ -162,7 +167,7 @@ test("installed after sign-in: the open tab connects without a reload, and survi
     await expect(page.getByText("Browser extension: Not available")).toBeVisible();
 
     let worker = await load(context);
-    await worker.evaluate((url) => chrome.storage.local.set({ serverUrl: url }), E2E.appUrl);
+    await worker.evaluate(vaultSet, { serverUrl: E2E.appUrl });
     // Coming back to the tab is enough: the bridge was added to it on install.
     await expect
       .poll(async () => {

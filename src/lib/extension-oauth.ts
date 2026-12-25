@@ -106,6 +106,8 @@ export function hashAuthCode(code: string, challenge: string, redirectUri: strin
 
 /** Binds a code issued to the signed-in website page. Never a valid redirect address, so the two flows cannot mix. */
 export const WEB_GRANT = "web-grant";
+/** The same, after the person's click on the disclosure: it may register a new browser. */
+export const WEB_GRANT_APPROVED = "web-grant-approved";
 
 /** The browser sets Origin on an extension's requests; a web page cannot claim one of these. */
 export function trustedExtensionOrigin(origin: string | null, origins = trustedRedirectOrigins()): boolean {

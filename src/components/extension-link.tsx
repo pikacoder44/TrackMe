@@ -101,14 +101,13 @@ const TEXT: Partial<Record<ExtensionState, string>> = {
   waiting: "Connected. Tracking starts after approval.",
   reconnecting: "Reconnecting",
   auth_required: "Authentication required",
-  disconnected: "Disconnected in the extension",
 };
 
 /** The member's view of the connection. It says nothing about being clocked in. */
 export function ExtensionStatus() {
   const current = useSyncExternalStore(subscribe, () => state, () => null);
   const retry = useCallback(async () => {
-    await createAskExtension()({ type: "retry", userId: account });
+    await createAskExtension()({ type: "retry" });
     await connect();
   }, []);
 
@@ -131,9 +130,9 @@ export function ExtensionStatus() {
       <span>
         Browser extension: <strong className="font-medium text-slate-900">{text}</strong>
       </span>
-      {(current === "auth_required" || current === "disconnected") && (
+      {current === "auth_required" && (
         <Button type="button" variant="outline" size="sm" onClick={() => void retry()}>
-          {current === "disconnected" ? "Reconnect" : "Try again"}
+          Try again
         </Button>
       )}
       {current === "unavailable" && (

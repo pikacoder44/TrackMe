@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RATE_LIMITS, rateLimitMessage, ipCheck, withinRateLimits } from "@/lib/rate-limit";
 import { hashPairingCode, normalizePairingCode } from "@/lib/extension-pairing";
+import { mintExtensionSession } from "@/lib/extension-session";
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204 });
@@ -11,8 +11,8 @@ export async function OPTIONS() {
 const INVALID = "That code is invalid or has expired. Get a new one.";
 
 /**
- * Step 2: the extension trades the one-time code for a normal Supabase
- * session of the same account. No password is ever involved.
+ * Step 2: the extension trades the one-time code for a session of the same
+ * account, sealed (lib/extension-token.ts). No password is ever involved.
  */
 export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
@@ -54,44 +54,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: INVALID }, { status: 400 });
   }
 
-  const { data: userData, error: userError } =
-    await admin.auth.admin.getUserById(consumed[0].user_id);
-  const email = userData?.user?.email;
-  if (userError || !email) {
-    return NextResponse.json({ error: INVALID }, { status: 400 });
-  }
-
-  const { data: link, error: linkError } =
-    await admin.auth.admin.generateLink({ type: "magiclink", email });
-  const tokenHash = link?.properties?.hashed_token;
-  if (linkError || !tokenHash) {
+  const session = await mintExtensionSession(admin, consumed[0].user_id, url, anonKey);
+  if (!session) {
     return NextResponse.json(
       { error: "Could not connect right now. Please try again." },
       { status: 500 },
     );
   }
 
-  const anon = createClient(url, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data: verified, error: verifyError } = await anon.auth.verifyOtp({
-    token_hash: tokenHash,
-    type: "magiclink",
-  });
-  const session = verified?.session;
-  if (verifyError || !session) {
-    return NextResponse.json(
-      { error: "Could not connect right now. Please try again." },
-      { status: 500 },
-    );
-  }
-
-  return NextResponse.json(
-    {
-      accessToken: session.access_token,
-      refreshToken: session.refresh_token,
-      expiresAt: session.expires_at,
-    },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return NextResponse.json(session, { headers: { "Cache-Control": "no-store" } });
 }

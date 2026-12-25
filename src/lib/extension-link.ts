@@ -12,14 +12,11 @@ export type ExtensionState =
   | "reconnecting"
   | "auth_required"
   | "consent_required"
-  | "disconnected"
   | "ineligible";
 
 export interface ExtensionReply {
   state: ExtensionState;
   challenge?: string;
-  /** The extension was disconnected and the server has not heard: take back the agreement. */
-  withdraw?: boolean;
   /** Who was signed in for this pass. Set by the website, never by the extension. */
   userId?: string | null;
 }
@@ -79,10 +76,8 @@ export async function syncExtension(
     const web = await res.json();
     let reply = await ask({ type: "session", web });
     const agreed = Boolean(web.userId) && agreedFor === web.userId;
-    if (reply?.withdraw) {
-      const done = await fetcher("/api/v1/extension/grant", { method: "DELETE", credentials: "same-origin" });
-      if (done.ok) await ask({ type: "withdrawn", userId: web.userId });
-    } else if (reply?.challenge && (web.consented || agreed)) {
+    // A browser that is already registered connects by itself; a new one waits for the click.
+    if (reply?.challenge && (agreed || reply.state === "connecting")) {
       reply = (await requestGrant(reply.challenge, agreed, web.userId, ask, fetcher)) ?? { state: "auth_required" };
     }
     return reply && { ...reply, userId: web.userId };

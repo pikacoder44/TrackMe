@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { sealSession } from "@/lib/extension-token";
 
 export interface MintedSession {
   accessToken: string;
@@ -8,8 +9,9 @@ export interface MintedSession {
 }
 
 /**
- * Gives the extension a normal Supabase session for an account the server has already
- * verified (a consumed one-time code). No password is involved. Returns null on failure.
+ * Makes a Supabase session for an account the server has already verified (a consumed
+ * one-time code) and seals it: see lib/extension-token.ts. No password is involved.
+ * Returns null on failure.
  */
 export async function mintExtensionSession(
   admin: SupabaseClient,
@@ -32,5 +34,5 @@ export async function mintExtensionSession(
   });
   const session = verified?.session;
   if (verifyError || !session) return null;
-  return { accessToken: session.access_token, refreshToken: session.refresh_token, expiresAt: session.expires_at };
+  return sealSession(session);
 }

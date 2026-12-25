@@ -20,18 +20,10 @@ if (typeof importScripts === "function" && !self.TrackMeSync) {
   importScripts("sync-engine.js");
 }
 
-// Promise wrappers for chrome.storage.local
-function getStorage(keys) {
-  return new Promise((resolve) => {
-    chrome.storage.local.get(keys, (items) => resolve(items || {}));
-  });
-}
-
-function setStorage(items) {
-  return new Promise((resolve) => {
-    chrome.storage.local.set(items, () => resolve());
-  });
-}
+// chrome.storage.local, with tokens and keys kept out of reach of content scripts (createVault).
+const vault = self.TrackMeSync.createVault();
+const getStorage = (keys) => vault.get(keys);
+const setStorage = (items) => vault.set(items);
 
 // ---- Account connection -------------------------------------------------
 // The extension uses the same Supabase account as the website, connected with
@@ -626,8 +618,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       .connect()
       .then(async (result) => {
         if (result.ok) {
-          const { authToken } = await getStorage(["authToken"]);
-          await self.TrackMeSync.allowAutoConnect({ getStorage, setStorage }, self.TrackMeSync.tokenUserId(authToken));
           await verifyAccount().catch(() => {});
           await reconcileSessionNow().catch(() => {});
         }

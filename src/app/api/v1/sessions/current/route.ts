@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { extensionCaller } from "@/lib/extension-token";
 import {
   failure,
   getAttendance,
@@ -19,8 +19,9 @@ export async function OPTIONS() {
  */
 export async function GET(request: Request) {
   try {
-    const supabase = await createClient();
-    const ctx = await resolveAttendanceContext(supabase, request);
+    const caller = await extensionCaller(request);
+    const { supabase } = caller;
+    const ctx = await resolveAttendanceContext(supabase, caller.request);
     if (!ctx) return unauthorized();
     const res = await getAttendance(supabase, ctx);
     if (!res.ok) return errorResponse(res);

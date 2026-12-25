@@ -5,7 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ user: null as null | { id: string; email: string }, inserts: 0 }));
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({ auth: { getUser: async () => ({ data: { user: h.user } }) } }),
+  createClient: async () => ({
+    auth: {
+      getUser: async () => ({ data: { user: h.user } }),
+      getClaims: async () => ({ data: { claims: { amr: [{ method: "password" }] } }, error: null }),
+    },
+  }),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -96,7 +101,7 @@ describe("disclosure before connecting on the website", () => {
 
   it("code: the server gives none without the agreement", async () => {
     h.user = { id: "u1", email: "u1@x.io" };
-    const ask = (body?: string) => POST(new Request("http://t/api", { method: "POST", body }));
+    const ask = (body?: string) => POST(new Request("http://t/api", { method: "POST", headers: { origin: "http://t", host: "t" }, body }));
     for (const body of [undefined, "null", "{}", '{"agreed":"true"}']) expect((await ask(body)).status).toBe(400);
     expect(h.inserts).toBe(0);
     expect((await ask('{"agreed":true}')).status).toBe(200);
