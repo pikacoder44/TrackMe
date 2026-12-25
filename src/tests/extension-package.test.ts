@@ -2,7 +2,7 @@ import { createRequire } from "module";
 import fs from "node:fs";
 import path from "node:path";
 import JSZip from "jszip";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildManifest, buildPackage } from "../../scripts/build-extension.mjs";
 
 const require = createRequire(import.meta.url);
@@ -62,6 +62,35 @@ describe("extension manifest", () => {
     expect(manifest.content_scripts[0].matches).toEqual(["https://track-me-wine.vercel.app/*"]);
     expect(manifest.key).toBeUndefined();
     expect(manifest.browser_specific_settings).toBeUndefined();
+  });
+
+  it("release files for GitHub are the public downloads, under versioned names", async () => {
+    for (const target of ["chrome", "firefox"]) {
+      const released = (await buildPackage(target, { release: true })) as string;
+      expect(path.relative(path.join(__dirname, "../.."), released)).toBe(
+        path.join("release", `github-v${source.version}`, `trackme-${target}-${source.version}.zip`),
+      );
+      const bytes = fs.readFileSync(released);
+      expect(bytes.equals(fs.readFileSync((await buildPackage(target)) as string)), target).toBe(true);
+      const zip = await JSZip.loadAsync(bytes);
+      const manifest = JSON.parse(await zip.file("extension/manifest.json")!.async("string"));
+      expect(manifest.key).toBe(target === "chrome" ? source.key : undefined);
+    }
+  });
+
+  it("building again later gives the same bytes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      for (const target of ["chrome", "firefox", "store"]) {
+        vi.setSystemTime(new Date("2030-01-01T00:00:00Z"));
+        const first = fs.readFileSync((await buildPackage(target)) as string);
+        vi.setSystemTime(new Date("2031-06-15T12:34:56Z"));
+        const second = fs.readFileSync((await buildPackage(target)) as string);
+        expect(second.equals(first), target).toBe(true);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("background.js loads sync-engine.js with importScripts for the service worker", () => {

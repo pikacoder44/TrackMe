@@ -3,6 +3,8 @@
 //   trackme-extension-firefox.zip  Firefox (MV3 event page)
 // Argument "store": only release/trackme-chrome-web-store-<version>.zip, for
 // uploading to the Chrome Web Store (manifest.json at the root, Chrome only).
+// Argument "release": only release/github-v<version>/, the two downloads under
+// versioned names, for a GitHub release. Never attach the store package there.
 // Chrome rejects the MV2-style "background.scripts" key and Firefox does not
 // support "background.service_worker", so each package gets only its own.
 import fs from "node:fs";
@@ -46,7 +48,7 @@ function listFiles(dir, base = "") {
   });
 }
 
-export async function buildPackage(target) {
+export async function buildPackage(target, { release = false } = {}) {
   const source = JSON.parse(
     fs.readFileSync(path.join(extensionDir, "manifest.json"), "utf8"),
   );
@@ -59,14 +61,20 @@ export async function buildPackage(target) {
       file === "manifest.json"
         ? JSON.stringify(buildManifest(source, target), null, 2) + "\n"
         : fs.readFileSync(path.join(extensionDir, file));
-    zip.file(store ? file : `extension/${file}`, data, { date, createFolders: !store });
+    zip.file(store ? file : `extension/${file}`, data, { date, createFolders: false }); // folder entries would get the current time
   }
   const name = store
     ? `trackme-chrome-web-store-${source.version}.zip`
-    : target === "firefox"
-      ? "trackme-extension-firefox.zip"
-      : "trackme-extension.zip";
-  const dir = store ? path.join(root, "release") : outDir;
+    : release
+      ? `trackme-${target}-${source.version}.zip`
+      : target === "firefox"
+        ? "trackme-extension-firefox.zip"
+        : "trackme-extension.zip";
+  const dir = store
+    ? path.join(root, "release")
+    : release
+      ? path.join(root, "release", `github-v${source.version}`)
+      : outDir;
   fs.mkdirSync(dir, { recursive: true });
   const bytes = await zip.generateAsync({
     type: "nodebuffer",
@@ -77,7 +85,8 @@ export async function buildPackage(target) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const release = process.argv[2] === "release";
   for (const target of process.argv[2] === "store" ? ["store"] : ["chrome", "firefox"]) {
-    console.log("built", await buildPackage(target));
+    console.log("built", await buildPackage(target, { release }));
   }
 }
