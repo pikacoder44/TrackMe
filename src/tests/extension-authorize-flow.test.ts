@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   user: null as null | { id: string; email: string },
   rateAllowed: true,
   mintFails: false,
+  amr: "password",
   rateCalls: [] as string[],
 }));
 
@@ -23,7 +24,12 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-forwarded-for": "192.0.2.1" }) }));
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({ auth: { getUser: async () => ({ data: { user: h.user } }) } }),
+  createClient: async () => ({
+    auth: {
+      getUser: async () => ({ data: { user: h.user } }),
+      getClaims: async () => ({ data: { claims: { amr: [{ method: h.amr }] } }, error: null }),
+    },
+  }),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -32,20 +38,31 @@ vi.mock("@/lib/supabase/admin", () => ({
       return { data: { allowed: h.rateAllowed, retry_after_seconds: 7 }, error: null };
     },
     from: () => ({
+      select: () => {
+        const filters: Array<(r: Row) => boolean> = [];
+        const q = {
+          eq: (k: keyof Row, v: unknown) => (filters.push((r) => r[k] === v), q),
+          then: (resolve: (v: unknown) => void) =>
+            resolve({ data: h.rows.filter((r) => filters.every((f) => f(r))), error: null }),
+        };
+        return q;
+      },
       insert: async (row: { user_id: string; code_hash: string; expires_at: string }) => {
-        h.rows.push({ ...row, used_at: null });
+        if (h.rows.some((r) => r.code_hash === row.code_hash)) return { error: { code: "23505" } };
+        h.rows.push({ used_at: null, ...row });
         return { error: null };
       },
       update: (patch: { used_at: string }) => {
         const filters: Array<(r: Row) => boolean> = [];
         const q = {
           eq: (k: keyof Row, v: unknown) => (filters.push((r) => r[k] === v), q),
+          in: (k: keyof Row, v: unknown[]) => (filters.push((r) => v.includes(r[k])), q),
           is: (k: keyof Row, v: unknown) => (filters.push((r) => r[k] === v), q),
           gt: (k: keyof Row, v: string) => (filters.push((r) => String(r[k]) > v), q),
           select: async () => {
             const hit = h.rows.filter((r) => filters.every((f) => f(r)));
             hit.forEach((r) => Object.assign(r, patch));
-            return { data: hit.map((r) => ({ user_id: r.user_id })), error: null };
+            return { data: hit.map((r) => ({ user_id: r.user_id, code_hash: r.code_hash })), error: null };
           },
         };
         return q;
@@ -71,8 +88,9 @@ vi.mock("@supabase/supabase-js", () => ({
 }));
 
 import { POST } from "@/app/api/v1/extension/authorize/token/route";
+import { openToken } from "@/lib/extension-token";
 import { decideExtensionConnection } from "@/app/extension/authorize/actions";
-import { challengeFromVerifier, hashAuthCode, trustedRedirectOrigins } from "@/lib/extension-oauth";
+import { WEB_GRANT, WEB_GRANT_APPROVED, challengeFromVerifier, hashAuthCode, trustedRedirectOrigins } from "@/lib/extension-oauth";
 
 const REDIRECT = `${trustedRedirectOrigins("")[0]}/trackme`;
 const VERIFIER = "v".repeat(50);
@@ -114,9 +132,11 @@ beforeEach(() => {
   h.user = null;
   h.rateAllowed = true;
   h.mintFails = false;
+  h.amr = "password";
   h.rateCalls = [];
   process.env.NEXT_PUBLIC_SUPABASE_URL = "http://x";
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "k";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-key";
 });
 
 describe("consent decision", () => {
@@ -172,6 +192,13 @@ describe("consent decision", () => {
     expect(h.rows).toHaveLength(0);
   });
 
+  it("refuses an extension session, whether sent as the cookie or not", async () => {
+    h.user = { id: "u1", email: "u1@x.io" };
+    h.amr = "otp";
+    expect((await decide()).pathname).toBe("/login");
+    expect(h.rows).toHaveLength(0);
+  });
+
   it("rate limits approvals per person", async () => {
     h.user = { id: "u1", email: "u1@x.io" };
     h.rateAllowed = false;
@@ -192,7 +219,10 @@ describe("token exchange", () => {
     const res = await exchange(code);
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
-    expect(await res.json()).toEqual({ accessToken: "AT", refreshToken: "RT", expiresAt: 123 });
+    const session = await res.json();
+    expect(openToken("access", session.accessToken)).toBe("AT");
+    expect(openToken("refresh", session.refreshToken)).toBe("RT");
+    expect(session.expiresAt).toBe(123);
   });
 
   it("works once: a second use of the same code fails", async () => {
@@ -256,5 +286,50 @@ describe("token exchange", () => {
     const res = await exchange(code);
     expect(res.status).toBe(500);
     expect(JSON.stringify(await res.json())).not.toMatch(/boom/);
+  });
+});
+
+describe("automatic connection: which browser may", () => {
+  const KEY = "k".repeat(43);
+  const ORIGIN = "chrome-extension://okgjcdhmldmbigdggphijoagcbmkdifb";
+  let n = 0;
+  async function trade(user: string, kind: string, deviceKey: string = KEY) {
+    const code = `${"c".repeat(30)}${++n}`;
+    h.rows.push({
+      user_id: user,
+      code_hash: hashAuthCode(code, challengeFromVerifier(VERIFIER), kind),
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      used_at: null,
+    });
+    const res = await POST(
+      new Request("http://t/api", {
+        method: "POST",
+        headers: { origin: ORIGIN },
+        body: JSON.stringify({ grant: "web", code, codeVerifier: VERIFIER, deviceKey }),
+      }),
+    );
+    return res.status;
+  }
+
+  it("never connects a browser nobody clicked for, such as a reinstalled one", async () => {
+    expect(await trade("u1", WEB_GRANT)).toBe(403);
+    expect(await trade("u1", WEB_GRANT_APPROVED)).toBe(200);
+    expect(await trade("u1", WEB_GRANT)).toBe(200);
+    expect(await trade("u1", WEB_GRANT, "n".repeat(43))).toBe(403);
+  });
+
+  it("registers a browser for one account only", async () => {
+    expect(await trade("u1", WEB_GRANT_APPROVED)).toBe(200);
+    expect(await trade("u2", WEB_GRANT)).toBe(403);
+  });
+
+  it("keeps only a hash of the device key, in a row no code exchange can use", async () => {
+    await trade("u1", WEB_GRANT_APPROVED);
+    expect(JSON.stringify(h.rows)).not.toContain(KEY);
+    expect(h.rows.every((r) => r.used_at !== null)).toBe(true);
+  });
+
+  it("requires a device key", async () => {
+    expect(await trade("u1", WEB_GRANT_APPROVED, "short")).toBe(400);
   });
 });

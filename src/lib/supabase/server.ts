@@ -1,10 +1,11 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies, headers } from 'next/headers'
 
-export async function createClient() {
+/** `accessToken` acts as that token instead of the request's own header (lib/extension-token.ts). */
+export async function createClient(accessToken?: string) {
   const cookieStore = await cookies()
   const headerStore = await headers()
-  const authHeader = headerStore.get('authorization')
+  const authHeader = accessToken ? `Bearer ${accessToken}` : headerStore.get('authorization')
 
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

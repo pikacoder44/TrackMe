@@ -16,6 +16,8 @@ PostgreSQL. `/privacy` says the same in plain words; change them together.
 | Retry records (`attendance_commands`) | 7 days, cleared at the person's next attendance action | Also with the account |
 | Attempt counters (`rate_limits`, network address hashed) | About a day, cleared during later attempts | - |
 | Extension codes (`extension_pairing_codes`, hash only) | Used ones: no limit. Unused ones: until the person asks for a new code | Also with the account |
+| Time you first agreed to tracking on the website (`app_metadata` of the sign-in account) | With the account | Also with the account |
+| Connected browsers (`extension_pairing_codes`, hash of a per-browser key, marked used) | Until Disconnect in that browser reaches the server | Also with the account |
 | Unsent activity in the browser | 24 hours, then deleted the next time the extension runs | Removing the extension |
 | Job history (`cron.job_run_details`) | 30 days, no personal data | - |
 | Database backups | None scheduled (Supabase Free plan). Copies made by hand stay until deleted | Deleting the copy |

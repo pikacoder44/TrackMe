@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { fromOwnPage, websiteSession } from "@/lib/website-session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   PAIRING_TTL_MS,
@@ -9,17 +9,22 @@ import {
 
 /**
  * Step 1 of pairing: a signed-in person on the dashboard asks for a one-time
- * code and types it into the extension. Any signed-in account may pair, so
+ * code and types it into the extension. Only a website sign-in counts (no extension
+ * token, see lib/website-session.ts). Any signed-in account may pair, so
  * the extension can show the same pending/approved state as the dashboard.
  * Only the code hash is stored. No code is given unless the person agreed to the
  * activity disclosure, so this route cannot skip it, whatever extension build is used.
  */
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
+  if (!fromOwnPage(request)) {
+    return NextResponse.json({ error: "Open TrackMe to get a code." }, { status: 403 });
+  }
+  const session = await websiteSession(request.headers);
+  if (session.down) {
+    return NextResponse.json({ error: "Pairing is not available right now." }, { status: 503 });
+  }
+  const { user, website } = session;
+  if (!user || !website) {
     return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   }
 

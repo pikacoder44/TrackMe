@@ -18,6 +18,7 @@ vi.mock("@supabase/supabase-js", async (orig) => ({
 
 import { POST } from "@/app/api/v1/extension/refresh/route";
 import { classifyRefreshError } from "@/lib/extension-refresh";
+import { openToken } from "@/lib/extension-token";
 
 const post = (body: unknown) =>
   POST(new Request("http://x/api/v1/extension/refresh", { method: "POST", body: JSON.stringify(body) }));
@@ -26,6 +27,7 @@ const TOKEN = "a-valid-looking-refresh-token";
 beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = "http://supabase.test";
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-key";
   h.calls = [];
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -38,8 +40,14 @@ describe("POST /api/v1/extension/refresh", () => {
     });
     const res = await post({ refreshToken: TOKEN });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ accessToken: "at", refreshToken: "rt", expiresAt: 1_800_000_000 });
+    const sealed = await res.json();
+    expect(openToken("access", sealed.accessToken)).toBe("at");
+    expect(openToken("refresh", sealed.refreshToken)).toBe("rt");
+    expect(sealed.expiresAt).toBe(1_800_000_000);
     expect(h.calls).toEqual([{ refresh_token: TOKEN }]);
+    // The sealed one is opened before Supabase sees it.
+    await post({ refreshToken: sealed.refreshToken });
+    expect(h.calls.at(-1)).toEqual({ refresh_token: "rt" });
   });
 
   it.each([

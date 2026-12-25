@@ -52,7 +52,8 @@ test("the visitor's own browser is chosen first, and only Firefox warns about re
   const firefox = await context.newPage();
   await firefox.goto("/extension");
   await expect(firefox.getByRole("tab", { name: "Firefox" })).toHaveAttribute("aria-selected", "true");
-  await expect(firefox.getByRole("tabpanel")).toContainText("repeat steps 3 to 6");
+  // By name: the panel being animated out is still there for a moment.
+  await expect(firefox.getByRole("tabpanel", { name: /^Firefox/ })).toContainText("repeat steps 3 to 6");
   await context.close();
 });
 

@@ -29,6 +29,9 @@ export function buildManifest(source, target) {
     delete manifest.key;
     delete manifest.browser_specific_settings;
     manifest.host_permissions = ["<all_urls>"]; // no localhost entry
+    for (const script of manifest.content_scripts ?? []) {
+      script.matches = script.matches.filter((m) => m.startsWith("https://"));
+    }
     manifest.minimum_chrome_version = "120"; // first version with 30 second alarms
   }
   return manifest;

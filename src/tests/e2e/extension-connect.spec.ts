@@ -5,6 +5,7 @@ import path from "node:path";
 import { chromium } from "@playwright/test";
 import { createOrg, createUser, db, expect, PASSWORD, test, type TestUser } from "./helpers";
 import { E2E } from "./keys";
+import { vaultGet, vaultSet } from "./vault";
 
 /** Browser sign-in for the extension against the real local Auth service. Test accounts only. */
 
@@ -149,7 +150,7 @@ test.describe("extension browser sign-in (web side)", () => {
     await page.getByRole("button", { name: /^sign in$/i }).click();
     await page.waitForURL(/\/member/);
     // No code without agreeing, then the page shows the disclosure and gives one.
-    expect((await page.request.post("/api/v1/extension/pair")).status()).toBe(400);
+    expect((await page.request.post("/api/v1/extension/pair", { headers: { origin: E2E.appUrl } })).status()).toBe(400);
     await page.goto("/extension");
     await expect(page.getByText("Managers of your team can see this activity and a productivity percentage worked out from it.").filter({ visible: true })).toBeVisible();
     const answer = page.waitForResponse("**/api/v1/extension/pair");
@@ -179,7 +180,7 @@ test.describe("extension browser sign-in (real extension in Chromium)", () => {
       let [worker] = context.serviceWorkers();
       worker ??= await context.waitForEvent("serviceworker", { timeout: 20_000 });
       expect(new URL(worker.url()).host).toBe(EXT_ID); // the pinned key gives the allowlisted id
-      await worker.evaluate((url) => chrome.storage.local.set({ serverUrl: url }), E2E.appUrl);
+      await worker.evaluate(vaultSet, { serverUrl: E2E.appUrl });
 
       const popup = await context.newPage();
       await popup.goto(`chrome-extension://${EXT_ID}/popup.html`);
@@ -197,9 +198,10 @@ test.describe("extension browser sign-in (real extension in Chromium)", () => {
       await win.getByRole("button", { name: "Agree and connect" }).click();
 
       await expect
-        .poll(() => worker.evaluate(() => chrome.storage.local.get(["authToken", "refreshToken", "approvalStatus"])), { timeout: 30_000 })
+        .poll(() => worker.evaluate(vaultGet, ["authToken", "refreshToken", "approvalStatus"]), { timeout: 30_000 })
         .toMatchObject({ approvalStatus: "approved" });
-      const stored = await worker.evaluate(() => chrome.storage.local.get(["authToken", "refreshToken"]));
+      const stored = await worker.evaluate(vaultGet, ["authToken", "refreshToken"]);
+      for (const token of Object.values(stored)) expect(token).toMatch(/^tmx1\./);
       const status = await fetch(`${E2E.appUrl}/api/v1/auth/status`, { headers: { Authorization: `Bearer ${stored.authToken}` } });
       expect(await status.json()).toMatchObject({ authenticated: true, canTrack: true });
 
@@ -207,15 +209,15 @@ test.describe("extension browser sign-in (real extension in Chromium)", () => {
       // refreshed in place, and a server that cannot be reached never clears the connection.
       const check = () =>
         popup.evaluate(() => new Promise((resolve) => chrome.runtime.sendMessage({ type: "CHECK_APPROVAL" }, resolve)));
-      await worker.evaluate(() => chrome.storage.local.set({ authToken: "expired.invalid.token", tokenExpiresAt: 1 }));
+      await worker.evaluate(vaultSet, { authToken: "expired.invalid.token", tokenExpiresAt: 1 });
       expect(await check()).toMatchObject({ success: true, authenticated: true, approvalStatus: "approved" });
-      const renewed = await worker.evaluate(() => chrome.storage.local.get(["authToken", "refreshToken"]));
+      const renewed = await worker.evaluate(vaultGet, ["authToken", "refreshToken"]);
       expect(renewed.authToken).not.toBe("expired.invalid.token");
       expect(renewed.refreshToken).not.toBe(stored.refreshToken); // the old one was used up and replaced
 
-      await worker.evaluate(() => chrome.storage.local.set({ serverUrl: "http://127.0.0.1:9" }));
+      await worker.evaluate(vaultSet, { serverUrl: "http://127.0.0.1:9" });
       expect(await check()).toMatchObject({ success: false });
-      expect(await worker.evaluate(() => chrome.storage.local.get(["authToken", "refreshToken"]))).toEqual(renewed);
+      expect(await worker.evaluate(vaultGet, ["authToken", "refreshToken"])).toEqual(renewed);
       await testInfo.attach("result", { body: "real extension sign-in and refresh completed" });
     } finally {
       await context.close();

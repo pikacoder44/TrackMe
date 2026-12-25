@@ -20,23 +20,18 @@ if (typeof importScripts === "function" && !self.TrackMeSync) {
   importScripts("sync-engine.js");
 }
 
-// Promise wrappers for chrome.storage.local
-function getStorage(keys) {
-  return new Promise((resolve) => {
-    chrome.storage.local.get(keys, (items) => resolve(items || {}));
-  });
-}
-
-function setStorage(items) {
-  return new Promise((resolve) => {
-    chrome.storage.local.set(items, () => resolve());
-  });
-}
+// chrome.storage.local, with tokens and keys kept out of reach of content scripts (createVault).
+const vault = self.TrackMeSync.createVault();
+const getStorage = (keys) => vault.get(keys);
+const setStorage = (items) => vault.set(items);
 
 // ---- Account connection -------------------------------------------------
 // The extension uses the same Supabase account as the website, connected with
 // a one-time code. It stores only session tokens, never a password.
 const STATUS_CHECK_INTERVAL_MS = 60 * 1000;
+
+// The sign-in is for the worker and popup only, never for the website bridge. Firefox has no switch.
+chrome.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" })?.catch(() => {});
 
 // Token refresh, expiry handling and account verification live in
 // sync-engine.js (createAuthManager) so they run once, in this worker, and are
@@ -510,6 +505,7 @@ if (chrome.runtime.onStartup) {
 }
 if (chrome.runtime.onInstalled) {
   chrome.runtime.onInstalled.addListener(() => recover().catch(() => {}));
+  chrome.runtime.onInstalled.addListener(() => addBridgeToOpenTabs().catch(() => {}));
 }
 // The popup saves a new token when the account is connected.
 if (chrome.storage && chrome.storage.onChanged) {
@@ -546,8 +542,44 @@ if (chrome.idle) {
   });
 }
 
-// Runtime Message Handling from popup
+// ---- Automatic connection from the signed-in website ----------------------
+const webLink = self.TrackMeSync.createWebLink({
+  getStorage,
+  setStorage,
+  fetch: (url, init) => fetch(url, init),
+  crypto: self.crypto,
+  defaultServerUrl: DEFAULT_SERVER_URL,
+  verifyAccount,
+  onConnected: () => reconcileSessionNow().catch(() => {}),
+});
+
+async function handleWebMessage(message, sender) {
+  const { serverUrl } = await getStorage(["serverUrl"]);
+  if (!self.TrackMeSync.isServerPage(sender, chrome.runtime.id, serverUrl || DEFAULT_SERVER_URL)) return null;
+  return webLink.handle(message);
+}
+
+// Tabs that were open before the extension was installed or updated have no bridge yet.
+async function addBridgeToOpenTabs() {
+  if (!chrome.scripting) return;
+  const [bridge] = chrome.runtime.getManifest().content_scripts;
+  for (const tab of await chrome.tabs.query({ url: bridge.matches })) {
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: bridge.js }).catch(() => {});
+  }
+}
+
+// Runtime Message Handling from popup and the website bridge
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.type === "WEB_LINK") {
+    handleWebMessage(request.message, sender)
+      .then(sendResponse)
+      .catch(() => sendResponse(null));
+    return true;
+  }
+
+  // The website bridge may only do the above. Everything else is for extension pages.
+  if (sender && sender.tab && sender.url && !sender.url.startsWith(chrome.runtime.getURL(""))) return false;
+
   if (request.type === "GET_STATUS") {
     getStorage([
       "sessionStatus",

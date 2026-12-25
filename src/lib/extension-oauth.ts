@@ -104,6 +104,20 @@ export function hashAuthCode(code: string, challenge: string, redirectUri: strin
   return createHash("sha256").update(`pkce\n${code}\n${challenge}\n${redirectUri}`).digest("hex");
 }
 
+/** Binds a code issued to the signed-in website page. Never a valid redirect address, so the two flows cannot mix. */
+export const WEB_GRANT = "web-grant";
+/** The same, after the person's click on the disclosure: it may register a new browser. */
+export const WEB_GRANT_APPROVED = "web-grant-approved";
+
+/** The browser sets Origin on an extension's requests; a web page cannot claim one of these. */
+export function trustedExtensionOrigin(origin: string | null, origins = trustedRedirectOrigins()): boolean {
+  if (!origin) return false;
+  // Firefox gives every install a random address, so only the scheme can be checked.
+  if (/^moz-extension:\/\/[0-9a-f-]{36}$/.test(origin)) return true;
+  const id = /^chrome-extension:\/\/([a-p]{32})$/.exec(origin)?.[1];
+  return !!id && origins.includes(`https://${id}.chromiumapp.org`);
+}
+
 /** Where the browser is sent after the person decides. */
 export function redirectWithResult(redirectUri: string, params: Record<string, string>): string {
   const url = new URL(redirectUri);

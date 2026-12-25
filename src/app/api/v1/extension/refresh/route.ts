@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { classifyRefreshError } from "@/lib/extension-refresh";
+import { openToken, sealSession } from "@/lib/extension-token";
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204 });
@@ -12,7 +13,8 @@ const retryLater = () =>
   NextResponse.json(TRY_LATER, { status: 503, headers: { "Retry-After": "30" } });
 
 /**
- * Keeps the extension signed in using Supabase's own refresh tokens.
+ * Keeps the extension signed in using Supabase's own refresh tokens, sealed
+ * (lib/extension-token.ts). A plain one, from before sealing, is answered sealed.
  *  200  a complete new session
  *  401  the refresh token is invalid or revoked: pair again
  *  503  a temporary problem: keep the stored token and retry
@@ -34,7 +36,7 @@ export async function POST(request: Request) {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data, error } = await anon.auth.refreshSession({
-      refresh_token: refreshToken,
+      refresh_token: openToken("refresh", refreshToken) ?? refreshToken,
     });
     if (error) {
       if (classifyRefreshError(error) === "invalid") {
@@ -46,12 +48,11 @@ export async function POST(request: Request) {
     const session = data.session;
     if (!session?.access_token || !session.refresh_token) return retryLater();
 
+    const sealed = sealSession(session);
+    if (!sealed) return retryLater();
+
     return NextResponse.json(
-      {
-        accessToken: session.access_token,
-        refreshToken: session.refresh_token,
-        expiresAt: session.expires_at ?? null,
-      },
+      { ...sealed, expiresAt: sealed.expiresAt ?? null },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (err) {

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxWL+bctLO1S0Da/tqCFLouXMZgaOjbgyjZIguebf9DCstEZtLXnpJwswIVbzO6f2v+96ZQjMO8fCTsmNBfCzgNYvIm9gnhccWrzEntY7fDkwdap+2QXh7e8D37HQdR92oj3V5q678yj2/TvaHfmGVBO7t+Q3M+44jpOomabDlGLrzwX150Be/yEBbX4aLkhtDstTBgcl83r+EcHR2/ZWFlPMyP3BmnRKqtNgMWzy3WF/e7I3zQVCJXaPG0/ls+pZjOVy99sKWwWYCeocR1QOGqlN64V45EsCAa92Aup2tpk0QCjxZRegPF6xiTOwAOWtjLqydp47TFtC/iRHM47GtwIDAQAB",
   "name": "TrackMe Extension",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Records website names, page titles and active or idle status during a TrackMe work shift, for team managers to see.",
   "permissions": [
     "tabs",
@@ -10,7 +10,8 @@
     "idle",
     "alarms",
     "identity",
-    "notifications"
+    "notifications",
+    "scripting"
   ],
   "host_permissions": [
     "http://localhost:3000/*",
@@ -19,6 +20,17 @@
   "background": {
     "service_worker": "background.js"
   },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://track-me-wine.vercel.app/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": ["bridge.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "action": {
     "default_popup": "popup.html",
     "default_title": "TrackMe Extension",

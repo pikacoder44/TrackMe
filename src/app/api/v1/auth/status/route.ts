@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { extensionCaller } from "@/lib/extension-token";
 import { resolveUserSystemRole } from "@/lib/auth-rbac";
 import {
   decideTracking,
@@ -19,8 +19,9 @@ export async function OPTIONS() {
  */
 export async function GET(request: Request) {
   try {
-    const supabase = await createClient();
-    const user = await getRequestUser(supabase, request);
+    const caller = await extensionCaller(request);
+    const { supabase } = caller;
+    const user = await getRequestUser(supabase, caller.request);
 
     if (!user) {
       const status: AccountStatus = "unauthenticated";

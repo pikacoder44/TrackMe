@@ -49,8 +49,8 @@ const QUESTIONS: { question: string; answer: React.ReactNode }[] = [
 ];
 
 const NEXT_STEPS: { title: string; body: React.ReactNode }[] = [
-  { title: "Open TrackMe", body: <>Click the <strong>TrackMe icon</strong> in your browser toolbar.</> },
-  { title: "Connect your account", body: <>Read what is recorded and tick the box. Then click <strong>Connect to TrackMe</strong> and sign in.</> },
+  { title: "Open TrackMe", body: <>Sign in on the <strong>TrackMe website</strong> in the same browser.</> },
+  { title: "Turn on tracking", body: <>The first time, read what is recorded and agree. The extension then connects by itself.</> },
   { title: "Start your shift", body: <>Click <strong>Clock In</strong> on the TrackMe website. Tracking starts by itself.</> },
 ];
 

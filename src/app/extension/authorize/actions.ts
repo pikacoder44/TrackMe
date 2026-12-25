@@ -1,7 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { headers } from "next/headers";
+import { websiteSession } from "@/lib/website-session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RATE_LIMITS, rateKey, withinRateLimits } from "@/lib/rate-limit";
 import {
@@ -28,11 +29,12 @@ export async function decideExtensionConnection(formData: FormData) {
     redirect(redirectWithResult(params.redirectUri, { error: "access_denied", state: params.state }));
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  const session = await websiteSession(await headers());
+  if (session.down) {
+    redirect(redirectWithResult(params.redirectUri, { error: "temporarily_unavailable", state: params.state }));
+  }
+  const { user, website } = session;
+  if (!user || !website) redirect("/login");
 
   const admin = createAdminClient();
   const limit = await withinRateLimits(admin, [

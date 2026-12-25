@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { extensionCaller } from "@/lib/extension-token";
 import { getTrackingAccess } from "@/lib/tracking-access";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RATE_LIMITS, rateKey, withinRateLimits } from "@/lib/rate-limit";
@@ -209,9 +209,10 @@ export async function POST(request: NextRequest) {
     const declared = declaredLength(request);
     if (declared !== null && declared > MAX_BODY_BYTES) return tooLarge("Request is too large.");
 
-    const supabase = await createClient();
+    const caller = await extensionCaller(request);
+    const { supabase } = caller;
 
-    const access = await getTrackingAccess(supabase, request);
+    const access = await getTrackingAccess(supabase, caller.request);
     if (!access.ok) {
       return NextResponse.json(
         {

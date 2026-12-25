@@ -5,6 +5,7 @@ import path from "node:path";
 import { chromium } from "@playwright/test";
 import { createOrg, createUser, db, expect, login, test, tokenFor } from "./helpers";
 import { E2E } from "./keys";
+import { vaultGet, vaultSet } from "./vault";
 
 /** One real tick: real extension in Chromium -> real sync route -> database -> manager dashboard. Test accounts only. */
 
@@ -42,11 +43,7 @@ test("a real browser tick reaches the manager with app and title, and never a pa
     let [worker] = context.serviceWorkers();
     worker ??= await context.waitForEvent("serviceworker", { timeout: 20_000 });
     expect(new URL(worker.url()).host).toBe(EXT_ID);
-    await worker.evaluate(
-      ([url, authToken]) =>
-        chrome.storage.local.set({ serverUrl: url, authToken, approvalStatus: "approved", tokenExpiresAt: Math.floor(Date.now() / 1000) + 3000 }),
-      [E2E.appUrl, token],
-    );
+    await worker.evaluate(vaultSet, { serverUrl: E2E.appUrl, authToken: token, approvalStatus: "approved", tokenExpiresAt: Math.floor(Date.now() / 1000) + 3000 });
     const tab = await context.newPage();
     await tab.goto(`http://127.0.0.1:${port}/reports/q3?token=SECRET123&email=a@b.c#frag`);
     await tab.bringToFront();
@@ -167,8 +164,8 @@ test("two people, one browser: what the first left unsent never reaches the seco
   try {
     let [worker] = context.serviceWorkers();
     worker ??= await context.waitForEvent("serviceworker", { timeout: 20_000 });
-    const store = (items: Record<string, unknown>) => worker.evaluate((i) => chrome.storage.local.set(i), items);
-    const get = (key: string) => worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key) as Promise<unknown>;
+    const store = (items: Record<string, unknown>) => worker.evaluate(vaultSet, items);
+    const get = async (key: string) => (await worker.evaluate(vaultGet, [key]))[key];
     const connect = (token: string) => store({ authToken: token, tokenExpiresAt: Math.floor(Date.now() / 1000) + 3000 });
     const shiftFound = (user: { id: string }) => expect.poll(() => get("sessionId"), { timeout: 45_000 }).toBe(shifts[user.id]);
     const queued = async () => ((await get("eventQueue")) as { window_title: string; idempotency_key: string }[] | undefined) ?? [];

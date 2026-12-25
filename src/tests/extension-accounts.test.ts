@@ -106,9 +106,9 @@ function browser(initial: Record<string, unknown> = {}) {
     const body = /async function clearConnection\(\) \{[\s\S]*?\n\}/.exec(read("popup.js"))![0];
     const engine = await import("../../extension/sync-engine.js" as string).catch(() => null);
     const node = { textContent: "" };
-    const names = ["chrome", "self", "activityApp", "activityTitle"];
+    const names = ["chrome", "self", "vault", "activityApp", "activityTitle"];
     const decl = "let authToken, refreshToken, employeeProfile, isAuthenticated, approvalStatus, currentStatus, sessionId, sessionStartedAt;";
-    await new Function(...names, `${decl}${body}; return clearConnection();`)(chrome, { TrackMeSync: engine?.default ?? engine }, node, { ...node });
+    await new Function(...names, `${decl}${body}; return clearConnection();`)(chrome, { TrackMeSync: engine?.default ?? engine }, chrome.storage.local, node, { ...node });
   };
   const titles = (user: string) => server.stored.filter((s) => s.user === user).map((s) => s.title);
   const queued = () => ((store.eventQueue as Tick[]) ?? []).map((e) => e.window_title);

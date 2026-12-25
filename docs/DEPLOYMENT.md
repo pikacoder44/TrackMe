@@ -410,6 +410,81 @@ redirect address is stored (in the existing `extension_pairing_codes` table). En
   if the browser stops the worker mid-sign-in, select Connect again.
 - A wrong verifier does not use up a code (it simply finds nothing); the 60 second life and the per-address limit bound guessing.
 
+## Automatic extension connection (no migration, extension 1.2.0)
+
+`extension/bridge.js` (a content script on the TrackMe origin) passes messages between the page and the service worker:
+
+1. The page reads `GET /api/v1/extension/grant`: who is signed in.
+2. The worker answers with its state and a PKCE challenge when it needs a session.
+3. The page posts the challenge to `POST /api/v1/extension/grant` and gets a 60 second, single use code.
+4. The worker trades code, verifier and its device key at `/api/v1/extension/authorize/token` with `grant: "web"`.
+
+Three separate things:
+
+| | What it is | Where | Ends when |
+|---|---|---|---|
+| Account consent | The record that the person agreed on the website | `app_metadata.tracking_consent_at` | Account deleted. It connects nothing by itself |
+| Device authorization | This browser may connect by itself | Random key in the extension; its hash in `extension_pairing_codes` | Disconnect, extension removed |
+| Device disconnect | The person turned one browser off | Key destroyed in the browser, row deleted on the server | Only a new click on the website |
+
+- A browser with no registered key never connects by itself. So a new browser, a reinstall or a cleared profile asks
+  for the click again, whether or not the server ever heard of the Disconnect.
+- What cannot be done: with its storage gone, a reinstalled extension cannot be told from a new one. Both get the same
+  question. A Disconnect made offline leaves an unused row on the server; a copy of the browser profile taken before it
+  would still hold the key and could connect after a website sign-in.
+- Routes that start an extension session (`grant`, `pair`, `/extension/authorize`) take the sign-in cookie of a session
+  that began with a password (`lib/website-session.ts`). A new website sign-in method must be added there.
+- The extension keeps tokens, device keys, the verifier and the server address in its own IndexedDB. `storage.local`,
+  which Firefox lets content scripts read, holds stand-ins only. It still holds name, email, team and queued titles.
+- **What the extension holds** (`lib/extension-token.ts`): the Supabase access and refresh tokens encrypted by the
+  server (`tmx1.`…). Supabase Auth, the database API and every other TrackMe route refuse them. Only
+  `auth/status`, `sessions/current`, `events/sync`, `extension/refresh` and `extension/revoke` can use them. A new
+  route the extension needs must call `extensionCaller`, and widens what a stolen token can do.
+- A thief of the stored tokens can still, until revoked: read that person's name, email, team and open shift, record
+  false activity under them, and end that session. Revoked by website sign-out, a password change or Disconnect.
+- The key is derived from `SUPABASE_SERVICE_ROLE_KEY`; no new variable. Rotating that key disconnects every
+  extension until it connects again.
+- Extensions connected before this release need the step below.
+- Rolling back the app leaves sealed tokens unusable: those extensions ask to connect again.
+- Website sign-out ends every session of the account (Supabase's default). Another account on the website disconnects
+  the old one at once. Sessions are revoked at `/api/v1/extension/revoke`.
+- Only member accounts connect by themselves. The content script matches `https://track-me-wine.vercel.app` and
+  localhost; another server address needs connecting by hand, a new production domain a new `matches` entry.
+- Chrome Web Store: the item id must be in `EXTENSION_REDIRECT_ORIGINS`, as for browser sign-in.
+- Order: deploy the app first, then publish extension 1.2.0. New permission `scripting` adds no browser warning.
+
+### Ending old extension sessions (required for this release)
+
+Extensions connected before this release hold plain Supabase tokens. Deploying the app does not take them away:
+
+- The access token reads data and can change the password, at Supabase directly, until it expires.
+- One that never renews keeps a refresh token that stays valid until its session ends.
+- One that renews through the app gets sealed tokens, but Supabase still answers the replaced plain refresh token
+  with new plain tokens until the renewal after that.
+- The released 1.1.1 extension keeps working with the new app and receives sealed tokens. Its Disconnect only clears
+  the browser; the session stays open.
+
+Publishing a new extension version does not fix this. The sessions have to be ended. Extension sessions began with a
+one-time token and website sessions with a password, so run this once in the Supabase SQL editor, after the new app
+is live, with the time it went live:
+
+```sql
+-- end-legacy-extension-sessions
+DELETE FROM auth.sessions s
+WHERE s.created_at < 'DEPLOY_TIME'
+  AND EXISTS (SELECT 1 FROM auth.mfa_amr_claims c WHERE c.session_id = s.id AND c.authentication_method = 'otp')
+  AND NOT EXISTS (SELECT 1 FROM auth.mfa_amr_claims c WHERE c.session_id = s.id AND c.authentication_method = 'password');
+```
+
+- Everyone with a connected extension connects it again. Password sign-ins on the website stay.
+- It also ends website sessions that began from an emailed link (confirmation or password reset): those people sign
+  in again.
+- The database API accepts an access token already issued until it expires (the project's JWT expiry, one hour by
+  default). Wait that long before calling the old tokens dead.
+- It does not undo anything a stolen token did earlier. If one may have been used, reset that account's password.
+- Proven against the local Auth service in `extension-token.spec.ts`; not yet run on hosted Supabase. Count the rows
+  first with `SELECT count(*)` in place of `DELETE`.
+
 ## Shift schedules and manager tools (migrations 00027 to 00034)
 
 **Applied on hosted (recorded on 2026-12-24). Kept as the record; do not run again.** The order was, each file as one transaction (`begin;` ... `commit;`), then deploy the app:

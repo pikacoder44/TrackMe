@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { chromium } from "@playwright/test";
 import { createOrg, createUser, db, expect, login, test, tokenFor, type TestUser } from "./helpers";
 import { E2E } from "./keys";
+import { vaultSet } from "./vault";
 
 /** Scheduled shift ends, from the manager's settings to the member's screen and the extension. */
 
@@ -260,10 +261,7 @@ async function withExtension(member: TestUser, run: (worker: import("@playwright
   try {
     let [worker] = context.serviceWorkers();
     worker ??= await context.waitForEvent("serviceworker", { timeout: 20_000 });
-    await worker.evaluate(
-      ([url, authToken]) => chrome.storage.local.set({ serverUrl: url, authToken, approvalStatus: "approved", tokenExpiresAt: Math.floor(Date.now() / 1000) + 3000 }),
-      [E2E.appUrl, await tokenFor(member)],
-    );
+    await worker.evaluate(vaultSet, { serverUrl: E2E.appUrl, authToken: await tokenFor(member), approvalStatus: "approved", tokenExpiresAt: Math.floor(Date.now() / 1000) + 3000 });
     await run(worker, context);
   } finally {
     await context.close();

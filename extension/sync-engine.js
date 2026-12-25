@@ -902,7 +902,310 @@
     return { connect };
   }
 
+  // ---- Automatic connection from the signed-in website ----------------------
+  // The TrackMe page says who is signed in (bridge.js forwards it). The extension answers with
+  // its state and, when it needs a session, a PKCE challenge. The page fetches a one-time code
+  // for that challenge; only this worker holds the verifier that can trade it in.
+  const GRANT_RETRY_MS = 30 * 1000;
+  const GRANT_RETRY_MAX_MS = 10 * 60 * 1000;
+  const GRANT_VERIFIER_MS = 4 * 60 * 1000;
+
+  /** Is this message from the top frame of a page of the configured server? */
+  function isServerPage(sender, runtimeId, serverUrl) {
+    if (!sender || sender.id !== runtimeId || !sender.tab || sender.frameId) return false;
+    try {
+      return new URL(sender.url).origin === new URL(serverUrl).origin;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Everything forgotten when a connection ends. Unsent events keep their owner and stay. */
+  const DISCONNECTED = {
+    ...NO_SHIFT,
+    authToken: "",
+    refreshToken: "",
+    tokenExpiresAt: null,
+    userProfile: null,
+    organizationId: null,
+    organizationName: null,
+    approvalStatus: "unknown",
+  };
+
+  /** Ends one session on the server, and with `deviceKey` removes this browser. True when it did. */
+  async function revokeSession(fetchFn, serverUrl, token, deviceKey) {
+    if (!token) return false;
+    try {
+      const res = await fetchFn(serverUrl.replace(/\/+$/, "") + "/api/v1/extension/revoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(deviceKey ? { deviceKey } : {}),
+        keepalive: true, // the popup may close at once
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Disconnect. The key that lets this browser connect by itself is destroyed here first, so it
+   * holds even when the server cannot be told. Returns the key, for telling the server.
+   */
+  async function forgetDevice(storage, userId) {
+    const { deviceKeys } = await storage.getStorage(["deviceKeys"]);
+    const { [userId]: key, ...others } = deviceKeys || {};
+    await storage.setStorage({ deviceKeys: others, webGrant: null, webLinkedUser: null });
+    return key || null;
+  }
+
+  // ---- Where secrets are kept -----------------------------------------------
+  // Content scripts can read chrome.storage.local (Firefox cannot switch that off). Tokens, the
+  // device key, the PKCE verifier and the server address therefore live in the extension's own
+  // IndexedDB, which a content script cannot open. storage.local holds only stand-ins: the
+  // account id and expiry without a signature, and the word "stored".
+  const SECRET_KEYS = ["authToken", "refreshToken", "deviceKeys", "webGrant", "serverUrl"];
+  const STORED = "stored";
+
+  function standIn(key, value) {
+    if (key === "serverUrl") return value; // not secret; kept here so content cannot change it
+    if (key === "deviceKeys" || key === "webGrant") return null;
+    if (!value) return value;
+    if (key === "refreshToken") return STORED;
+    const claims = tokenClaims(value) || {};
+    return "h." + base64url(new TextEncoder().encode(JSON.stringify({ sub: claims.sub, exp: claims.exp }))) + ".";
+  }
+
+  const isStandIn = (value) => value === STORED || (typeof value === "string" && /^h\.[^.]*\.$/.test(value));
+
+  /** get(keys) / set(items) with the same shape as chrome.storage.local. */
+  function createVault(deps = {}) {
+    const local = deps.local || {
+      get: (keys) => new Promise((resolve) => root.chrome.storage.local.get(keys, (v) => resolve(v || {}))),
+      set: (items) => Promise.resolve(root.chrome.storage.local.set(items)),
+    };
+    const idb = "indexedDB" in deps ? deps.indexedDB : root.indexedDB;
+    // Every extension page and worker has IndexedDB. Only the unit test environments do not.
+    if (!idb) return local;
+
+    const done = (request) =>
+      new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    let opening = null;
+    function database() {
+      if (!opening) {
+        const request = idb.open("trackme-vault", 1);
+        request.onupgradeneeded = () => request.result.createObjectStore("kv");
+        opening = done(request).catch((err) => {
+          opening = null;
+          throw err;
+        });
+      }
+      return opening;
+    }
+    async function read(keys) {
+      const store = (await database()).transaction("kv").objectStore("kv");
+      const values = await Promise.all(keys.map((k) => done(store.get(k))));
+      return Object.fromEntries(keys.map((k, i) => [k, values[i]]).filter(([, v]) => v !== undefined));
+    }
+    async function write(items) {
+      const tx = (await database()).transaction("kv", "readwrite");
+      for (const [key, value] of Object.entries(items)) tx.objectStore("kv").put(value, key);
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = tx.onabort = () => reject(tx.error);
+      });
+    }
+    async function setBoth(items) {
+      const secret = Object.entries(items).filter(([k]) => SECRET_KEYS.includes(k));
+      if (secret.length) await write(Object.fromEntries(secret));
+      await local.set({ ...items, ...Object.fromEntries(secret.map(([k, v]) => [k, standIn(k, v)])) });
+    }
+
+    // Once: move what an older version left in storage.local. After that it is never read back.
+    let ready = null;
+    function migrate() {
+      if (!ready) {
+        ready = (async () => {
+          if ((await read(["migrated"])).migrated) return;
+          const old = await local.get(["authToken", "refreshToken", "serverUrl"]);
+          const moved = Object.entries(old).filter(([, v]) => v && !isStandIn(v));
+          await setBoth(Object.fromEntries(moved));
+          await write({ migrated: true });
+        })().catch((err) => {
+          ready = null;
+          throw err;
+        });
+      }
+      return ready;
+    }
+
+    return {
+      async get(keys) {
+        await migrate();
+        const items = await local.get(keys);
+        const secret = keys.filter((k) => SECRET_KEYS.includes(k));
+        for (const key of secret) delete items[key];
+        return { ...items, ...(await read(secret)) };
+      },
+      async set(items) {
+        await migrate();
+        await setBoth(items);
+      },
+    };
+  }
+
+  /**
+   * deps: getStorage, setStorage, fetch, crypto, defaultServerUrl, verifyAccount(),
+   * onConnected() (looks at the open shift), now().
+   * handle(message) resolves to { state, challenge? }. States: off, connecting, connected,
+   * waiting (connected but not allowed to track), reconnecting, auth_required,
+   * consent_required (this browser needs the person's click), ineligible.
+   */
+  function createWebLink(deps) {
+    const now = deps.now || Date.now;
+    let chain = Promise.resolve();
+
+    async function confirmed(status) {
+      if (status === null) return { state: "reconnecting" };
+      await deps.onConnected();
+      return { state: status === "approved" ? "connected" : "waiting" };
+    }
+
+    async function backOff(userId) {
+      const { webFailures } = await deps.getStorage(["webFailures"]);
+      const failures = (webFailures || 0) + 1;
+      await deps.setStorage({
+        webFailures: failures,
+        webRetry: { userId, at: now() + Math.min(GRANT_RETRY_MAX_MS, GRANT_RETRY_MS * 2 ** (failures - 1)) },
+      });
+    }
+
+    const reset = { webGrant: null, webRetry: null, webFailures: 0 };
+
+    const serverOf = (s) => (s.serverUrl || deps.defaultServerUrl).replace(/\/+$/, "");
+
+    async function drop(s) {
+      await deps.setStorage({ ...DISCONNECTED, webLinkedUser: null });
+      await revokeSession(deps.fetch, serverOf(s), s.authToken, false);
+    }
+
+    async function session(web) {
+      const s = await deps.getStorage([
+        "authToken", "webLinkedUser", "webGrant", "webRetry", "webFailures", "serverUrl", "deviceKeys",
+      ]);
+      const held = tokenUserId(s.authToken);
+      if (!web.userId) {
+        await deps.setStorage(reset);
+        if (!held) return { state: "off" };
+        // Connected by the website: signing out there ends it. Connected by hand: ask the server.
+        if (s.webLinkedUser === held) await drop(s);
+        else await deps.verifyAccount();
+        return { state: "off" };
+      }
+      // Someone else is using TrackMe in this browser: stop recording for the old account at once.
+      if (held && held !== web.userId) await drop(s);
+      if (held === web.userId) {
+        const { status } = await deps.verifyAccount();
+        if (status !== "unauthenticated") return confirmed(status);
+      }
+      if (!web.eligible) return { state: "ineligible" };
+
+      let grant = s.webGrant;
+      const reusable = grant && grant.userId === web.userId && now() - grant.at < GRANT_VERIFIER_MS;
+      // Without a key only the person's click can connect, so nothing is issued and no pause.
+      const known = Boolean(s.deviceKeys && s.deviceKeys[web.userId]);
+      if (known && s.webRetry && s.webRetry.userId === web.userId && now() < s.webRetry.at) {
+        return { state: s.webFailures ? "auth_required" : "connecting" };
+      }
+      if (!reusable) {
+        const { verifier, challenge } = await newPkcePair(deps.crypto);
+        grant = { verifier, challenge, userId: web.userId, at: now() };
+      }
+      await deps.setStorage({
+        webGrant: grant,
+        ...(known ? { webRetry: { userId: web.userId, at: now() + GRANT_RETRY_MS } } : {}),
+      });
+      return { state: known ? "connecting" : "consent_required", challenge: grant.challenge };
+    }
+
+    async function exchange(code) {
+      const s = await deps.getStorage(["webGrant", "serverUrl", "authToken", "deviceKeys"]);
+      const grant = s.webGrant;
+      // Another tab got there first.
+      if (!grant) return { state: tokenUserId(s.authToken) ? "connected" : "connecting" };
+      const serverUrl = serverOf(s);
+      const deviceKey = (s.deviceKeys || {})[grant.userId] || base64url(deps.crypto.getRandomValues(new Uint8Array(32)));
+      let res;
+      try {
+        res = await deps.fetch(serverUrl + "/api/v1/extension/authorize/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ grant: "web", code, codeVerifier: grant.verifier, deviceKey }),
+        });
+      } catch {
+        await backOff(grant.userId);
+        return { state: "reconnecting" };
+      }
+      // The server no longer knows this browser: only the person can connect it again.
+      if (res.status === 403 && (await res.clone().json().catch(() => ({}))).code === "device_unknown") {
+        await forgetDevice(deps, grant.userId);
+        await deps.setStorage(reset);
+        return { state: "consent_required" };
+      }
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      // Disconnect was pressed while this was on its way.
+      const { webGrant: current } = await deps.getStorage(["webGrant"]);
+      if (!current || current.verifier !== grant.verifier) {
+        await revokeSession(deps.fetch, serverUrl, data && data.accessToken, deviceKey);
+        return { state: "consent_required" };
+      }
+      // Never accept a session for anyone but the account the page announced.
+      if (!data || !data.refreshToken || tokenUserId(data.accessToken) !== grant.userId) {
+        await revokeSession(deps.fetch, serverUrl, data && data.accessToken, false);
+        await backOff(grant.userId);
+        return { state: "auth_required" };
+      }
+      await deps.setStorage({
+        authToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        tokenExpiresAt: data.expiresAt || null,
+        webLinkedUser: grant.userId,
+        deviceKeys: { ...(s.deviceKeys || {}), [grant.userId]: deviceKey },
+        webGrant: null,
+        webFailures: 0,
+      });
+      return confirmed((await deps.verifyAccount()).status);
+    }
+
+    async function run(message) {
+      if (message && message.type === "session" && message.web) return session(message.web);
+      if (message && message.type === "grant" && typeof message.code === "string") return exchange(message.code);
+      // The person pressed Try again on the website.
+      if (message && message.type === "retry") await deps.setStorage(reset);
+      // The page could not get a code: wait longer each time.
+      if (message && message.type === "grant_failed") {
+        const { webGrant } = await deps.getStorage(["webGrant"]);
+        if (webGrant) await backOff(webGrant.userId);
+        return { state: "auth_required" };
+      }
+      return { state: "connecting" };
+    }
+
+    // One at a time: several tabs may speak at once.
+    function handle(message) {
+      const result = chain.then(() => run(message));
+      chain = result.catch(() => {});
+      return result;
+    }
+    return { handle };
+  }
+
   const api = {
+    createWebLink, isServerPage, DISCONNECTED,
+    revokeSession, forgetDevice, createVault,
     scrubTitle, tokenUserId, ownEvents, NO_SHIFT, MAX_EVENT_AGE_MS,
     isNewerAttendance,
     dueShiftNotice, createShiftNotifier,

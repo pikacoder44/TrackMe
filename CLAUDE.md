@@ -143,6 +143,7 @@ Database-authoritative, API-command, event-driven. The dashboard and the browser
 - States: clocked in + extension connected = monitoring active; clocked in + extension disconnected = attendance active, monitoring unavailable; clocked out = no monitoring either way. The UI states these separately in plain language.
 
 ## Extension and service-worker rules
+- The extension connects itself from the signed-in website (`bridge.js`, `createWebLink`, `/api/v1/extension/grant`). Only members. A browser connects by itself only with a registered device key (`lib/extension-device.ts`); a new, reinstalled or disconnected browser needs the person's click on the disclosure. Every route that starts an extension session takes `websiteSession` (`lib/website-session.ts`): cookie only, password sessions only. Tokens, keys, the verifier and the server address go through `createVault`, never plain `chrome.storage.local`. The page is trusted only for "who is signed in" and the click. See `docs/DEPLOYMENT.md`.
 - Monitoring starts only after the server confirms an open, `active` session, and stops when the server reports none or a break. Reconcile on browser start, service-worker wake, token refresh, reconnect, and every alarm tick. Keep no authoritative state in memory: the worker can be suspended at any time.
 - Register listeners synchronously at top level. Use `chrome.alarms` (not timers) as the wake-up, and do not recreate an existing alarm on every wake.
 - The extension follows the person's open shift, not the team picked in the top bar. A manager's shift is in the team selected at clock-in; `events/sync`, `sessions/current` and `auth/status` use that team while they still manage it, and otherwise store nothing. Never file activity under another team than its shift's. Members keep their one team.
@@ -150,6 +151,7 @@ Database-authoritative, API-command, event-driven. The dashboard and the browser
 - If the extension offers clock in/out, it calls the same `/api/v1/sessions/*` endpoints and renders the returned state. Currently the extension is monitoring-only; do not add attendance buttons without this rule.
 
 ## Security
+- The extension never receives a Supabase token: session minting and refresh seal them (`lib/extension-token.ts`), and only routes using `extensionCaller`/`openToken` accept them. Never return a raw token to the extension, and add to that list only what tracking needs.
 - RLS stays on every table. Approved-member checks, organization isolation, bearer-token pairing, and session ownership checks are enforced on the server for every command and ingestion call. Never trust organization, user, or session IDs sent by the browser.
 - Service-role credentials stay server-only and are not used to bypass these checks for client requests.
 - API roles can never change their own `profiles.role`, `approval_status` or `is_pending_signup`, and only a super admin writes non-`member` `organization_members` rows (migration 00023: trigger and restrictive policies). Legacy manager-slot functions (`claim_preapproved_manager`, `provision_manager_slot`) are dropped; never recreate them. TRUNCATE is revoked from API roles.

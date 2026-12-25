@@ -8,6 +8,10 @@
 
 const DEFAULT_SERVER_URL = "https://track-me-wine.vercel.app";
 
+// Tokens and the server address are kept where content scripts cannot reach (createVault).
+const vault = self.TrackMeSync.createVault();
+const popupStorage = { getStorage: (keys) => vault.get(keys), setStorage: (items) => vault.set(items) };
+
 // State
 let isAuthenticated = false;
 let currentStatus = "offline";
@@ -210,7 +214,7 @@ function renderUI() {
 
 // Load state from chrome.storage.local and verify auth
 async function loadState() {
-  chrome.storage.local.get(
+  vault.get(
     [
       "serverUrl",
       "authToken",
@@ -227,6 +231,7 @@ async function loadState() {
       "lastCaptureTime",
       "lastActiveTab",
     ],
+  ).then(
     async (items) => {
       serverUrl = items.serverUrl || DEFAULT_SERVER_URL;
       authToken = items.authToken || "";
@@ -271,11 +276,8 @@ async function loadState() {
           return;
         }
         // Whatever the worker stored (profile, team, approval) is now current.
-        const fresh = await new Promise((resolve) =>
-          chrome.storage.local.get(
-            ["authToken", "refreshToken", "userProfile", "approvalStatus", "organizationName"],
-            (v) => resolve(v || {}),
-          ),
+        const fresh = await vault.get(
+          ["authToken", "refreshToken", "userProfile", "approvalStatus", "organizationName"],
         );
         authToken = fresh.authToken || "";
         refreshToken = fresh.refreshToken || "";
@@ -310,7 +312,7 @@ async function clearConnection() {
   activityTitle.textContent = "Waiting for activity...";
   // Unsent events stay: they carry their owner and are sent only when that
   // person connects again (sync-engine.js).
-  await chrome.storage.local.set({
+  await vault.set({
     ...self.TrackMeSync.NO_SHIFT,
     authToken: "",
     refreshToken: "",
@@ -349,7 +351,7 @@ async function handlePair(e) {
 
     authToken = data.accessToken;
     refreshToken = data.refreshToken;
-    await chrome.storage.local.set({
+    await vault.set({
       authToken,
       refreshToken,
       tokenExpiresAt: data.expiresAt || null,
@@ -391,9 +393,15 @@ function handleBrowserConnect() {
 // Sign Out Handler
 async function handleSignOut() {
   stopTimer();
+  // The key that lets this browser reconnect by itself goes first: that holds even offline.
+  const token = authToken;
+  const deviceKey = await self.TrackMeSync.forgetDevice(popupStorage, self.TrackMeSync.tokenUserId(token));
   await clearConnection();
   showAlert("Disconnected from TrackMe.", "info", 2500);
   renderUI();
+  if (!(await self.TrackMeSync.revokeSession(fetch, serverUrl, token, deviceKey))) {
+    showAlert("Disconnected in this browser. TrackMe couldn't be reached, so it was not told.", "warning", 8000);
+  }
 }
 
 // Sync status shown in the footer. Uploads happen automatically in the
@@ -458,10 +466,15 @@ async function handleSaveSettings() {
 
   // A sign-in belongs to the server that issued it. It is never sent to another one.
   const moved = authToken && !sameServer(urlVal);
-  if (moved) await clearConnection();
+  if (moved) {
+    // Ended at the server that issued it, before the address changes.
+    const [token, from] = [authToken, serverUrl];
+    await clearConnection();
+    void self.TrackMeSync.revokeSession(fetch, from, token);
+  }
   serverUrl = urlVal;
   inputServerUrl.value = serverUrl;
-  await chrome.storage.local.set({ serverUrl });
+  await vault.set({ serverUrl });
 
   settingsPanel.classList.add("hidden");
   showAlert(moved ? "Settings saved. Connect again for this server." : "Settings saved.", "success", 2500);
@@ -553,13 +566,14 @@ if (btnCheckApproval) {
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
 
+  // storage.local only holds a stand-in for the tokens: read the real ones.
   if (changes.authToken) {
-    authToken = changes.authToken.newValue || "";
-    isAuthenticated = Boolean(authToken);
+    isAuthenticated = Boolean(changes.authToken.newValue);
     renderUI();
-  }
-  if (changes.refreshToken) {
-    refreshToken = changes.refreshToken.newValue || "";
+    vault.get(["authToken", "refreshToken"]).then((v) => {
+      authToken = v.authToken || "";
+      refreshToken = v.refreshToken || "";
+    });
   }
   if (changes.userProfile) {
     employeeProfile = changes.userProfile.newValue || null;
