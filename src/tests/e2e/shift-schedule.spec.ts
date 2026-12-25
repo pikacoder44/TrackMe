@@ -140,9 +140,9 @@ test("a day off needs a manager's approval; the approved shift ends by itself an
   await login(mgrPage, manager);
   await expect(mgrPage).toHaveURL(/\/manager/);
   await mgrPage.goto("/manager/members");
-  const notice = mgrPage.getByRole("region", { name: "Browser extension 1.1.1" });
-  await expect(notice.getByText(/new browser permission: notifications/)).toBeVisible();
-  await expect(notice.getByText(/TrackMe can't see who has accepted/)).toBeVisible();
+  const notice = mgrPage.getByRole("region", { name: "Browser extension 1.2.0" });
+  await expect(notice.getByText(/adds no new browser warning/)).toBeVisible();
+  await expect(notice.getByText(/TrackMe can't see who has updated/)).toBeVisible();
   await notice.scrollIntoViewIfNeeded();
   if (process.env.SHOTS) await notice.screenshot({ path: `${process.env.SHOTS}/notice.png` });
 

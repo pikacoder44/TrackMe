@@ -81,6 +81,7 @@ or with the Supabase CLI. Important notes:
 
 ```bash
 npm run extension:build   # writes public/trackme-extension.zip and public/trackme-extension-firefox.zip
+npm run extension:release # writes release/github-v<version>/ for a GitHub release (not committed)
 npm run extension:store   # writes release/trackme-chrome-web-store-<version>.zip (not committed)
 npm run extension:lint
 ```
@@ -89,7 +90,8 @@ Chrome (120 or newer) and Brave use `trackme-extension.zip`, Firefox uses `track
 Unzip `trackme-extension.zip` and choose its `extension` folder with **Load unpacked**;
 reload the extension after every rebuild. In Firefox, open
 `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and choose `manifest.json`; Firefox drops it at
-every restart. The store package is for uploading to the Chrome Web Store only: see
+every restart. Attach only the two files from `npm run extension:release` to a GitHub release. The store
+package is for uploading to the Chrome Web Store only, never for GitHub: see
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#chrome-web-store-package).
 
 ## Testing

@@ -573,6 +573,14 @@ notifications themselves does not stop tracking. The Team page tells managers th
 Nothing is shown while the device is offline; after reconnecting each notice is shown at most once. The operating
 system can hide notifications (for example Do Not Disturb), and the extension cannot detect that.
 
+### Which file goes where
+
+| Destination | Files | Command |
+|---|---|---|
+| Website `/extension` | `public/trackme-extension.zip`, `public/trackme-extension-firefox.zip` | `npm run extension:build` |
+| GitHub release | `trackme-chrome-<version>.zip` and `trackme-firefox-<version>.zip` from `release/github-v<version>/` (same bytes as the website files) | `npm run extension:release` |
+| Chrome Web Store only, never attached to GitHub | `release/trackme-chrome-web-store-<version>.zip` | `npm run extension:store` |
+
 ### Chrome Web Store package
 
 The store package is for Google Chrome (120 or newer) only; `/extension` also offers Firefox and Brave by hand. `npm run extension:store` writes
