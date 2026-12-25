@@ -360,3 +360,30 @@ test("a genuine pre-sealing extension session cannot issue more, and is upgraded
   expect((await bearer(request, upgraded.accessToken)("POST", "/api/v1/extension/revoke", {})).status()).toBe(204);
   expect((await bearer(request, legacy.access_token)("GET", "/auth/v1/user")).status()).toBeGreaterThanOrEqual(400);
 });
+
+test("the rollout SQL ends old extension sessions and keeps website sign-ins", async ({ page, request }) => {
+  const { user } = await member();
+  await signedIn(page, user);
+  const admin = { apikey: E2E.serviceKey, authorization: `Bearer ${E2E.serviceKey}` };
+  const link = await (await request.post(`${E2E.apiUrl}/auth/v1/admin/generate_link`, { headers: admin, data: { type: "magiclink", email: user.email } })).json();
+  const legacy = await (await request.post(`${E2E.apiUrl}/auth/v1/verify`, { headers: { apikey: E2E.anonKey }, data: { type: "magiclink", token_hash: link.hashed_token } })).json();
+  const plain = (refreshToken: string) =>
+    request.post(`${E2E.apiUrl}/auth/v1/token?grant_type=refresh_token`, { headers: { apikey: E2E.anonKey }, data: { refresh_token: refreshToken } });
+
+  // Why it is needed: after the app upgraded it, a copy of the plain token still works at Supabase.
+  await sealedOnly(await refresh(request, legacy.refresh_token));
+  const copied = await plain(legacy.refresh_token);
+  expect(copied.status()).toBe(200);
+  const stolen = await copied.json();
+
+  // The statement as documented, limited to this account so parallel tests keep their sessions.
+  const doc = fs.readFileSync(path.resolve(__dirname, "../../../docs/DEPLOYMENT.md"), "utf8");
+  const sql = /-- end-legacy-extension-sessions\n([\s\S]*?);\n```/.exec(doc)![1];
+  await db().query(`${sql.replace("'DEPLOY_TIME'", "now()")} AND s.user_id = $1`, [user.id]);
+
+  expect((await plain(stolen.refresh_token)).status()).toBe(400);
+  expect((await bearer(request, stolen.access_token)("GET", "/auth/v1/user")).status()).toBeGreaterThanOrEqual(400);
+  expect((await bearer(request, stolen.access_token)("POST", "/api/v1/events/sync", { events: [] })).status()).toBe(401);
+  expect((await page.request.get("/api/v1/extension/grant")).status()).toBe(200);
+  expect(await (await page.request.get("/api/v1/extension/grant")).json()).toMatchObject({ userId: user.id });
+});

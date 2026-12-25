@@ -444,11 +444,7 @@ Three separate things:
   false activity under them, and end that session. Revoked by website sign-out, a password change or Disconnect.
 - The key is derived from `SUPABASE_SERVICE_ROLE_KEY`; no new variable. Rotating that key disconnects every
   extension until it connects again.
-- Extensions connected before this release hold plain Supabase tokens. They are replaced at their next renewal
-  (within an hour of the extension running). One that is not running keeps them, and its refresh token stays valid
-  until the session ends. The replaced access token works until it expires; signing out ends it sooner.
-  Supabase Auth still answers the refresh token just replaced, so a copy taken before the upgrade can get plain
-  tokens until the next renewal. If a copy may exist, sign that person out on the website, which ends the session.
+- Extensions connected before this release need the step below.
 - Rolling back the app leaves sealed tokens unusable: those extensions ask to connect again.
 - Website sign-out ends every session of the account (Supabase's default). Another account on the website disconnects
   the old one at once. Sessions are revoked at `/api/v1/extension/revoke`.
@@ -456,6 +452,38 @@ Three separate things:
   localhost; another server address needs connecting by hand, a new production domain a new `matches` entry.
 - Chrome Web Store: the item id must be in `EXTENSION_REDIRECT_ORIGINS`, as for browser sign-in.
 - Order: deploy the app first, then publish extension 1.2.0. New permission `scripting` adds no browser warning.
+
+### Ending old extension sessions (required for this release)
+
+Extensions connected before this release hold plain Supabase tokens. Deploying the app does not take them away:
+
+- The access token reads data and can change the password, at Supabase directly, until it expires.
+- One that never renews keeps a refresh token that stays valid until its session ends.
+- One that renews through the app gets sealed tokens, but Supabase still answers the replaced plain refresh token
+  with new plain tokens until the renewal after that.
+- The released 1.1.1 extension keeps working with the new app and receives sealed tokens. Its Disconnect only clears
+  the browser; the session stays open.
+
+Publishing a new extension version does not fix this. The sessions have to be ended. Extension sessions began with a
+one-time token and website sessions with a password, so run this once in the Supabase SQL editor, after the new app
+is live, with the time it went live:
+
+```sql
+-- end-legacy-extension-sessions
+DELETE FROM auth.sessions s
+WHERE s.created_at < 'DEPLOY_TIME'
+  AND EXISTS (SELECT 1 FROM auth.mfa_amr_claims c WHERE c.session_id = s.id AND c.authentication_method = 'otp')
+  AND NOT EXISTS (SELECT 1 FROM auth.mfa_amr_claims c WHERE c.session_id = s.id AND c.authentication_method = 'password');
+```
+
+- Everyone with a connected extension connects it again. Password sign-ins on the website stay.
+- It also ends website sessions that began from an emailed link (confirmation or password reset): those people sign
+  in again.
+- The database API accepts an access token already issued until it expires (the project's JWT expiry, one hour by
+  default). Wait that long before calling the old tokens dead.
+- It does not undo anything a stolen token did earlier. If one may have been used, reset that account's password.
+- Proven against the local Auth service in `extension-token.spec.ts`; not yet run on hosted Supabase. Count the rows
+  first with `SELECT count(*)` in place of `DELETE`.
 
 ## Shift schedules and manager tools (migrations 00027 to 00034)
 
