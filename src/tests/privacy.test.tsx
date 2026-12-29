@@ -66,6 +66,10 @@ describe("privacy policy", () => {
     expect(text).toContain("They cannot open daily reports");
     expect(text).toContain("never sent under another account");
     expect(text).toContain("youtube-nocookie.com");
+    expect(text).toContain("The player loads only if you choose to play the video");
+    expect(text).toContain("TrackMe does not contact YouTube or Google for the video, from your browser or from our server");
+    expect(text).toContain("The player can also store data in your browser");
+    expect(text).not.toContain("soon after you open the homepage");
   });
 });
 
