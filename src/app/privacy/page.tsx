@@ -166,15 +166,15 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
     body: (
       <>
         <p>
-          The homepage embeds our product video with the YouTube player, provided by Google, in its privacy-enhanced mode
-          (youtube-nocookie.com).
+          The homepage offers our product video in the YouTube player, provided by Google, in its privacy-enhanced mode
+          (youtube-nocookie.com). The player loads only if you choose to play the video.
         </p>
         <ul>
           <li>
-            <strong>Before you press play:</strong> your browser can load the player and the video&apos;s thumbnail, and so connect
-            to YouTube and other Google servers, soon after you open the homepage, even if you never scroll to the video.
+            <strong>Before you press play:</strong> TrackMe does not contact YouTube or Google for the video, from your
+            browser or from our server. The preview picture is a copy stored on the TrackMe website.
           </li>
-          <li><strong>When you play it:</strong> your browser makes further requests to Google to stream the video.</li>
+          <li><strong>When you press play:</strong> your browser loads the player from YouTube and connects to Google to stream the video.</li>
           <li>
             <strong>What Google can receive:</strong> your network (IP) address, details of your browser and device, the address
             of the TrackMe website, and information about how the player is used. The player can also store data in your browser.
