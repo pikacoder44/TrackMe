@@ -3,6 +3,7 @@ import { BrandLogo } from "@/components/ui/brand-mark";
 import { ArrowRight, Puzzle } from "lucide-react";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 import { HeroStage } from "@/components/landing/hero-stage";
+import { WalkthroughVideo } from "@/components/landing/walkthrough-video";
 import { createClient } from "@/lib/supabase/server";
 
 const roles = [
@@ -82,6 +83,8 @@ export default async function HomePage() {
           </div>
         </section>
       </div>
+
+      <WalkthroughVideo />
 
       <section className="px-5 py-20 sm:px-8">
         <div className="mx-auto max-w-6xl">
