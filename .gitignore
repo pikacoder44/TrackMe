@@ -58,3 +58,7 @@ skills-lock.json
 
 # Completed historical Supabase release package (local archive)
 supabase/release/
+
+# Local brag-output reports
+/brag-output/
+/brag-output-2026-12-29-210236/
