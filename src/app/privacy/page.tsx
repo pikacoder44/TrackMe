@@ -12,7 +12,7 @@ const OPERATOR = "Syed Muhammad Hashir Ali";
 const ADDRESS = "Ward #13, Muzaffargarh, Pakistan";
 const CONTACT = "pikaop125@gmail.com";
 // Pending: fill in before publishing (docs/PRIVACY_INFO_NEEDED.md).
-const EFFECTIVE = "2026-12-24"; // the day this page first goes live, not the build date
+const EFFECTIVE = "2026-12-29"; // the day this page first goes live, not the build date
 
 const SECTIONS: { title: string; body: React.ReactNode }[] = [
   {
@@ -151,11 +151,40 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
         </p>
         <p>
           We do not sell personal data, use it for advertising, or use it to decide
-          creditworthiness. The website has no advertising or analytics trackers. We may disclose data when the law requires it.
+          creditworthiness. TrackMe adds no advertising or analytics trackers of its own. The video on the homepage is YouTube&apos;s player,
+          described below. We may disclose data when the law requires it.
         </p>
         <p>
           The use of information received from Google APIs will adhere to the Chrome Web Store User Data Policy, including the
           Limited Use requirements.
+        </p>
+      </>
+    ),
+  },
+  {
+    title: "YouTube video on the homepage",
+    body: (
+      <>
+        <p>
+          The homepage embeds our product video with the YouTube player, provided by Google, in its privacy-enhanced mode
+          (youtube-nocookie.com).
+        </p>
+        <ul>
+          <li>
+            <strong>Before you press play:</strong> your browser can load the player and the video&apos;s thumbnail, and so connect
+            to YouTube and other Google servers, soon after you open the homepage, even if you never scroll to the video.
+          </li>
+          <li><strong>When you play it:</strong> your browser makes further requests to Google to stream the video.</li>
+          <li>
+            <strong>What Google can receive:</strong> your network (IP) address, details of your browser and device, the address
+            of the TrackMe website, and information about how the player is used. The player can also store data in your browser.
+          </li>
+        </ul>
+        <p>
+          Privacy-enhanced mode limits how YouTube uses the view. It does not stop these connections. Google handles this data
+          under the{" "}
+          <a href="https://policies.google.com/privacy" className="underline">Google Privacy Policy</a>, possibly outside your
+          country. Following a link from the player to YouTube takes you to YouTube&apos;s own site.
         </p>
       </>
     ),

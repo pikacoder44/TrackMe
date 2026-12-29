@@ -65,6 +65,7 @@ describe("privacy policy", () => {
     expect(text).toMatch(/Not deleted with an account:.*Attendance log entries.*We cannot delete these/);
     expect(text).toContain("They cannot open daily reports");
     expect(text).toContain("never sent under another account");
+    expect(text).toContain("youtube-nocookie.com");
   });
 });
 
